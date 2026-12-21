@@ -1,0 +1,3 @@
+# harbor.kyc
+timeout_s = 15
+owner = "data"

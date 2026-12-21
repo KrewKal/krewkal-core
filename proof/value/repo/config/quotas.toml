@@ -1,0 +1,3 @@
+# harbor.quotas
+timeout_s = 5
+owner = "logistics"

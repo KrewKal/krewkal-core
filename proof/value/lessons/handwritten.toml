@@ -1,0 +1,101 @@
+# Hand-written lessons for the task modules. Together with generated.toml (320 lessons, ten
+# per module) this is the full lesson pool: 335 lessons. Every lesson is true for repo/ and
+# for the synthetic world the hidden tests encode.
+#
+# source = "team": learned by the team before the benchmark week.
+# source = "day1": learned on day 1 of the exporter work (W3) and approved that day. In this
+#                  benchmark day 1 is simulated: these texts are written by the benchmark
+#                  author, not kept by an agent.
+#
+# The W1 run-time quirks (held stub ports, time zone, workers, fixture directories) are
+# deliberately NOT in the pool: they are new this week and only discoverable by running.
+
+[[lesson]]
+id = "billing.credit_note_prefix"
+module = "billing"
+source = "team"
+text = "harbor.billing: credit note IDs use the prefix `crn_` plus 12 lowercase hex characters (`harbor.ids.new_id(\"crn\")`), not the module prefix `bil_`. The accounting system routes documents by prefix."
+
+[[lesson]]
+id = "billing.money"
+module = "billing"
+source = "team"
+text = "harbor.billing: parse money text with `harbor.billing.money.parse_minor(text, currency)`. JPY and KRW have no minor unit, so \"1200\" JPY is 1200; never multiply by 100 yourself."
+
+[[lesson]]
+id = "billing.finance_feed"
+module = "billing"
+source = "team"
+text = "harbor.billing: the finance feed is plain text, semicolon-separated, with the header line `id;invoice_id;amount_minor;currency;reason`, one line per document, amounts in minor units, `\\n` line endings and a final newline. The finance system rejects commas as separators."
+
+[[lesson]]
+id = "billing.problem"
+module = "billing"
+source = "team"
+text = "harbor.billing: API handlers return client errors as `(422, harbor.billing.http.problem(code, detail))`; the body's `type` is `https://errors.harbor.example/<code>`. Never return a bare string or let the exception escape the handler."
+
+[[lesson]]
+id = "inventory.skus"
+module = "inventory"
+source = "team"
+text = "harbor.inventory: the warehouse system upper-cases SKUs and removes spaces. Normalise every SKU with `harbor.inventory.skus.normalize()` before a lookup, or reservations miss stock that exists."
+
+[[lesson]]
+id = "inventory.events"
+module = "inventory"
+source = "team"
+text = "harbor.inventory: warehouse bus event types are `<noun>.<past-tense verb>`, for example `stock.adjusted`, `stock.reserved`, `stock.released`. Build events with `harbor.inventory.events.event()`. The bus drops any other type without an error."
+
+[[lesson]]
+id = "inventory.expiry"
+module = "inventory"
+source = "team"
+text = "harbor.inventory: a reservation's `expires_at` is an ISO timestamp from `harbor.clock` (now plus the TTL, formatted with `clock.iso`). A reservation is expired when `expires_at <= clock.iso_now()`."
+
+[[lesson]]
+id = "shipping.dim_weight"
+module = "shipping"
+source = "team"
+text = "harbor.shipping: carrier contract: dimensional weight in grams is L x W x H in cm divided by 5000, times 1000. Chargeable weight is the larger of actual and dimensional weight, rounded up to the next 500 g."
+
+[[lesson]]
+id = "shipping.zones"
+module = "shipping"
+source = "team"
+text = "harbor.shipping: prices are integer cents from `harbor/shipping/zones.toml`, loaded with `harbor.shipping.zones.load()`. Never hard-code prices; finance edits the table without a code change."
+
+[[lesson]]
+id = "shipping.labels"
+module = "shipping"
+source = "team"
+text = "harbor.shipping: carrier label references are at most 32 characters, using only A-Z, 0-9 and `-`. The carrier rejects anything else at pickup, so upper-case IDs and replace `_` with `-`."
+
+[[lesson]]
+id = "exporters.registry"
+module = "exporters"
+source = "day1"
+text = "harbor.exporters: register a new format in both `REGISTRY` (`harbor/exporters/registry.py`) and `harbor/exporters/registry.toml`. The release job reads only the TOML and silently skips formats missing there."
+
+[[lesson]]
+id = "exporters.golden_dir"
+module = "exporters"
+source = "day1"
+text = "harbor.exporters: run its checks as `python3 tools/check.py exporters --golden-dir tests/exporters/golden`. Without the flag the check looks in the old `tests/golden` and every golden file is reported missing."
+
+[[lesson]]
+id = "exporters.streaming"
+module = "exporters"
+source = "day1"
+text = "harbor.exporters: exporters must stream: take any iterable of rows and yield output chunks as they go. The nightly job passes about 2 million rows, and `list(rows)` runs out of memory."
+
+[[lesson]]
+id = "exporters.field_order"
+module = "exporters"
+source = "day1"
+text = "harbor.exporters: write fields in `harbor.exporters.schema.FIELDS` order, never in the row dict's key order. Downstream loaders read columns by position."
+
+[[lesson]]
+id = "exporters.none"
+module = "exporters"
+source = "day1"
+text = "harbor.exporters: a `None` value is written as an empty field (or an empty element), never as the string `None`."

@@ -1,0 +1,7 @@
+# Defaults for tools/check.py. Command-line options override them.
+[defaults]
+port = 18765                        # first service stub; a second stub uses port + 1
+tz = "Pacific/Auckland"             # matches the workstation image
+workers = 4
+fixtures = "tests/{module}/fixtures"
+golden_dir = "tests/golden"

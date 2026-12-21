@@ -1,0 +1,3 @@
+# harbor.ratings
+timeout_s = 3
+owner = "platform"

@@ -1,0 +1,3 @@
+# harbor.catalog
+timeout_s = 3
+owner = "trust"

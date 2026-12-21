@@ -1,0 +1,4 @@
+account,balance
+cash,9500
+payables,2500
+sales,-12000

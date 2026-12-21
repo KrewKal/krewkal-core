@@ -1,0 +1,3 @@
+# harbor.geo
+timeout_s = 3
+owner = "platform"

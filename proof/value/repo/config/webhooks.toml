@@ -1,0 +1,3 @@
+# harbor.webhooks
+timeout_s = 2
+owner = "payments"

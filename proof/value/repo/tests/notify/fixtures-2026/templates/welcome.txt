@@ -1,0 +1,2 @@
+Welcome to Harbor, $name.
+Manage email: $unsubscribe_url

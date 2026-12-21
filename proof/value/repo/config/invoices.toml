@@ -1,0 +1,3 @@
+# harbor.invoices
+timeout_s = 3
+owner = "platform"

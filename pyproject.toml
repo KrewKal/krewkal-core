@@ -62,6 +62,11 @@ default-groups = ["dev"]
 line-length = 100
 target-version = "py312"
 src = ["src", "tests"]
+# The value benchmark's synthetic repo, hidden tests and reference solutions are fixtures that
+# agents edit; they follow the synthetic repo's own style, not this project's.
+extend-exclude = ["proof/value/repo", "proof/value/hidden/W1T1", "proof/value/hidden/W1T2",
+                  "proof/value/hidden/W1T3", "proof/value/hidden/W2T1", "proof/value/hidden/W2T2",
+                  "proof/value/hidden/W2T3", "proof/value/hidden/W3", "proof/value/hidden/reference"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "S", "N", "SIM", "RUF", "PL", "PT"]
@@ -78,11 +83,14 @@ known-first-party = ["krewkal", "proof"]
 "proof/safety-corpus/**" = ["E501", "PLC0415", "S311"]
 # Synthetic data generation, not cryptography.
 "proof/harness/generate.py" = ["S311"]
+# Benchmark runner scripts: subprocess calls with fixed argv, seeded resampling, fixture text.
+"proof/value/**" = ["S108", "N818", "S311", "S603", "S607", "E501", "PLR0912", "PLR0913", "PLR0915", "PLC0415", "RUF100"]
 
 [tool.mypy]
 python_version = "3.12"
 strict = true
 files = ["src", "tests", "proof"]
+exclude = ["^proof/value/"]
 mypy_path = ["src", "."]
 
 [tool.pytest.ini_options]

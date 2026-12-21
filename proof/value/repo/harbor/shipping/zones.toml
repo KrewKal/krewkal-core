@@ -1,0 +1,13 @@
+# Shipping prices per zone, integer cents.
+# price = base_cents + per_half_kg_cents for every started 500 g above the first 500 g
+[zones.domestic]
+base_cents = 495
+per_half_kg_cents = 120
+
+[zones.eu]
+base_cents = 995
+per_half_kg_cents = 250
+
+[zones.world]
+base_cents = 1995
+per_half_kg_cents = 450

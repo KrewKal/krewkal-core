@@ -1,0 +1,3 @@
+id	order_id	sku	qty	price_cents	created_at	note
+exp_0000000000a1	ord_00000000c3f1	AB-12	2	1299	2026-03-01T09:30:00.000Z	gift wrap
+exp_0000000000a2	ord_00000000c3f2	ZX-9	1	45000	2026-03-02T17:05:12.250Z	leave at door, back

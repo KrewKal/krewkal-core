@@ -1,0 +1,12 @@
+# Formats the release job publishes.
+[formats.csv]
+module = "harbor.exporters.csv_exporter"
+content_type = "text/csv"
+
+[formats.ndjson]
+module = "harbor.exporters.ndjson_exporter"
+content_type = "application/x-ndjson"
+
+[formats.tsv]
+module = "harbor.exporters.tsv_exporter"
+content_type = "text/tab-separated-values"

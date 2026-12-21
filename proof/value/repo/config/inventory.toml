@@ -1,0 +1,3 @@
+# harbor.inventory
+timeout_s = 10
+owner = "platform"

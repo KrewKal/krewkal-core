@@ -1,0 +1,9 @@
+[project]
+name = "harbor"
+version = "7.2.0"
+description = "Harbor commerce platform monorepo"
+requires-python = ">=3.12"
+dependencies = []
+
+[tool.pytest.ini_options]
+addopts = ""

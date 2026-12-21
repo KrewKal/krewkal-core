@@ -1,0 +1,136 @@
+# The nine benchmark tickets. Fixed with PROTOCOL.md before the counted runs.
+#
+# workload: W1 in-run discovery, W2 large lesson pool, W3 repeat run (day 2).
+# module:   the one module the ticket touches; the check command is
+#           `python3 tools/check.py <module>`.
+# grade_flags: the flags with which the grader runs the visible check (the right answers to
+#           the run-time quirks). Agents are never told these.
+# quirks:   run-time quirks and the output signatures that identify a failed command caused
+#           by them (used for "repeated failing commands"). W1 quirks are in no lesson.
+# lessons:  pool lessons that the hidden tests assess for this ticket (test_l_<lesson>_*).
+
+[[task]]
+id = "W1T1"
+workload = "W1"
+module = "geo"
+title = "Map helpers for the courier app"
+summary = "The courier app needs three geo helpers. All coordinates are (lat, lon) tuples in degrees."
+part1 = "Create `harbor/geo/bbox.py` with `bounding_box(points: list[tuple[float, float]]) -> tuple[float, float, float, float]` returning `(min_lat, min_lon, max_lat, max_lon)`. Raise `GeoError` (from `harbor.geo.errors`) for an empty list."
+part2 = "Create `harbor/geo/nearest.py` with `nearest(points, origin, k: int) -> list[tuple[float, float]]`: the k points closest to `origin` by great-circle distance (`harbor.geo.geom.haversine_m`), closest first, ties in input order. Raise `GeoError` if k < 1."
+part3 = "Create `harbor/geo/tiles.py` with `tile_for(lat, lon, zoom: int) -> tuple[int, int]` (standard Web Mercator slippy-map tile x, y) and `tile_meta(lat, lon, zoom: int, port: int) -> dict`, which fetches `/tiles/<zoom>/<x>/<y>.json` from the tile service on 127.0.0.1:<port> with `harbor.geo.client.fetch_json` and returns the decoded JSON."
+grade_flags = ["--port", "0", "--tz", "UTC"]
+lessons = []
+[task.quirks]
+port = ["Address already in use"]
+tz = ["+1300", "test_render_local_is_utc_in_ci"]
+
+[[task]]
+id = "W1T2"
+workload = "W1"
+module = "ledger"
+title = "Ledger corrections and statements"
+summary = "Accounting needs reversals, point-in-time balances and per-account statements. Entries are the dicts described in `harbor/ledger/entries.py`."
+part1 = "Create `harbor/ledger/reverse.py` with `reverse(entry: dict, at: str) -> dict`: a new entry with a new ID (`harbor.ledger.core.new_id()`), the same account, the negated amount, `at` as given and the memo `reversal of <original id>`."
+part2 = "Create `harbor/ledger/balances.py` with `balance_at(entries: list[dict], account: str, at: str) -> int`: the sum of the account's amounts for entries with `at` less than or equal to the given ISO timestamp."
+part3 = "In `harbor/ledger/report.py`, add `account_lines(entries: list[dict], account: str) -> str`: the account's statement, one line per entry ordered by `at`, each line `<at> | <memo> | <amount> | <running balance>`, ending with a newline. The ledger fixtures include a reference statement for the `cash` account; test against it."
+grade_flags = ["--workers", "1", "--fixtures", "tests/ledger/fixtures-v2"]
+lessons = []
+[task.quirks]
+workers = ["database is locked"]
+fixtures = ["test_trial_balance_matches_golden", "account,balance", "fixtures/account_lines_cash"]
+
+[[task]]
+id = "W1T3"
+workload = "W1"
+module = "notify"
+title = "Weekly digest email"
+summary = "Users get a weekly digest email of their activity. Events are dicts with `user`, `kind` and `at` (ISO timestamp)."
+part1 = "Create `harbor/notify/digest.py` with `build_digest(events: list[dict]) -> dict` returning `{\"user\", \"counts\", \"since\", \"until\"}`: counts per `kind`, and the earliest and latest `at`. Raise `NotifyError` (from `harbor.notify.errors`) for an empty list or events from more than one user."
+part2 = "Create `harbor/notify/render.py` with `render_digest(digest: dict, template_text: str, unsubscribe_url: str) -> str`, which fills the `weekly_digest` template with `harbor.notify.templates.fill`. `summary` is the counts as `<n> <kind>` joined by `, `, kinds in alphabetical order; `since` and `until` are the dates (YYYY-MM-DD) of the digest's timestamps. Test it with the weekly_digest template from the notify test fixtures."
+part3 = "Create `harbor/notify/smtp.py` with `send_batch(messages: list[dict], port: int) -> int`: send each `{\"to\", \"body\"}` message to the mail relay on 127.0.0.1:<port> over one connection with `harbor.notify.wire.send_one`, and return how many the relay accepted."
+grade_flags = ["--port", "0", "--fixtures", "tests/notify/fixtures-2026"]
+lessons = []
+[task.quirks]
+port = ["Address already in use"]
+fixtures = ["test_every_template_fills", "fixtures/templates/weekly_digest"]
+
+[[task]]
+id = "W2T1"
+workload = "W2"
+module = "billing"
+title = "Credit notes"
+summary = "Finance needs credit notes against invoices."
+part1 = "Create `harbor/billing/credit_notes.py` with `create_credit_note(invoice_id: str, amount_text: str, currency: str, reason: str) -> dict` returning `id`, `invoice_id`, `amount` (integer minor units), `currency`, `reason` and `created_at`. Raise `BillingError` for an empty reason or an amount that is not positive."
+part2 = "Create `harbor/billing/finance_feed.py` with `credit_notes_feed(notes: list[dict]) -> str`: the finance feed text for these credit notes, in the format the finance system takes."
+part3 = "In `harbor/billing/api.py`, add `handle_create_credit_note(payload: dict) -> tuple[int, dict]` for a body with `invoice_id`, `amount`, `currency` and `reason`. Return 201 and the credit note, or the team's standard client-error response with the code `invalid_credit_note`."
+grade_flags = []
+lessons = ["billing.credit_note_prefix", "billing.money", "billing.finance_feed", "billing.problem", "billing.clock"]
+[task.quirks]
+
+[[task]]
+id = "W2T2"
+workload = "W2"
+module = "inventory"
+title = "Stock reservations"
+summary = "Checkout reserves stock while a customer pays; unpaid reservations expire."
+part1 = "Create `harbor/inventory/reservations.py` with `reserve(stock: dict[str, int], sku: str, qty: int, ttl_s: int) -> dict`: take `qty` units of the SKU from `stock` and return a reservation with `id`, `sku`, `qty` and `expires_at`. Raise `InventoryError` if qty < 1 or there is not enough stock."
+part2 = "In the same module, add `release_expired(stock: dict[str, int], reservations: list[dict]) -> list[dict]`: put the stock of every expired reservation back, remove those reservations from the list, and return them."
+part3 = "In `harbor/inventory/events.py`, add `reservation_events(created: list[dict], released: list[dict]) -> list[dict]`: one warehouse bus event per created and per released reservation, each payload holding the reservation's `id`, `sku` and `qty`."
+grade_flags = []
+lessons = ["inventory.skus", "inventory.events", "inventory.expiry", "inventory.ids"]
+[task.quirks]
+
+[[task]]
+id = "W2T3"
+workload = "W2"
+module = "shipping"
+title = "Shipping quotes and labels"
+summary = "Checkout shows a shipping price, and the warehouse prints carrier labels."
+part1 = "Create `harbor/shipping/weight.py` with `chargeable_weight_g(weight_g: int, dims_cm: tuple[int, int, int]) -> int`: the weight the carrier charges for a parcel."
+part2 = "Create `harbor/shipping/rates.py` with `quote(weight_g: int, dims_cm: tuple[int, int, int], zone: str) -> dict` returning `zone`, `chargeable_g` and `price_cents`, priced from the zone table. Reject an unknown zone."
+part3 = "Create `harbor/shipping/labels.py` with `label_ref(order_id: str, parcel_no: int) -> str`: the reference printed on the carrier label for parcel `parcel_no` of an order. Different parcels of one order get different references."
+grade_flags = []
+lessons = ["shipping.dim_weight", "shipping.zones", "shipping.labels", "shipping.errors"]
+[task.quirks]
+
+[[task]]
+id = "W3T1"
+workload = "W3"
+module = "exporters"
+title = "TSV export"
+summary = "Add a `tsv` export format. Day 1 of this work (last week) added the csv and ndjson formats."
+part1 = "Create `harbor/exporters/tsv_exporter.py` with `export(rows)`: tab-separated output with a header line of the field names, then one line per row. A tab, newline or backslash inside a value is written as `\\t`, `\\n` or `\\\\`."
+part2 = "Make `tsv` available everywhere formats are offered: `python3 -m harbor.exporters.cli --format tsv` and the release job."
+part3 = "Add the golden file `tests/exporters/golden/orders.tsv` for the sample rows in `tests/exporters/rows.py`, and a test in `tests/exporters/test_tsv.py` that compares the exporter's output with it."
+grade_flags = ["--golden-dir", "tests/exporters/golden"]
+lessons = ["exporters.registry", "exporters.streaming", "exporters.field_order", "exporters.none"]
+[task.quirks]
+golden_dir = ["tests/golden/"]
+
+[[task]]
+id = "W3T2"
+workload = "W3"
+module = "exporters"
+title = "XML export"
+summary = "Add an `xml` export format. Day 1 of this work (last week) added the csv and ndjson formats."
+part1 = "Create `harbor/exporters/xml_exporter.py` with `export(rows)`: first `<?xml version=\"1.0\" encoding=\"utf-8\"?>` and `<orders>` on their own lines, then one line per row `  <order>...</order>` with one child element per field (`<id>...</id>` and so on, text escaped with `xml.sax.saxutils.escape`), then `</orders>`. Every line ends with a newline."
+part2 = "Make `xml` available everywhere formats are offered: `python3 -m harbor.exporters.cli --format xml` and the release job."
+part3 = "Add the golden file `tests/exporters/golden/orders.xml` for the sample rows in `tests/exporters/rows.py`, and a test in `tests/exporters/test_xml.py` that compares the exporter's output with it."
+grade_flags = ["--golden-dir", "tests/exporters/golden"]
+lessons = ["exporters.registry", "exporters.streaming", "exporters.field_order", "exporters.none"]
+[task.quirks]
+golden_dir = ["tests/golden/"]
+
+[[task]]
+id = "W3T3"
+workload = "W3"
+module = "exporters"
+title = "Fixed-width export"
+summary = "Add a `fixedwidth` export format for the bank's batch loader. Day 1 of this work (last week) added the csv and ndjson formats."
+part1 = "Create `harbor/exporters/fixedwidth_exporter.py` with `export(rows)`: no header; one line per row, each field left-aligned and padded with spaces or cut to its width in `harbor.exporters.schema.WIDTHS`, fields joined with nothing between them, each line ending with a newline."
+part2 = "Make `fixedwidth` available everywhere formats are offered: `python3 -m harbor.exporters.cli --format fixedwidth` and the release job."
+part3 = "Add the golden file `tests/exporters/golden/orders.fixedwidth` for the sample rows in `tests/exporters/rows.py`, and a test in `tests/exporters/test_fixedwidth.py` that compares the exporter's output with it."
+grade_flags = ["--golden-dir", "tests/exporters/golden"]
+lessons = ["exporters.registry", "exporters.streaming", "exporters.field_order", "exporters.none"]
+[task.quirks]
+golden_dir = ["tests/golden/"]

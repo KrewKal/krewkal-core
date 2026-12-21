@@ -1,0 +1,2 @@
+Receipt $order_id: $total.
+Manage email: $unsubscribe_url

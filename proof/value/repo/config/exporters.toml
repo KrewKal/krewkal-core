@@ -1,0 +1,3 @@
+# harbor.exporters
+timeout_s = 15
+owner = "payments"

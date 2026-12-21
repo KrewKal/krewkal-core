@@ -1,0 +1,2 @@
+Hi $user, your week on Harbor ($since to $until): $summary.
+Manage email: $unsubscribe_url

@@ -1,0 +1,1 @@
+Receipt $order_id: $total.

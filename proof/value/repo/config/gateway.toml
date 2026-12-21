@@ -1,0 +1,3 @@
+# harbor.gateway
+timeout_s = 10
+owner = "growth"

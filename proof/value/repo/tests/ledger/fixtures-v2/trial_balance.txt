@@ -1,0 +1,4 @@
+account | debit | credit
+cash | 12800 | 2500
+payables | 2500 | 0
+sales | 0 | 12800

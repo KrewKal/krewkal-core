@@ -1,0 +1,6 @@
+[
+  {"id": "led_000000000001", "account": "cash", "amount": 12000, "at": "2026-02-01T09:00:00.000Z", "memo": "opening"},
+  {"id": "led_000000000002", "account": "sales", "amount": -12000, "at": "2026-02-01T09:00:00.000Z", "memo": "opening"},
+  {"id": "led_000000000003", "account": "cash", "amount": -2500, "at": "2026-02-03T14:30:00.000Z", "memo": "supplier"},
+  {"id": "led_000000000004", "account": "payables", "amount": 2500, "at": "2026-02-03T14:30:00.000Z", "memo": "supplier"}
+]
