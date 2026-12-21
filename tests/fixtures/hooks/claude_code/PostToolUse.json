@@ -1,0 +1,15 @@
+{
+  "cwd": "/Users/dev/src/email-validator",
+  "hook_event_name": "PostToolUse",
+  "permission_mode": "default",
+  "session_id": "9d1c2b7e-0001",
+  "tool_input": {
+    "file_path": "/Users/dev/src/email-validator/a.py"
+  },
+  "tool_name": "Read",
+  "tool_response": {
+    "ok": true
+  },
+  "tool_use_id": "toolu_04",
+  "transcript_path": "/Users/dev/.claude/projects/p/t.jsonl"
+}

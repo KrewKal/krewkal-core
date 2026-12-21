@@ -1,0 +1,12 @@
+{
+  "cwd": "/Users/dev/src/email-validator",
+  "hook_event_name": "PermissionRequest",
+  "permission_mode": "default",
+  "session_id": "9d1c2b7e-0001",
+  "tool_input": {
+    "content": "x",
+    "file_path": "/Users/dev/src/email-validator/b.py"
+  },
+  "tool_name": "Write",
+  "transcript_path": "/Users/dev/.claude/projects/p/t.jsonl"
+}

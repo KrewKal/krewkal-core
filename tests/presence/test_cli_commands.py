@@ -1,0 +1,206 @@
+"""The CLI commands built in this slice, run as a subprocess against a live daemon."""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from tests.presence.presence_helpers import Env, make_daemon, run_cli, serving, write_task
+
+COMMANDS_WITH_HELP = [
+    ["run", "start"],
+    ["run", "status"],
+    ["run", "pause"],
+    ["run", "kill"],
+    ["run", "resume"],
+    ["run", "end"],
+    ["approve"],
+    ["verify"],
+    ["doctor"],
+]
+
+
+@pytest.mark.parametrize("command", COMMANDS_WITH_HELP, ids=" ".join)
+def test_help_for_every_command(env: Env, command: list[str]) -> None:
+    proc = run_cli(env, [*command, "--help"])
+    assert proc.returncode == 0
+    assert "usage: krewkal" in proc.stdout
+    assert proc.stdout.isascii()
+
+
+def test_usage_error_exit_two(env: Env) -> None:
+    assert run_cli(env, ["run"]).returncode == 2
+    assert run_cli(env, ["approve"]).returncode == 2
+    assert run_cli(env, ["bogus"]).returncode == 2
+
+
+def test_daemon_down_exit_three_and_json_error(env: Env) -> None:
+    proc = run_cli(env, ["run", "status"])
+    assert proc.returncode == 3
+    assert "not reachable" in proc.stderr
+    proc = run_cli(env, ["--json", "run", "resume"])
+    assert proc.returncode == 3
+    assert json.loads(proc.stdout)["error"]["code"] == "daemon_unreachable"
+    assert run_cli(env, ["approve", "apr_01JF8Z4A5B6C7D8E9F0G1H2J3K"]).returncode == 3
+
+
+def test_kill_with_daemon_down_writes_kill_file(env: Env) -> None:
+    proc = run_cli(env, ["run", "kill"])
+    assert proc.returncode == 0
+    assert "not reachable" in proc.stdout
+    assert (env.workspace / ".krewkal" / "KILL").exists()
+    proc = run_cli(env, ["run", "kill", "--all"])
+    assert proc.returncode == 0
+    assert env.kk_home.kill_file.exists()
+
+
+def test_lifecycle_exit_codes(env: Env) -> None:
+    task = write_task(env)
+    with serving(make_daemon(env)):
+        start = run_cli(env, ["run", "start", task])
+        assert start.returncode == 0, start.stderr
+        assert "Started run_" in start.stdout
+        assert "Waiting for your approval" in start.stderr
+        assert run_cli(env, ["run", "start", task]).returncode == 5
+        status = run_cli(env, ["--json", "run", "status"])
+        run = json.loads(status.stdout)
+        assert run["state"] == "active"
+        assert run_cli(env, ["run", "pause", "--reason", "lunch"]).returncode == 0
+        assert run_cli(env, ["run", "pause"]).returncode == 5
+        resume = run_cli(env, ["run", "resume", run["run_id"]])
+        assert resume.returncode == 0, resume.stderr
+        assert "Resumed" in resume.stdout
+        kill = run_cli(env, ["run", "kill"])
+        assert kill.returncode == 0
+        assert "Killed" in kill.stdout
+        assert env.kk_home.run_kill_file(run["run_id"]).exists()
+        assert run_cli(env, ["run", "resume"]).returncode == 5
+        assert run_cli(env, ["run", "end"]).returncode == 5
+
+
+def test_presence_commands_exit_four_without_mechanism(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    task = write_task(env)
+    with serving(make_daemon(env)):
+        assert run_cli(env, ["run", "start", task]).returncode == 0
+        assert run_cli(env, ["run", "pause"]).returncode == 0
+        monkeypatch.setenv("KREWKAL_TEST_PRESENCE", "unavailable")
+        proc = run_cli(env, ["--json", "run", "resume"])
+        assert proc.returncode == 4
+        assert json.loads(proc.stdout)["error"]["code"] == "presence_required"
+        assert run_cli(env, ["doctor", "--fix"]).returncode == 4
+        monkeypatch.setenv("KREWKAL_TEST_PRESENCE", "cancelled")
+        assert run_cli(env, ["run", "resume"]).returncode == 4
+        status = json.loads(run_cli(env, ["--json", "run", "status"]).stdout)
+        assert status["state"] == "paused"
+
+
+def test_approve_unknown_and_verify_without_chain(env: Env) -> None:
+    with serving(make_daemon(env)):
+        assert run_cli(env, ["approve", "apr_01JF8Z4A5B6C7D8E9F0G1H2J3K"]).returncode == 1
+        # verify is offline: with no chain or no bundle file it is a usage error (exit 2).
+        no_chain = run_cli(env, ["verify", "--local"])
+        assert no_chain.returncode == 2
+        assert "no recorder chain" in no_chain.stderr
+        assert run_cli(env, ["verify", "bundle.zip"]).returncode == 2
+        fix = run_cli(env, ["--json", "doctor", "--fix"])
+        assert fix.returncode == 0
+        assert json.loads(fix.stdout) == {"repaired": []}
+
+
+def test_doctor(env: Env) -> None:
+    down = run_cli(env, ["--json", "doctor"], KREWKAL_TEST_PRESENCE="ok")
+    assert down.returncode == 1
+    checks = {c["check"]: c for c in json.loads(down.stdout)["checks"]}
+    assert checks["home"]["status"] == "ok"
+    assert checks["admin socket"]["status"] == "fail"
+    assert checks["presence"]["status"] == "warn"
+    with serving(make_daemon(env)):
+        up = run_cli(env, ["doctor"], KREWKAL_TEST_PRESENCE="ok")
+        assert up.returncode == 0, up.stdout
+        assert "test mode" in up.stdout
+
+
+def test_doctor_reports_missing_mechanism(env: Env) -> None:
+    proc = run_cli(env, ["--json", "doctor"], KREWKAL_TEST_PRESENCE="")
+    checks = {c["check"]: c for c in json.loads(proc.stdout)["checks"]}
+    assert checks["presence"]["status"] in ("ok", "fail")
+    assert "test mode" not in checks["presence"]["detail"]
+
+
+def test_hook_subcommand_runs_the_shim(env: Env) -> None:
+    proc = run_cli(
+        env,
+        [
+            "hook",
+            "claude_code",
+            "SessionStart",
+            "--home",
+            str(env.kk_home.root),
+            "--path",
+            "context",
+        ],
+        stdin="{}",
+    )
+    assert (proc.returncode, proc.stdout) == (0, "")
+
+
+def test_in_process_commands(env: Env, monkeypatch: pytest.MonkeyPatch) -> None:
+    import io
+
+    from krewkal.cli.commands import run_cli as cli
+
+    monkeypatch.chdir(env.workspace)
+    task = write_task(env)
+    out, err = io.StringIO(), io.StringIO()
+    assert cli(["run", "status"], out, err) == 3
+    with serving(make_daemon(env)):
+        assert cli(["--quiet", "run", "start", task], out, err) == 0
+        assert cli(["run", "status"], out, err) == 0
+        assert cli(["--json", "run", "pause"], out, err) == 0
+        assert cli(["run", "resume"], out, err) == 0
+        assert cli(["run", "end"], out, err) == 0
+        assert cli(["run", "end"], out, err) == 1  # no live run here any more
+        assert cli(["doctor"], out, err) == 0
+        assert cli(["doctor", "--fix"], out, err) == 0
+        assert cli(["approve", "apr_01JF8Z4A5B6C7D8E9F0G1H2J3K"], out, err) == 1
+        assert cli(["verify", "--local"], out, err) == 2  # no chain in this home
+    assert "Started run_" not in out.getvalue()
+    assert '"state": "paused"' in out.getvalue()
+    assert cli(["run", "kill", "--all"], out, err) == 0
+    assert cli([], out, err) == 0
+
+
+def test_daemon_process_starts_serves_and_stops(env: Env) -> None:
+    import signal
+    import subprocess
+    import sys
+    import time
+
+    from krewkal.core import rpc
+
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "krewkal.daemon", "--home", str(env.kk_home.root)],
+        env=env.environ(KREWKAL_TEST_PRESENCE="ok"),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    try:
+        deadline = time.monotonic() + 20
+        while not env.kk_home.admin_socket.exists() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        health = rpc.call(
+            str(env.kk_home.admin_socket), "daemon.health", {"client": {"kind": "cli"}}
+        )
+        assert health["status"] == "ok"
+        assert env.kk_home.pid_file.read_text().strip() == str(proc.pid)
+        task = write_task(env)
+        assert run_cli(env, ["run", "start", task]).returncode == 0
+    finally:
+        proc.send_signal(signal.SIGTERM)
+        proc.wait(timeout=20)
+    assert proc.returncode == 0
+    assert not env.kk_home.admin_socket.exists()
+    assert not env.kk_home.decision_socket.exists()

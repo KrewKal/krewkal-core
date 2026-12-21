@@ -1,6 +1,6 @@
 # Threat model
 
-Last updated: 2026-12-21. Status: **design**. Nothing described here is built yet (see [STATUS.md](STATUS.md)). This document models the design in the product spec so that the code is written against it. Every control below is **planned** unless a later revision marks it built or tested.
+Last updated: 2026-12-21. Status: **design**. Some controls are now built; [STATUS.md](STATUS.md) and section 9 say which. This document models the design in the product spec so that the code is written against it. Every control below is **planned** unless a later revision marks it built or tested.
 
 Companion documents:
 
@@ -253,7 +253,9 @@ Levels used below are defined in trust-boundary.md: **enforced**, **guarded**, *
 
 ## 9. Abuse cases not yet in the spec (proposed additions)
 
-These came from reading the design with an attacker's view. Each names the failing scenario and the proposed fix. They need founder sign-off before they enter the P0 list.
+These came from reading the design with an attacker's view. Each names the failing scenario and the proposed fix. The founder adopted X1 to X12 as P0 on 2026-12-21, including the X5 socket split ([ADR 0006](adr/0006-core-sockets-store-and-keys.md)).
+
+Built on the presence branch (tests in `tests/presence/`): X1 presence on `run start` and one live run per workspace and per task hash; X3 deny of a daemon kill combined with a settings path; X4 hooks run the shim with `python -I` and `doctor` reports the shim hash; X5 split sockets; X6 deny of `disableAllHooks` and a context-hook warning; X7 daemon-built prompt text, a prompt rate limit and a record per prompt; X8 polkit `auth_self` only and a sudo fallback that refuses password-less sudo; X10 no "allow" answer to Claude Code or Codex. The rest are open.
 
 | ID | Failing scenario | Proposed fix | Suggested priority |
 |---|---|---|---|

@@ -23,10 +23,17 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - `krewkal verify [--local | <bundle>] [--pin <key_id>] [--anchors] [--json]`.
 - ADR 0007 (recorder implementation decisions). Recorder test vectors in `tests/vectors/recorder/`.
 
+- Human-presence check: macOS LocalAuthentication helper compiled with `swiftc` at install time, Linux polkit with an `auth_self` action file and an opt-in sudo fallback that refuses password-less sudo, a prompt rate limit, single-use grants and a test-only scripted mode that cannot apply to a real home (ADR 0009).
+- Hook shim `krewkal hook <tool> <event>` for Claude Code, Codex, Cursor and Kiro CLI: normalizes payloads to `krewkal.hook_event/1`, fails closed on policy hooks and open on context hooks, checks kill files without the daemon, and logs calls over the latency budget (ADR 0010).
+- Decision engine first slice: run-state checks, `builtin.self_protection` and `builtin.team_inbox_write`, Strands-aligned composition, Confirm approvals bound to the request hash.
+- Daemon slice with separate decision and admin sockets (ADR 0008), and CLI commands `run start|status|pause|kill|resume|end`, `approve`, `verify` and `doctor`.
+- Shim latency benchmark with results in `proof/benchmarks/`.
+
 ### Changed
 
 - Recorder contract: record strings are printable ASCII and integers stay within 2^53 - 1, so canonical JSON matches RFC 8785; verify exit codes follow `cli.md`; bundle content line format and verify finding codes are specified.
 - `cryptography` is a runtime dependency; `hypothesis` is a dev dependency.
+- The local API is served on two sockets, a decision socket and an admin socket (threat model X5).
 
 - CI runs a pinned, checksum-verified gitleaks binary instead of gitleaks-action, which needs a licence key for organization repositories.
 - Local API gains the methods that presence-gated CLI commands call; results now match the MCP tools.

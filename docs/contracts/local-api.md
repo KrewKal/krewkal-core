@@ -6,6 +6,7 @@ The daemon `krewkald` serves one API on two Unix domain sockets: a decision sock
 
 ## 1. Socket
 
+- Two sockets ([ADR 0006](../adr/0006-core-sockets-store-and-keys.md), [ADR 0008](../adr/0008-split-decision-and-admin-sockets.md), threat model X5):
 - **Decision socket** `$KREWKAL_HOME/run/krewkald.sock`: client kinds `shim`, `mcp`, `sdk`.
 - **Admin socket** `$KREWKAL_HOME/run/krewkald-admin.sock`: client kinds `cli`, `console`.
 - `$KREWKAL_HOME/run/` is mode 0700, each socket is mode 0600, all owned by the daemon's user. The sockets are created with mode 0600 from the start (umask), not changed afterwards.

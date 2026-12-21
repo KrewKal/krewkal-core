@@ -1,0 +1,16 @@
+{
+  "agent_id": "agent-7f3e",
+  "agent_type": "general-purpose",
+  "cwd": "/Users/dev/src/email-validator",
+  "hook_event_name": "PreToolUse",
+  "permission_mode": "default",
+  "session_id": "9d1c2b7e-0001",
+  "tool_input": {
+    "file_path": "/Users/dev/src/email-validator/src/a.py",
+    "new_string": "b",
+    "old_string": "a"
+  },
+  "tool_name": "Edit",
+  "tool_use_id": "toolu_02",
+  "transcript_path": "/Users/dev/.claude/projects/p/t.jsonl"
+}

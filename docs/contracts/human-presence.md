@@ -1,6 +1,6 @@
 # Human presence
 
-Contract: `krewkal.presence/1`. Owner: core. Status: planned.
+Contract: `krewkal.presence/1`. Owner: core. Status: built ([ADR 0009](../adr/0009-human-presence-implementation.md)); no automated test shows a real OS prompt.
 
 Some actions lower KrewKal's protection or make something last. They need proof that a person at the machine agreed, in a form an agent's shell cannot supply. KrewKal uses the operating system's own authentication prompt for this. It never accepts a typed "y" on stdin, an environment variable, a flag or a file as approval.
 

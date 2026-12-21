@@ -1,0 +1,11 @@
+{
+  "command": "npm test",
+  "conversation_id": "conv-42",
+  "cwd": "/Users/dev/src/email-validator",
+  "generation_id": "gen-1",
+  "hook_event_name": "beforeShellExecution",
+  "sandbox": false,
+  "workspace_roots": [
+    "/Users/dev/src/email-validator"
+  ]
+}

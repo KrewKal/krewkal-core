@@ -1,0 +1,9 @@
+{
+  "cwd": "/Users/dev/src/email-validator",
+  "hook_event_name": "PreToolUse",
+  "session_id": "kiro-1",
+  "tool_input": {
+    "command": "ls"
+  },
+  "tool_name": "execute_bash"
+}

@@ -1,0 +1,13 @@
+{
+  "cwd": "/Users/dev/src/email-validator",
+  "hook_event_name": "PreToolUse",
+  "permission_mode": "default",
+  "session_id": "9d1c2b7e-0001",
+  "tool_input": {
+    "command": "npm test",
+    "description": "run tests"
+  },
+  "tool_name": "Bash",
+  "tool_use_id": "toolu_01",
+  "transcript_path": "/Users/dev/.claude/projects/p/t.jsonl"
+}

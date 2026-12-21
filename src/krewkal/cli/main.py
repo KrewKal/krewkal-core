@@ -1,46 +1,30 @@
-"""Entry point for the ``krewkal`` command.
+"""Entry point for the ``krewkal`` command (docs/contracts/cli.md).
 
-Built so far: ``--help``, ``--version`` and ``verify``. The other commands in
-docs/contracts/cli.md are listed in the help text as planned and are added as each one
-is built.
+Built so far: ``run start|status|pause|kill|resume|end``, ``approve``, ``verify``,
+``doctor`` (first slice) and ``hook`` (the shim). Commands talk to the daemon over the
+admin socket, except ``hook`` (decision socket, its own fast path), ``doctor`` without
+``--fix`` and ``run kill`` with the daemon down (kill file only).
+
+Commands marked P in the contract run the human-presence check inside the daemon. The CLI
+never asks y/n on stdin and cannot pass a presence result.
 """
 
 from __future__ import annotations
 
-import argparse
+import sys
 from collections.abc import Sequence
 
-from krewkal import __version__
-from krewkal.recorder.cli import add_verify_parser
-
-DESCRIPTION = (
-    "Shared run memory, guardrails and a signed flight recorder for multi-agent coding "
-    "workflows. In development: only verify is implemented."
-)
-
-EPILOG = (
-    "Planned commands (docs/contracts/cli.md): init, connect, disconnect, run, board, "
-    "policy, approve, deny, alerts, export, doctor, judge, box, console, recorder, "
-    "uninstall, mcp, hook. See docs/STATUS.md for what is built."
-)
-
-
-def build_parser() -> argparse.ArgumentParser:
-    """Return the top-level argument parser."""
-    parser = argparse.ArgumentParser(prog="krewkal", description=DESCRIPTION, epilog=EPILOG)
-    parser.add_argument("--version", action="version", version=f"krewkal {__version__}")
-    subparsers = parser.add_subparsers(dest="command", metavar="<command>")
-    add_verify_parser(subparsers)
-    return parser
+HOOK_COMMAND = "hook"
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     """Parse arguments and run. Returns a process exit code."""
-    parser = build_parser()
-    args = parser.parse_args(argv)
-    handler = getattr(args, "handler", None)
-    if handler is None:
-        parser.print_help()
-        return 0
-    result: int = handler(args)
-    return result
+    args = list(sys.argv[1:] if argv is None else argv)
+    if args[:1] == [HOOK_COMMAND]:
+        # Fast path: the shim imports only the standard library and its own modules.
+        from krewkal.connectors.shim.main import main as shim_main  # noqa: PLC0415
+
+        return shim_main(args[1:])
+    from krewkal.cli.commands import run_cli  # noqa: PLC0415  (keeps the hook path fast)
+
+    return run_cli(args)

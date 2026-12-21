@@ -1,0 +1,9 @@
+{
+  "cwd": "/Users/dev/src/email-validator",
+  "hook_event_name": "PermissionRequest",
+  "session_id": "kiro-1",
+  "tool_input": {
+    "path": "/Users/dev/src/email-validator/a.py"
+  },
+  "tool_name": "fs_write"
+}

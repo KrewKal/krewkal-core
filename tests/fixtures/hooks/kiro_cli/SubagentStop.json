@@ -1,0 +1,7 @@
+{
+  "agent_id": "a1",
+  "agent_name": "reviewer",
+  "cwd": "/Users/dev/src/email-validator",
+  "hook_event_name": "SubagentStop",
+  "session_id": "kiro-1"
+}

@@ -1,0 +1,15 @@
+{
+  "conversation_id": "conv-42",
+  "generation_id": "gen-1",
+  "hook_event_name": "subagentStart",
+  "is_parallel_worker": false,
+  "parent_conversation_id": "conv-42",
+  "subagent_id": "sa-1",
+  "subagent_model": "m1",
+  "subagent_type": "explore",
+  "task": "look",
+  "tool_call_id": "tc1",
+  "workspace_roots": [
+    "/Users/dev/src/email-validator"
+  ]
+}

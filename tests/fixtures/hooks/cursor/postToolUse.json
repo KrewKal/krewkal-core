@@ -1,0 +1,12 @@
+{
+  "conversation_id": "conv-42",
+  "generation_id": "gen-1",
+  "hook_event_name": "postToolUse",
+  "tool_input": {
+    "command": "ls"
+  },
+  "tool_name": "Shell",
+  "workspace_roots": [
+    "/Users/dev/src/email-validator"
+  ]
+}

@@ -69,7 +69,7 @@ Honest level: **enforced** for hook presence on Claude Code PreToolUse and on Co
 What changes:
 
 - The generated profile denies access to `~/.krewkal` and writes to the tools' settings ([box.md](contracts/box.md) section 2). The agent inside the box cannot reach those paths through the box's shell or Python.
-- The local API has a decision socket and an admin socket ([local-api.md](contracts/local-api.md), [ADR 0006](adr/0006-core-sockets-store-and-keys.md), abuse-case fix X5). The Box profile allows only the decision socket. How a boxed tool reaches the host socket at all is **[verify]**; if it cannot, the box run is advisory for posts and hooks and `doctor` says so.
+- The local API has a decision socket and an admin socket ([local-api.md](contracts/local-api.md), [ADR 0006](adr/0006-core-sockets-store-and-keys.md), [ADR 0008](adr/0008-split-decision-and-admin-sockets.md), abuse-case fix X5). The Box profile allows only the decision socket, so a boxed tool cannot reach admin methods. How a boxed tool reaches the host socket at all is **[verify]**; if it cannot, the box run is advisory for posts and hooks and `doctor` says so.
 - Destructive deletes and writes outside the profile grants are denied by the sandbox itself, so command-pattern evasion does not help.
 - Each Box deny event becomes a signed incident record.
 

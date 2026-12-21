@@ -61,6 +61,7 @@ Ideas, not code. Each will get a row in section 3 if code is adapted when it is 
 | Contract | Idea | Source | Licence |
 |---|---|---|---|
 | `docs/contracts/decision.md` | Outcome names and meanings (Proceed, Deny, Guide, Confirm, Transform), most-restrictive composition, `on_error` deny and proceed | Strands Agents SDK, `strands/interventions/actions.py`, `handler.py`, `registry.py` | Apache-2.0 |
+| `src/krewkal/policy/outcomes.py` | The same outcome names and composition order, implemented as KrewKal's own data classes. No Strands code is copied: Transform is declared rather than a callable, and Confirm never accepts a typed "y" | Strands Agents SDK, `strands-py/src/strands/interventions/actions.py` at `e47744c` (read for names only) | Apache-2.0 |
 | `docs/contracts/post.md`, `judge.md` | Untrusted content as ASCII JSON between tags with `</` escaped; prompt rule that tagged text is data, not instructions | Strands Agents SDK, `strands/injection/_xml.py` (`_untrusted_json_block`), `strands/vended_interventions/hitl/classifier.py` | Apache-2.0 |
 | `docs/contracts/recorder.md` | OpenTelemetry GenAI attribute names | OpenTelemetry semantic conventions, as used in Strands Agents SDK telemetry | Apache-2.0 |
 | `docs/contracts/task-file.md` | Code-task and SOP section layout | Strands Agent SOP, `code-task-generator.sop.md`, `spec/agent-sops-specification.md` | Apache-2.0 |

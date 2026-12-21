@@ -1,0 +1,240 @@
+"""The hook shim: ``krewkal hook <tool> <raw-event> --home <abs path> --path <p>``.
+
+Contract: docs/contracts/hook-events.md. Stdlib only, so it starts fast; run it with
+``python -I`` so a ``.pth`` file or a planted module cannot change it (threat model X4).
+
+Three separate code paths, chosen by ``--path`` (written by ``krewkal connect``, never
+guessed here):
+
+- **policy** fails closed: a missing daemon, a timeout, an error or an invalid answer is
+  a deny in the tool's format.
+- **context** fails open: on any problem it prints nothing and exits 0. This is the
+  memory hook behaviour and stays fail-open on purpose.
+- **observe** never blocks.
+
+A kill file denies every policy event and suppresses context, without asking the daemon.
+The shim writes only the tool's answer to stdout; diagnostics go to
+``$KREWKAL_HOME/logs/shim.log`` (0600). Each call is timed against the latency budget
+(decision.md section 8); a call over budget is logged.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+import time
+from collections.abc import Mapping, Sequence
+from typing import IO, Any
+
+from krewkal.connectors.shim import render
+from krewkal.connectors.shim.killfiles import kill_reason
+from krewkal.connectors.shim.normalize import PATHS, TOOLS, NormalizeError, normalize
+from krewkal.core import rpc
+from krewkal.core.paths import DECISION_SOCKET_NAME
+
+MAX_STDIN = 1 << 20
+CONNECT_TIMEOUT_S = 0.1
+POLICY_TIMEOUT_S = 1.5
+CONTEXT_TIMEOUT_S = 2.0
+OBSERVE_TIMEOUT_S = 0.5
+BUDGET_MS = 50.0
+OUTCOMES = frozenset({"proceed", "deny", "guide", "confirm", "transform"})
+USAGE = "usage: krewkal hook <tool> <raw-event> --home <abs path> --path context|policy|observe"
+
+
+class UsageError(Exception):
+    """Bad shim arguments."""
+
+
+def parse_args(argv: Sequence[str]) -> dict[str, str]:
+    """``tool``, ``raw_event``, ``home`` (optional), ``path``, ``tool_version`` (optional)."""
+    positional: list[str] = []
+    opts: dict[str, str] = {}
+    items = list(argv)
+    i = 0
+    while i < len(items):
+        item = items[i]
+        if item in ("--home", "--path", "--tool-version"):
+            if i + 1 >= len(items):
+                raise UsageError(f"{item} needs a value")
+            opts[item[2:].replace("-", "_")] = items[i + 1]
+            i += 2
+            continue
+        if item.startswith("--"):
+            raise UsageError(f"unknown option {item}")
+        positional.append(item)
+        i += 1
+    if len(positional) != 2:
+        raise UsageError("expected <tool> <raw-event>")
+    if positional[0] not in TOOLS:
+        raise UsageError(f"unknown tool {positional[0]}")
+    if opts.get("path") not in PATHS:
+        raise UsageError("--path must be context, policy or observe")
+    return {"tool": positional[0], "raw_event": positional[1], **opts}
+
+
+def resolve_home(arg: str | None, env: Mapping[str, str]) -> str:
+    """``--home`` wins and the environment is then not read (section 6)."""
+    if arg:
+        return os.path.abspath(os.path.expanduser(arg))
+    value = env.get("KREWKAL_HOME")
+    if value:
+        return os.path.abspath(os.path.expanduser(value))
+    return os.path.join(env.get("HOME") or os.path.expanduser("~"), ".krewkal")
+
+
+def log(home: str, line: str) -> None:
+    """Append one diagnostic line to ``logs/shim.log``. Never raises."""
+    try:
+        logs = os.path.join(home, "logs")
+        if not os.path.isdir(home):
+            return
+        os.makedirs(logs, mode=0o700, exist_ok=True)
+        fd = os.open(os.path.join(logs, "shim.log"), os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+        stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        with os.fdopen(fd, "a", encoding="ascii", errors="replace") as fh:
+            fh.write(f"{stamp} {line}\n")
+    except OSError:
+        pass
+
+
+def valid_decision(value: Any) -> bool:
+    """Minimal structural check of a ``krewkal.decision/1`` answer."""
+    return (
+        isinstance(value, dict)
+        and value.get("schema") == "krewkal.decision/1"
+        and value.get("outcome") in OUTCOMES
+        and isinstance(value.get("reason", ""), str)
+    )
+
+
+def socket_path(home: str) -> str:
+    """The decision socket (threat model X5): hooks never use the admin socket."""
+    return os.path.join(home, "run", DECISION_SOCKET_NAME)
+
+
+def run_policy(args: dict[str, str], home: str, raw: bytes | None) -> render.Answer:
+    """Policy path: fail closed on every error."""
+    tool, raw_event = args["tool"], args["raw_event"]
+    if raw is None:
+        log(home, f"policy {tool} {raw_event}: stdin over 1 MiB")
+        return render.fail_closed(tool)
+    try:
+        event = normalize(tool, raw_event, "policy", raw, tool_version=args.get("tool_version"))
+    except NormalizeError as exc:
+        log(home, f"policy {tool} {raw_event}: {exc}")
+        return render.fail_closed(tool)
+    if kill_reason(home, event["cwd"]) is not None:
+        return render.deny_answer(tool, raw_event, render.KILL_REASON)
+    try:
+        decision = rpc.call(
+            socket_path(home),
+            "hook.decide",
+            {"event": event, "client": {"kind": "shim", "version": "1"}},
+            connect_timeout=CONNECT_TIMEOUT_S,
+            total_timeout=POLICY_TIMEOUT_S,
+        )
+    except (rpc.DaemonUnreachableError, rpc.RpcError) as exc:
+        log(home, f"policy {tool} {raw_event}: {type(exc).__name__}: {exc}")
+        return render.fail_closed(tool)
+    if not valid_decision(decision):
+        log(home, f"policy {tool} {raw_event}: invalid decision")
+        return render.fail_closed(tool)
+    return render.policy_answer(tool, raw_event, decision)
+
+
+def run_context(args: dict[str, str], home: str, raw: bytes | None) -> render.Answer:
+    """Context path: fail open on every error, with no output."""
+    tool, raw_event = args["tool"], args["raw_event"]
+    if raw is None:
+        return render.Answer()
+    try:
+        event = normalize(tool, raw_event, "context", raw, tool_version=args.get("tool_version"))
+        if kill_reason(home, event["cwd"]) is not None:
+            return render.Answer()
+        result = rpc.call(
+            socket_path(home),
+            "hook.context",
+            {"event": event, "client": {"kind": "shim", "version": "1"}},
+            connect_timeout=CONNECT_TIMEOUT_S,
+            total_timeout=CONTEXT_TIMEOUT_S,
+        )
+    except (NormalizeError, rpc.DaemonUnreachableError, rpc.RpcError) as exc:
+        log(home, f"context {tool} {raw_event}: {type(exc).__name__}: {exc}")
+        return render.Answer()
+    context = result.get("context") if isinstance(result, dict) else None
+    if not isinstance(context, str):
+        return render.Answer()
+    return render.context_answer(tool, raw_event, context)
+
+
+def run_observe(args: dict[str, str], home: str, raw: bytes | None) -> render.Answer:
+    """Observe path: report the event, never block, never print."""
+    tool, raw_event = args["tool"], args["raw_event"]
+    if raw is None:
+        return render.Answer()
+    try:
+        event = normalize(tool, raw_event, "observe", raw, tool_version=args.get("tool_version"))
+        rpc.call(
+            socket_path(home),
+            "hook.decide",
+            {"event": event, "client": {"kind": "shim", "version": "1"}},
+            connect_timeout=CONNECT_TIMEOUT_S,
+            total_timeout=OBSERVE_TIMEOUT_S,
+        )
+    except (NormalizeError, rpc.DaemonUnreachableError, rpc.RpcError) as exc:
+        log(home, f"observe {tool} {raw_event}: {type(exc).__name__}: {exc}")
+    return render.Answer()
+
+
+def read_stdin(stream: IO[bytes]) -> bytes | None:
+    """At most 1 MiB; ``None`` when there is more."""
+    data = stream.read(MAX_STDIN + 1)
+    return None if len(data) > MAX_STDIN else data
+
+
+def run(
+    argv: Sequence[str],
+    stdin: IO[bytes],
+    stdout: IO[str],
+    stderr: IO[str],
+    env: Mapping[str, str] | None = None,
+) -> int:
+    """Run one hook call. Returns the exit code."""
+    started = time.perf_counter()
+    source = os.environ if env is None else env
+    try:
+        args = parse_args(argv)
+    except UsageError as exc:
+        stderr.write(f"{USAGE}\n{exc}\n")
+        return 2
+    home = resolve_home(args.get("home"), source)
+    raw = read_stdin(stdin)
+    path = args["path"]
+    if path == "policy":
+        answer = run_policy(args, home, raw)
+    elif path == "context":
+        answer = run_context(args, home, raw)
+    else:
+        answer = run_observe(args, home, raw)
+    if answer.stdout:
+        stdout.write(answer.stdout)
+        stdout.flush()
+    if answer.stderr:
+        stderr.write(answer.stderr)
+        stderr.flush()
+    elapsed_ms = (time.perf_counter() - started) * 1000
+    if elapsed_ms > BUDGET_MS:
+        log(home, f"budget {path} {args['tool']} {args['raw_event']}: {elapsed_ms:.1f} ms")
+    return answer.code
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Process entry point."""
+    return run(sys.argv[1:] if argv is None else argv, sys.stdin.buffer, sys.stdout, sys.stderr)
+
+
+def dump_event(tool: str, raw_event: str, path: str, raw: bytes) -> str:
+    """Normalize and return JSON, for fixtures and debugging."""
+    return json.dumps(normalize(tool, raw_event, path, raw), indent=2, sort_keys=True)
