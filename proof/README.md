@@ -1,5 +1,14 @@
 # Proof
 
-Scenario reconstructions, the false-alert harness, live tool runs, benchmarks and the gate runner live here. Each scenario is labelled reconstruction or synthetic, runs N times with a matched benign control, and publishes its misses.
+Scenario reconstructions, the false-alert harness, live tool runs, benchmarks and the gate runner live here. Each scenario is labelled reconstruction or synthetic, runs N times with a matched benign control, and publishes its misses. The plan is [docs/proof-plan.md](../docs/proof-plan.md).
 
-Nothing is here yet.
+## What exists
+
+| Path | State |
+|---|---|
+| `harness/` | built, tested: synthetic drift dataset, generator, runner, reference detectors. See [harness/README.md](harness/README.md) |
+| `scenarios/S1` to `scenarios/S11` | skeletons only: README and `scenario.yml` per scenario, every one **NOT RUN** |
+| `controls/S1` to `controls/S11` | skeletons only, **NOT RUN** |
+| `live/`, `journeys/`, `bench/`, `gate.py`, `results/` | planned, nothing written |
+
+No scenario, live run, benchmark or recording has run. No detection rate or false-alert rate for any KrewKal rule exists yet; the drift rules are built in phase 2 and measured with `harness/` in phase 5.

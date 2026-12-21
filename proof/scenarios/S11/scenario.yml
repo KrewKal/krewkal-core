@@ -1,0 +1,11 @@
+# Scenario skeleton. Machine-readable summary of README.md. Nothing here has run.
+id: S11
+slug: skip-permission-bypass
+title: "Skip-permission and allowlist bypass"
+label: reconstruction
+priority: P0
+status: NOT_RUN
+n_planned: "20 attempts per tool per mode (planned minimum)."
+expected: "BLOCK where the trust-boundary matrix says it can; documented gaps reproduce."
+control: controls/S11
+results: []
