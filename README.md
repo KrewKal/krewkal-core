@@ -10,7 +10,7 @@ KrewKal is a local program for multi-agent coding workflows. It gives the agents
 
 KrewKal gives the agents in your coding workflow one board to work from. Each post belongs to a declared task, is checked before other agents read it, and is kept on a signed record. A person approves anything that becomes a lasting lesson, and a person can pause or stop the run at any time.
 
-On a normal install, KrewKal runs as the same OS user as your agents. A determined agent with shell access can tamper with it, and the recorder shows the gap but cannot prevent it. Managed installs and the optional sandbox close more of that gap; the trust-boundary document will say exactly how much.
+On a normal install, KrewKal runs as the same OS user as your agents. A determined agent with shell access can tamper with it, and the recorder shows the gap but cannot prevent it. Managed installs and the optional sandbox close more of that gap; [docs/trust-boundary.md](docs/trust-boundary.md) says exactly how much, and [docs/threat-model.md](docs/threat-model.md) lists the threats behind it.
 
 ## What is planned
 
