@@ -1,6 +1,6 @@
 # Run
 
-Contract: `krewkal.run/1`. Schema: [`run.schema.json`](run.schema.json). Owner: core. Status: planned.
+Contract: `krewkal.run/1`. Schema: [`run.schema.json`](run.schema.json). Owner: core. Status: built (core and board run object).
 
 A run is one bounded piece of multi-agent work on one task file in one workspace. Every post, tool-call decision, lesson recall and record belongs to exactly one run. The daemon checks the run on every call.
 

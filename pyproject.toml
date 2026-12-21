@@ -13,10 +13,16 @@ classifiers = [
     "Operating System :: MacOS",
     "Operating System :: POSIX :: Linux",
 ]
-dependencies = []
+dependencies = [
+    "cryptography>=51.0.1",
+    "jsonschema>=4.23",
+    "keyring>=25.7.0",
+    "pyyaml>=6.0.5",
+]
 
 [project.scripts]
 krewkal = "krewkal.cli.main:main"
+krewkald = "krewkal.core.daemon:main"
 
 [project.urls]
 Homepage = "https://krewkal.dev"
@@ -42,6 +48,11 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/krewkal"]
+
+# The daemon validates against the contract schemas at run time. A wheel carries a copy;
+# a source checkout reads docs/contracts directly (krewkal.core.schemas).
+[tool.hatch.build.targets.wheel.force-include]
+"docs/contracts" = "krewkal/_contracts"
 
 [tool.uv]
 default-groups = ["dev"]

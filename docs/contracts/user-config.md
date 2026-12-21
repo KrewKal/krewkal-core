@@ -1,6 +1,6 @@
 # User config
 
-Contract: `krewkal.config/1`. Schema: [`user-config.schema.json`](user-config.schema.json). Owner: core. Status: planned.
+Contract: `krewkal.config/1`. Schema: [`user-config.schema.json`](user-config.schema.json). Owner: core. Status: built (load, validate, hand-edit detection).
 
 `$KREWKAL_HOME/config.toml` holds the settings that must not travel with a repository an agent can edit: judge providers and endpoints, the anchor remote, the Linux presence fallback and Box provider packs. The workspace policy ([policy.md](policy.md)) refers to judge profiles by name only.
 

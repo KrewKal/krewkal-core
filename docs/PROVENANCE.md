@@ -2,13 +2,13 @@
 
 This file records where every piece of code, design idea and text in this repository comes from, under what licence, and what rules apply to it. It is updated in the same pull request that brings material in. `NOTICE` carries the attribution text that licences require; this file carries the detail.
 
-Status at this commit: the repository contains scaffolding and design contracts written for it. No code has been copied in from any source yet. Section 3a lists the outside ideas the contracts adopt.
+Status at this commit: the repository contains scaffolding, design contracts and the core package. Code adapted from KrewKal's own earlier agent is listed in section 3b. No third-party code has been copied in. Section 3a lists the outside ideas the contracts adopt.
 
 ## 1. Sources
 
 | Source | Licence | Owner | How it may be used here | Status |
 |---|---|---|---|---|
-| KrewKal's own earlier code (agent, hub, harness and an earlier internal guard package) | Proprietary today, relicensed to Apache-2.0 by the copyright holder for this repository (founder decision, 2026-12-21) | KrewKal | Reused with fixes, except the parts listed in section 2 | Nothing copied yet |
+| KrewKal's own earlier code (agent, hub, harness and an earlier internal guard package) | Proprietary today, relicensed to Apache-2.0 by the copyright holder for this repository (founder decision, 2026-12-21) | KrewKal | Reused with fixes, except the parts listed in section 2 | Agent code adapted in core (section 3b) |
 | Strands Agents projects (`harness-sdk`, `stash`, `agent-sop`, `evals`, `ai-functions`, `harness-optimizer`, `benchmark-harnesses`, `extension-template`) | Apache-2.0 (LICENSE and NOTICE present in each repo, checked 2026-12-21) | Amazon.com, Inc. or its affiliates | Code or ideas reused with attribution in `NOTICE` and a row in section 3 | Nothing copied yet |
 | Strands Box | Apache-2.0 | Amazon.com, Inc. or its affiliates | Invoked as an external binary; not bundled | Not integrated yet |
 | Strands Decider | Apache-2.0 for code (LICENSE checked; no NOTICE file); model weights under their own terms, possibly Gemma terms [verify on the model cards] | Not stated in its repository [verify]; weights per model card | Installed and served in a separate environment, called over HTTP; never imported | Not integrated yet |
@@ -41,6 +41,18 @@ Each row is one file or function adapted from a third-party source.
 | File in this repo | Source project and path | Source commit | Licence | Changes made |
 |---|---|---|---|---|
 | (none yet) | | | | |
+
+## 3b. KrewKal earlier code adapted
+
+From the earlier KrewKal agent (`agent/src/krewkal_agent/`). None of it is from the clean-room parts in section 2; the earlier guard package was not opened.
+
+| File in this repo | Earlier file | Changes made |
+|---|---|---|
+| `src/krewkal/core/service_install.py` | `service_install.py` | Absolute executable path, umask 077, XML escaping and shell quoting of arguments, injectable user home, runner and `which` for tests, uninstall path, systemd `daemon-reload` |
+| `src/krewkal/core/ids.py` (`ulid`) | `util.py` | Typed id prefixes from `common.schema.json`, contract timestamp and duration helpers added |
+| `src/krewkal/core/paths.py` (`atomic_write`) | `util.py` | fsync before rename, explicit mode, temp file cleanup on failure |
+
+Everything else in `src/krewkal/core/` and `src/krewkal/board/run*.py` was written for this repository from the contracts.
 
 ## 3a. Ideas adopted in the contracts
 

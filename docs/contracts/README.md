@@ -23,7 +23,7 @@ These files define the formats and interfaces that the phase 1 to 4 work builds 
 
 Shared definitions (ids, timestamps, hashes, caps, globs, host patterns) are in [common.schema.json](common.schema.json). Examples used by the tests are in [examples/](examples/).
 
-Design records: [ADR 0003](../adr/0003-local-daemon-and-unix-socket.md) (daemon and socket), [ADR 0004](../adr/0004-decision-engine.md) (decision engine), [ADR 0005](../adr/0005-phase-0-review-fixes.md) (phase 0 review fixes).
+Design records: [ADR 0003](../adr/0003-local-daemon-and-unix-socket.md) (daemon and socket), [ADR 0004](../adr/0004-decision-engine.md) (decision engine), [ADR 0005](../adr/0005-phase-0-review-fixes.md) (phase 0 review fixes), [ADR 0006](../adr/0006-core-sockets-store-and-keys.md) (split sockets, encrypted store, keys and run rules).
 
 ## Conventions
 

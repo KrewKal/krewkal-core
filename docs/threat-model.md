@@ -212,7 +212,7 @@ Status of every control in this section: planned. "Residual" names what remains 
 
 | STRIDE | Threat | Control | Residual |
 |---|---|---|---|
-| T | Agent inside the box edits `~/.krewkal`, tool settings or calls admin methods on the socket | Generated profile denies `~/.krewkal` and writes to tool settings; split decision and admin sockets so the profile allows only the decision socket (X5, proposed) | Box is a preview. The developer can still run the tool outside Box. Until X5 ships, any socket the box can reach serves admin methods too; loosening ones still need presence |
+| T | Agent inside the box edits `~/.krewkal`, tool settings or calls admin methods on the socket | Generated profile denies `~/.krewkal` and writes to tool settings; split decision and admin sockets so the profile allows only the decision socket (X5, accepted in ADR 0006) | Box is a preview. The developer can still run the tool outside Box. Admin methods are served only on the admin socket; the box must not be able to reach it |
 | I | Box sends usage telemetry by default from outside the box | KrewKal starts Box with telemetry off and `doctor` checks it | A future Box change to the telemetry switch |
 | R | Box deny events lost | Each deny event with verdict `deny` becomes a signed incident record | Events dropped if KrewKal is not running |
 | E | Native Read and Edit tools are bounded by sandbox grants, not Box file rules | Profile grants derived from the task scope; documented | Grant scope mistakes |
