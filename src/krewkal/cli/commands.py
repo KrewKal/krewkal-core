@@ -30,9 +30,9 @@ DESCRIPTION = (
     "Shared run memory, guardrails and a signed flight recorder for multi-agent coding workflows."
 )
 EPILOG = (
-    "Built: init, run, policy, approve, deny, verify, doctor, hook. Planned "
-    "(docs/contracts/cli.md): connect, disconnect, board, alerts, export, judge, box, "
-    "console, recorder, uninstall, mcp. See docs/STATUS.md."
+    "Built: init, run, policy, approve, deny, board, verify, doctor, hook, mcp. Planned "
+    "(docs/contracts/cli.md): connect, disconnect, alerts, export, judge, box, "
+    "console, recorder, uninstall. See docs/STATUS.md."
 )
 
 EXIT_OK, EXIT_FAILED, EXIT_USAGE, EXIT_UNREACHABLE, EXIT_PRESENCE, EXIT_REFUSED = 0, 1, 2, 3, 4, 5
@@ -162,11 +162,32 @@ def build_parser() -> argparse.ArgumentParser:
     kill.add_argument("--reason")
 
     approve = sub.add_parser(
-        "approve", parents=[common], help="grant a Confirm approval (needs presence)"
+        "approve",
+        parents=[common],
+        help="grant a Confirm approval or promote a lesson (needs presence)",
     )
-    approve.add_argument("approval_id")
-    deny = sub.add_parser("deny", parents=[common], help="refuse a Confirm approval")
-    deny.add_argument("approval_id")
+    approve.add_argument("approval_id", metavar="approval_id|lesson_id")
+    deny = sub.add_parser("deny", parents=[common], help="refuse an approval or a lesson")
+    deny.add_argument("approval_id", metavar="approval_id|lesson_id")
+
+    board = sub.add_parser(
+        "board", parents=[common], help="show a run's posts, withheld ones marked, or lessons"
+    )
+    board.add_argument("run_id", nargs="?")
+    board.add_argument("--thread", metavar="POST_ID", help="only this thread")
+    board.add_argument("--follow", action="store_true", help="keep showing new posts")
+    board.add_argument(
+        "--show-withheld", action="store_true", help="also print the text of withheld posts"
+    )
+    board.add_argument(
+        "--lessons",
+        nargs="?",
+        const="all",
+        choices=["all", "proposed", "approved", "rejected"],
+        help="list lessons instead of posts",
+    )
+
+    sub.add_parser("mcp", help="the stdio MCP server, started by agent tools: krewkal mcp --tool")
 
     verify = sub.add_parser("verify", parents=[common], help="verify the flight recorder")
     target = verify.add_mutually_exclusive_group()
@@ -318,17 +339,103 @@ def cmd_kill(args: argparse.Namespace, home: KrewkalHome, out: Out) -> int:
 
 
 def cmd_approve(args: argparse.Namespace, home: KrewkalHome, out: Out) -> int:
-    """``krewkal approve <approval_id>``."""
+    """``krewkal approve <approval_id|lesson_id>``. For a lesson, the full text and its
+    hash are printed before the presence prompt, which is bound to that hash."""
+    if args.approval_id.startswith("les_"):
+        listed = call(home, "lesson.list", {"lesson_id": args.approval_id})
+        for item in listed["items"]:
+            if not (out.as_json or out.quiet):
+                out.stderr.write(
+                    f"{item['text']}\n\nLesson {item['lesson_id']} ({item['content_sha256']}), "
+                    f"safety checks: {item['scan']['result']}.\n"
+                    "Waiting for your approval in the system prompt...\n"
+                )
+        result = call(home, "lesson.promote", {"lesson_id": args.approval_id}, presence=True)
+        out.result(result, f"Promoted {result['lesson_id']}. Later runs can recall it.")
+        return EXIT_OK
     result = call(home, "approval.grant", {"approval_id": args.approval_id}, presence=True)
     out.result(result, f"Approved {result['approval_id']} at {result['granted_at']}.")
     return EXIT_OK
 
 
 def cmd_deny(args: argparse.Namespace, home: KrewkalHome, out: Out) -> int:
-    """``krewkal deny <approval_id>``: refusing never needs presence."""
+    """``krewkal deny <approval_id|lesson_id>``: refusing never needs presence."""
+    if args.approval_id.startswith("les_"):
+        rejected = call(home, "lesson.reject", {"lesson_id": args.approval_id})
+        out.result(rejected, f"Rejected {rejected['lesson_id']}. No run will see it.")
+        return EXIT_OK
     result = call(home, "approval.deny", {"approval_id": args.approval_id})
     out.result(result, f"Denied {result['approval_id']}.")
     return EXIT_OK
+
+
+def _ascii(value: Any) -> str:
+    """A value as ASCII JSON, so hidden or look-alike characters show as escapes."""
+    return json.dumps(value, ensure_ascii=True)
+
+
+def describe_post(post: dict[str, Any]) -> str:
+    """One post as the person sees it on the board."""
+    to = post["to"] if post["to"] == "run" else ",".join(post["to"])
+    head = (
+        f"{post['post_id']} {post['kind']} from {post['author']['agent_ref']} "
+        f"({post['author']['tool']}) to {to}, thread {post['thread_id']}, {post['created_at']}, "
+        f"scan {post['scan']['result']}"
+    )
+    if post["scan"].get("families"):
+        head += f" [{', '.join(post['scan']['families'])}]"
+    if post.get("copy_of"):
+        head += f", near-copy of {post['copy_of']} (depth {post['copy_depth']})"
+    lines = [head]
+    if post.get("withheld"):
+        lines.append(f"  WITHHELD ({post['withheld']})")
+    if "subject" in post:
+        lines.append(f"  subject: {_ascii(post['subject'])}")
+        if post.get("body"):
+            lines.append(f"  body: {_ascii(post['body'])}")
+        for item in post.get("attachments", []):
+            lines.append(f"  attachment: {item['type']} {_ascii(item['ref'])}")
+    return "\n".join(lines)
+
+
+def describe_lesson(item: dict[str, Any]) -> str:
+    """One lesson for the person, with its status and hash."""
+    return (
+        f"{item['lesson_id']} {item['status']} from run {item['source_run_id']}, "
+        f"scan {item['scan']['result']}, {item['content_sha256'][:23]}\n"
+        + "\n".join(
+            f"  {line}"
+            for line in item["text"]
+            .encode("ascii", "backslashreplace")
+            .decode("ascii")
+            .splitlines()
+        )
+    )
+
+
+def cmd_board(args: argparse.Namespace, home: KrewkalHome, out: Out) -> int:
+    """``krewkal board``: posts as the person sees them, or ``--lessons``."""
+    if args.lessons:
+        filters = {} if args.lessons == "all" else {"status": args.lessons}
+        listed = call(home, "lesson.list", filters)
+        text = "\n\n".join(describe_lesson(i) for i in listed["items"]) or "No lessons."
+        out.result(listed, text)
+        return EXIT_OK
+    params: dict[str, Any] = _target(args)
+    if args.thread:
+        params["thread_id"] = args.thread
+    if args.show_withheld:
+        params["include_withheld_text"] = True
+    while True:
+        page = call(home, "board.read", params)
+        text = "\n".join(describe_post(p) for p in page["items"])
+        if page["items"] or not args.follow:
+            out.result(page, text or f"No posts in {page['run_id']}.")
+        if not args.follow:
+            return EXIT_OK
+        params = {**params, "run_id": page["run_id"], "after": page["next_cursor"]}
+        params.pop("workspace", None)
+        time.sleep(1.0)
 
 
 def _workspace_arg(value: str | None) -> Path:
@@ -609,6 +716,7 @@ def run_cli(argv: Sequence[str], stdout: TextIO | None = None, stderr: TextIO | 
         "run": cmd_run,
         "approve": cmd_approve,
         "deny": cmd_deny,
+        "board": cmd_board,
         "verify": cmd_verify,
         "doctor": cmd_doctor,
     }

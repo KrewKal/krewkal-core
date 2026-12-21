@@ -20,6 +20,7 @@ an existing run.
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import re
 import secrets
@@ -133,6 +134,7 @@ def _is_within(path: str, root: str) -> bool:
 
 
 SESSION_META_PREFIX = "hook_session:"
+RUN_SCOPE_PREFIX = "run_scope:"
 
 
 def _session_key(tool: str, session_id: str | None) -> str | None:
@@ -415,6 +417,12 @@ class RunManager:
                 required=True,
             )
             self.store.put_run(run)
+            self.store.meta_set(
+                RUN_SCOPE_PREFIX + run.run_id,
+                json.dumps(
+                    {"scope_write": list(limits.scope_write), "channels": list(limits.channels)}
+                ),
+            )
         run_dir = self.home.run_kill_file(run.run_id).parent
         run_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
         atomic_write(self.home.run_workspace_file(run.run_id), root + "\n", mode=0o600)
@@ -702,6 +710,15 @@ class RunManager:
         if len(matches) != 1:
             raise ApiError("run_not_found", "no single live run covers this directory")
         return matches[0]
+
+    def run_scope(self, run_id: str) -> dict[str, list[str]]:
+        """The write scope and channels a run started with (empty when not recorded)."""
+        raw = self.store.meta_get(RUN_SCOPE_PREFIX + run_id)
+        data = json.loads(raw) if raw else {}
+        return {
+            "scope_write": [str(x) for x in data.get("scope_write", [])],
+            "channels": [str(x) for x in data.get("channels", ["board"])],
+        }
 
     def authenticate(self, token: str) -> tuple[Run, Member]:
         """The run and membership a token belongs to. Raises ``token_invalid`` or

@@ -38,6 +38,11 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - End-to-end test of the phase 1 demo (`tests/e2e/test_phase1_demo.py`) and a new-user journey that installs the built wheel into a fresh virtual environment (`tests/journeys/test_new_user_phase1.py`).
 - Recording of the phase 1 demo in `videos/library/` (asciinema cast and MP4, presence in test mode), with the script that drives it and an offline cast-to-MP4 renderer; listed in `videos/library/MANIFEST.md`.
 - Hook shim target `kiro_crew` for the Kiro Crew `PreToolUse` hook, which fails closed; shell calls are classified by `tool_input.command` because Crew puts the command text in `tool_name` (ADR 0014).
+- Board (ADR 0015): `post.create`, `inbox.read`, `lesson.keep`, `lesson.recall`, `lesson.promote` (presence), `lesson.reject`, and the person views `lesson.list` and `board.read`. Typed posts with caps and no author or hidden-recipient fields; safety checks and secret redaction on write and on every delivery; quoted, attributed delivery with withheld markers; a per-agent inbox cursor with re-authorisation on every read; a near-duplicate link with copy depth and a `post_near_duplicate` alert per hop; fixed-section lessons recalled through the blind FTS5 index.
+- `guard.check_fields` for multi-field items (lessons) and the `<krewkal_lesson>` quoted format.
+- `krewkal mcp --tool <tool>`: stdio MCP server with the `post`, `inbox`, `keep`, `recall` and `run_status` tools.
+- `krewkal board [--thread] [--follow] [--show-withheld] [--lessons]`, and `krewkal approve|deny <lesson_id>`.
+- `agent.register` returns the run's write scope and channels.
 - `hook.decide` is open to `sdk` clients with an agent token, for the Strands SDK adapter; the decision is made for the token's run and a revoked token fails with `token_revoked`.
 - Normalized tool name `board` for KrewKal's own board tools as sent by the SDK adapter.
 - False-alert harness in `proof/harness/`: a fixed-seed synthetic drift dataset (60 runs, dev and held-out splits, labels pending human review), a runner that reports false alerts per 1,000 benign posts, recall per class and detection latency, and reference detectors; S1 to S11 scenario and control skeletons, all NOT RUN.

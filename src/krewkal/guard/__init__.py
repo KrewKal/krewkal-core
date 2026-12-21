@@ -13,7 +13,13 @@ Design: docs/contracts/safety-checks.md. Modules:
 - ``quoting``: quoted, attributed delivery format.
 """
 
-from krewkal.guard.checks import RULES_SHA256, check_post, check_text, recheck_for_delivery
+from krewkal.guard.checks import (
+    RULES_SHA256,
+    check_fields,
+    check_post,
+    check_text,
+    recheck_for_delivery,
+)
 from krewkal.guard.result import Channel, CheckedPost, Finding, ScanResult, Verdict
 
 __all__ = [
@@ -23,6 +29,7 @@ __all__ = [
     "Finding",
     "ScanResult",
     "Verdict",
+    "check_fields",
     "check_post",
     "check_text",
     "recheck_for_delivery",

@@ -17,8 +17,9 @@ connection passes a peer-uid check before a byte is read.
 Framing: JSON-RPC 2.0, one UTF-8 JSON object per line, at most 1 MiB per message.
 
 Handlers: the daemon, run and agent methods are here; hooks, approvals, policy, verify
-and doctor are in :mod:`krewkal.core.handlers`. Other methods (``post.*``, ``lesson.*``
-and so on) are registered with :meth:`Daemon.register` as they are built. Until then a
+and doctor are in :mod:`krewkal.core.handlers`; posts, inbox, lessons and the person's
+board view are in :mod:`krewkal.board.service`. Other methods are registered with
+:meth:`Daemon.register` as they are built. Until then a
 listed method fails with ``method_not_found`` and ``planned: true``; callers on policy
 paths treat any error as deny.
 
@@ -51,6 +52,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
+from krewkal.board.service import BOARD_HANDLERS
 from krewkal.core.clock import Clock, SystemClock
 from krewkal.core.config import LoadedConfig, load_config
 from krewkal.core.errors import ApiError, ConfigError, KrewkalError
@@ -136,6 +138,8 @@ METHODS: Mapping[str, MethodSpec] = {
         _spec("lesson.recall", _AGENT, "yes"),
         _spec("lesson.promote", _ADMIN),
         _spec("lesson.reject", _ADMIN),
+        _spec("lesson.list", _ADMIN),
+        _spec("board.read", _ADMIN),
         _spec("approval.list", _ADMIN),
         _spec("approval.grant", _ADMIN),
         _spec("approval.deny", _ADMIN),
@@ -241,6 +245,7 @@ def _h_register(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
         "agent_token": reg.agent_token,
         "run_id": reg.run_id,
         "task_id": reg.task_id,
+        **daemon.runs.run_scope(reg.run_id),
     }
 
 
@@ -418,7 +423,7 @@ class Daemon:
         self._keychain_service = keychain_service
         self._warn = warn or (lambda text: log.warning("%s", text))
         self.uid = os.getuid()
-        self.handlers: dict[str, Handler] = {**CORE_HANDLERS, **EXTRA_HANDLERS}
+        self.handlers: dict[str, Handler] = {**CORE_HANDLERS, **EXTRA_HANDLERS, **BOARD_HANDLERS}
         self.started_monotonic = time.monotonic()
         self.config: LoadedConfig | None = None
         self._servers: list[_Server] = []

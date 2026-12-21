@@ -105,6 +105,48 @@ class ContentItem:
     created_at: str
     attrs: dict[str, Any]
     body: str
+    rid: int = 0
+
+
+@dataclass(frozen=True)
+class ContentMeta:
+    """A content item's plain columns, read without decrypting its body."""
+
+    rid: int
+    item_id: str
+    kind: str
+    run_id: str | None
+    created_at: str
+    attrs: dict[str, Any]
+
+
+def index_text(body: str) -> str:
+    """The text the blind index is built from.
+
+    A body that is a JSON object or array (posts and lessons store their content
+    object that way) is indexed by its string values only, so key names such as
+    ``subject`` or ``key_facts`` never match a search. Any other body is indexed as is.
+    """
+    try:
+        value = json.loads(body)
+    except ValueError:
+        return body
+    if not isinstance(value, dict | list):
+        return body
+    out: list[str] = []
+
+    def walk(item: Any) -> None:
+        if isinstance(item, str):
+            out.append(item)
+        elif isinstance(item, dict):
+            for sub in item.values():
+                walk(sub)
+        elif isinstance(item, list):
+            for sub in item:
+                walk(sub)
+
+    walk(value)
+    return "\n".join(out)
 
 
 @dataclass(frozen=True)
@@ -368,7 +410,7 @@ class Store:
             )
             db.execute(
                 "INSERT INTO content_fts(rowid, terms) VALUES (?, ?)",
-                (cur.lastrowid, self._cipher.blind_text(body)),
+                (cur.lastrowid, self._cipher.blind_text(index_text(body))),
             )
 
     @_locked
@@ -386,7 +428,61 @@ class Store:
             created_at=str(row["created_at"]),
             attrs=json.loads(row["attrs"]),
             body=str(self._open("content", "body", item_id, bytes(row["body"]))),
+            rid=int(row["rid"]),
         )
+
+    @_locked
+    def update_content_attrs(self, item_id: str, attrs: dict[str, Any]) -> None:
+        """Replace the plain attributes of a content item (never its body)."""
+        cur = self._db.execute(
+            "UPDATE content SET attrs = ? WHERE item_id = ?", (json.dumps(attrs), item_id)
+        )
+        if cur.rowcount != 1:
+            raise KeyError(item_id)
+
+    @_locked
+    def list_content_meta(  # noqa: PLR0913 - keyword-only filters
+        self,
+        kind: str,
+        *,
+        run_id: str | None = None,
+        after_rid: int = 0,
+        limit: int = 500,
+        newest_first: bool = False,
+        attr_equals: dict[str, str] | None = None,
+    ) -> list[ContentMeta]:
+        """Plain columns of content items of ``kind``, in insertion order.
+
+        ``attr_equals`` filters on top-level attribute values (``json_extract``).
+        Bodies are not decrypted; use :meth:`get_content` for the items you need.
+        """
+        sql = "SELECT rid, item_id, kind, run_id, created_at, attrs FROM content WHERE kind = ?"
+        params: list[Any] = [kind]
+        if run_id is not None:
+            sql += " AND run_id = ?"
+            params.append(run_id)
+        if after_rid:
+            sql += " AND rid > ?"
+            params.append(after_rid)
+        for key, value in (attr_equals or {}).items():
+            if not key.replace("_", "").isalnum():
+                raise ValueError("attribute names are letters, digits and underscores")
+            sql += f" AND json_extract(attrs, '$.{key}') = ?"
+            params.append(value)
+        sql += " ORDER BY rid DESC" if newest_first else " ORDER BY rid"
+        sql += " LIMIT ?"
+        params.append(max(1, min(limit, 5000)))
+        return [
+            ContentMeta(
+                rid=int(r["rid"]),
+                item_id=str(r["item_id"]),
+                kind=str(r["kind"]),
+                run_id=None if r["run_id"] is None else str(r["run_id"]),
+                created_at=str(r["created_at"]),
+                attrs=json.loads(r["attrs"]),
+            )
+            for r in self._db.execute(sql, params).fetchall()
+        ]
 
     @_locked
     def delete_content(self, item_id: str) -> bool:
@@ -399,6 +495,7 @@ class Store:
             db.execute("DELETE FROM content WHERE rid = ?", (row["rid"],))
         return True
 
+    @_locked
     def search_content(
         self,
         query: str,
@@ -466,7 +563,7 @@ class Store:
                 )
                 db.execute(
                     "INSERT INTO content_fts(rowid, terms) VALUES (?, ?)",
-                    (row["rid"], new_cipher.blind_text(json.loads(plain))),
+                    (row["rid"], new_cipher.blind_text(index_text(json.loads(plain)))),
                 )
             db.execute(
                 "UPDATE meta SET v = ? WHERE k = 'data_key_id'", (data_key_id(new_key).hex(),)

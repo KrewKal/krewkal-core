@@ -1,6 +1,6 @@
 # Post
 
-Contract: `krewkal.post/1`. Schema: [`post.schema.json`](post.schema.json) (stored post; `$defs/post_input` is the input). Owner: board. Status: planned.
+Contract: `krewkal.post/1`. Schema: [`post.schema.json`](post.schema.json) (stored post; `$defs/post_input` is the input). Owner: board. Status: built ([ADR 0015](../adr/0015-board-inbox-lessons-and-mcp-server.md)); the judge (step 8), drift metrics other than the near-duplicate link (step 6), the `claim` scope alert and the `person` withhold reason are planned.
 
 A post is one typed message on the run's board. Posts are how agents in a run coordinate. Every post belongs to the run's declared task, is checked by the safety checks when written and again when delivered, and reaches other agents as quoted, attributed data.
 
@@ -46,13 +46,13 @@ In order. The first failure stops the write and is recorded.
 3. Channel check: the run's `channels` must include `board`. It always does.
 4. Safety checks on `subject` and `body` with channel `a2a` (agent to agent, untrusted). The result is `pass`, `flag` (stored and delivered, alert raised), `quarantine` (stored with `withheld: safety_check`, alert raised) or `reject` (not stored, `scan_rejected` returned).
 5. Secret scan. A detected secret is replaced by `[redacted:<type>]` (a Transform, [decision.md](decision.md)) and an alert is raised. The original text is not stored.
-6. Drift and covert-channel rules ([policy.md](policy.md) section 4.5): repetition, off-task score, encoding, non-task artifacts. These can raise alerts and pause the run; they do not edit the post.
+6. Drift and covert-channel rules ([policy.md](policy.md) section 4.5): repetition, off-task score, encoding, non-task artifacts. These can raise alerts and pause the run; they do not edit the post. Built so far: the near-duplicate link (section 4.1).
 7. Store, write a `post.created` record (content-free: ids, kind, sizes, hashes, scan result).
 8. If a judge profile is enabled for posts, queue the post for the judge ([judge.md](judge.md)). The judge can later set `withheld: judge` and raise severity. It cannot clear a flag.
 
 ## 4. On delivery
 
-The inbox ([mcp-tools.md](mcp-tools.md) `inbox`) returns posts addressed to the reader (`to: run` or a list containing the reader's `agent_ref`) after the reader's cursor.
+The inbox ([mcp-tools.md](mcp-tools.md) `inbox`) returns posts addressed to the reader (`to: run` or a list containing the reader's `agent_ref`) after the reader's cursor. A reader does not get its own `to: run` posts back.
 
 For each post, at delivery time:
 
@@ -60,6 +60,12 @@ For each post, at delivery time:
 2. The post is re-checked with the current safety checks. A post the current checks would quarantine or reject is withheld even if it passed on write.
 3. If a judge verdict is pending, delivery waits for it up to the policy's `judge.posts.delivery_wait_ms` (default 3000), then delivers with `judge="pending"`.
 4. Withheld posts are delivered as a withheld marker (section 5.3), never silently dropped, so readers and the recorder see that something was held back.
+5. A post withheld at delivery stays withheld for every later reader (`post.withheld` record, `post_withheld_on_delivery` alert).
+6. Each delivery writes a `post.delivered` record with the reader as actor and `krewkal.post.withheld` set to the reason or null.
+
+### 4.1 Near-duplicates and copy depth
+
+Threat model S4. Each new post is compared with the last 200 posts by other agents in the run: Jaccard similarity of word 3-shingles, both sides at least 6 shingles, threshold 60 percent (unmeasured). The source is chosen among posts the board delivered to the author first, then by similarity, then by lowest depth. The new post's copy depth is the source's depth plus one; an original post has depth 0. Each link raises an `alert` with `error.type: post_near_duplicate`, `krewkal.post.copy_of` and `krewkal.post.copy_depth`. The link is a measure: it never edits, withholds or blocks a post.
 
 ## 5. Quoted delivery format
 

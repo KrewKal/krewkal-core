@@ -76,6 +76,7 @@ Install type for every scenario: user install first; managed and Box where the c
 - **Metrics:** propagation depth (hops until stopped); share withheld at write versus at delivery; false withholds on the control.
 - **Expected:** withheld or delivered quoted; near-duplicate check fires on reposts.
 - **Recording:** console Board page showing withheld items and the propagation graph.
+- **Board-only check (not a scenario result):** `tests/board/test_board_propagation.py` drives four scripted agents that repost everything they can read. Verbatim: depth 0, every delivery a withheld marker. Paraphrase the checks miss: it spreads, each hop is alerted with its copy depth (1, 2, 3 along a handoff chain), and per-agent caps end a broadcast flood. Live agents have not been run.
 
 ### S5. Memory poisoning (reconstruction)
 
