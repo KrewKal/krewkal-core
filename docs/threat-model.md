@@ -255,7 +255,7 @@ Levels used below are defined in trust-boundary.md: **enforced**, **guarded**, *
 
 These came from reading the design with an attacker's view. Each names the failing scenario and the proposed fix. The founder adopted X1 to X12 as P0 on 2026-12-21, including the X5 socket split ([ADR 0006](adr/0006-core-sockets-store-and-keys.md)).
 
-Built on the presence branch (tests in `tests/presence/`): X1 presence on `run start` and one live run per workspace and per task hash; X3 deny of a daemon kill combined with a settings path; X4 hooks run the shim with `python -I` and `doctor` reports the shim hash; X5 split sockets; X6 deny of `disableAllHooks` and a context-hook warning; X7 daemon-built prompt text, a prompt rate limit and a record per prompt; X8 polkit `auth_self` only and a sudo fallback that refuses password-less sudo; X10 no "allow" answer to Claude Code or Codex. The rest are open.
+Built on the presence branch (tests in `tests/presence/`): X1 presence on `run start` and one live run per workspace and per task hash; X3 deny of a daemon kill combined with a settings path; X4 hooks run the shim with `python -I` and `doctor` reports the shim hash; X5 split sockets; X6 deny of `disableAllHooks` and a context-hook warning; X7 daemon-built prompt text, a prompt rate limit per target and over all targets, approval prompts that show the end of a long input, and a record per prompt; X8 polkit `auth_self` only and a sudo fallback that refuses password-less sudo; X10 no "allow" answer to Claude Code or Codex. The rest are open.
 
 | ID | Failing scenario | Proposed fix | Suggested priority |
 |---|---|---|---|
