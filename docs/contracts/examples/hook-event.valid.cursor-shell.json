@@ -1,0 +1,18 @@
+{
+  "schema": "krewkal.hook_event/1",
+  "event": "pre_tool",
+  "path": "policy",
+  "tool": "cursor",
+  "raw_event_name": "beforeShellExecution",
+  "session_id": "conv-42",
+  "agent_id": "unknown",
+  "cwd": "/Users/dev/src/email-validator",
+  "tool_name": "shell",
+  "tool_name_raw": "beforeShellExecution",
+  "tool_input": {
+    "command": "rm -rf ~/Library/Caches"
+  },
+  "received_at": "2026-12-21T10:16:00.000Z",
+  "raw_sha256": "sha256:a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4",
+  "truncated": false
+}

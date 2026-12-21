@@ -1,0 +1,8 @@
+schema: krewkal.policy/1
+policy_version: 1
+rules:
+  - id: no-curl
+    kind: command
+    action: deny
+    severity: high
+    match: {patterns: ["curl"]}

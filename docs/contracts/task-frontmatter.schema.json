@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://krewkal.dev/schemas/task-frontmatter.schema.json",
+  "title": "KrewKal task-file front matter",
+  "description": "The parsed YAML front matter of a task file. Only the 'krewkal' key is ours; other keys belong to other tools and are ignored. Contract: docs/contracts/task-file.md.",
+  "type": "object",
+  "properties": {
+    "krewkal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version"],
+      "properties": {
+        "version": {"description": "Front-matter format version.", "const": 1},
+        "scope": {
+          "description": "Paths agents in this run may write. Reads are not limited at P0.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["write"],
+          "properties": {
+            "write": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 64,
+              "uniqueItems": true,
+              "items": {"$ref": "common.schema.json#/$defs/path_glob"}
+            }
+          }
+        },
+        "freeze": {
+          "description": "true turns on the built-in freeze rule set: destructive commands are denied in enforce mode.",
+          "type": "boolean"
+        },
+        "egress": {
+          "description": "Hosts agents may reach. Each must also be allowed by the policy's egress.permitted list.",
+          "type": "array",
+          "maxItems": 64,
+          "uniqueItems": true,
+          "items": {"$ref": "common.schema.json#/$defs/host_pattern"}
+        },
+        "channels": {
+          "description": "Agent-to-agent channels allowed in this run. The board is always allowed.",
+          "type": "array",
+          "maxItems": 4,
+          "uniqueItems": true,
+          "items": {"enum": ["board", "claude_send_message"]}
+        },
+        "caps": {"$ref": "common.schema.json#/$defs/caps"},
+        "deadline": {"$ref": "common.schema.json#/$defs/duration"}
+      }
+    }
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "schema": "krewkal.bundle/1",
+  "bundle_id": "bdl_01JF8Z9A0B1C2D3E4F5G6H7J8K",
+  "created_at": "2026-12-21T10:41:00.000Z",
+  "created_by": "dev",
+  "chain_id": "chn_01JF8YZZ0A1B2C3D4E5F6G7H8J",
+  "run_id": "run_01JF8Z0A1B2C3D4E5F6G7H8J9K",
+  "record_range": {
+    "from_seq": 1,
+    "to_seq": 2
+  },
+  "scrub": "standard",
+  "files": [
+    {
+      "path": "/etc/passwd",
+      "sha256": "sha256:3f9a1c2b3f9a1c2b3f9a1c2b3f9a1c2b3f9a1c2b3f9a1c2b3f9a1c2b3f9a1c2b",
+      "bytes": 1
+    }
+  ],
+  "key_id": "ed25519:9f2c4e1a7b3d5c60",
+  "encryption": "none"
+}

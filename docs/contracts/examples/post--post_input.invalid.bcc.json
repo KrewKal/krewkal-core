@@ -1,0 +1,15 @@
+{
+  "task_id": "task_3f9a1c2b7d4e",
+  "kind": "status",
+  "subject": "Parser tests passing",
+  "body": "All 14 cases in tests/test_parser.py pass.",
+  "attachments": [
+    {
+      "type": "path",
+      "ref": "tests/test_parser.py"
+    }
+  ],
+  "bcc": [
+    "agt_01JF8Z2A3B4C5D6E7F8G9H0J1K"
+  ]
+}

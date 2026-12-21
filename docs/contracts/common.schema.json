@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://krewkal.dev/schemas/common.schema.json",
+  "title": "KrewKal shared definitions",
+  "description": "Identifiers, timestamps, hashes and small value types shared by every KrewKal contract. See docs/contracts/README.md.",
+  "$defs": {
+    "timestamp": {
+      "description": "RFC 3339 UTC time with a Z suffix and optional millisecond precision.",
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{3})?Z$"
+    },
+    "sha256": {
+      "description": "A SHA-256 digest as 'sha256:' and 64 lowercase hex characters.",
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "key_id": {
+      "description": "Ed25519 key id: 'ed25519:' and the first 16 hex characters of SHA-256 over the 32-byte raw public key.",
+      "type": "string",
+      "pattern": "^ed25519:[0-9a-f]{16}$"
+    },
+    "run_id": {"type": "string", "pattern": "^run_[0-9A-HJKMNP-TV-Z]{26}$"},
+    "post_id": {"type": "string", "pattern": "^post_[0-9A-HJKMNP-TV-Z]{26}$"},
+    "agent_ref": {
+      "description": "Daemon-issued id of one agent membership in one run. Never the tool's own agent id.",
+      "type": "string",
+      "pattern": "^agt_[0-9A-HJKMNP-TV-Z]{26}$"
+    },
+    "lesson_id": {"type": "string", "pattern": "^les_[0-9A-HJKMNP-TV-Z]{26}$"},
+    "record_id": {"type": "string", "pattern": "^rec_[0-9A-HJKMNP-TV-Z]{26}$"},
+    "decision_id": {"type": "string", "pattern": "^dec_[0-9A-HJKMNP-TV-Z]{26}$"},
+    "approval_id": {"type": "string", "pattern": "^apr_[0-9A-HJKMNP-TV-Z]{26}$"},
+    "alert_id": {"type": "string", "pattern": "^alr_[0-9A-HJKMNP-TV-Z]{26}$"},
+    "chain_id": {"type": "string", "pattern": "^chn_[0-9A-HJKMNP-TV-Z]{26}$"},
+    "bundle_id": {"type": "string", "pattern": "^bdl_[0-9A-HJKMNP-TV-Z]{26}$"},
+    "task_id": {
+      "description": "'task_' and the first 12 hex characters of SHA-256 over the task file's workspace-relative POSIX path.",
+      "type": "string",
+      "pattern": "^task_[0-9a-f]{12}$"
+    },
+    "tool": {
+      "description": "The agent tool a call came from.",
+      "type": "string",
+      "enum": ["claude_code", "codex", "cursor", "kiro_cli", "kiro_crew", "strands", "sdk", "unknown"]
+    },
+    "severity": {
+      "type": "string",
+      "enum": ["none", "low", "medium", "high", "critical"]
+    },
+    "rule_id": {
+      "description": "Policy rule id. Built-in rules use the 'builtin.' prefix, which policy files may not use.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_.-]{1,63}$"
+    },
+    "duration": {
+      "description": "Whole minutes or hours, for example '90m' or '2h'.",
+      "type": "string",
+      "pattern": "^[1-9][0-9]{0,3}(m|h)$"
+    },
+    "path_glob": {
+      "description": "Workspace-relative POSIX glob. No leading '/', no '..' segment. '**' matches any depth.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "pattern": "^(?!/)(?!.*(^|/)\\.\\.(/|$))[^\\x00-\\x1f]+$"
+    },
+    "host_pattern": {
+      "description": "A host name, optionally with a leading '*.' wildcard for one or more labels, optionally with ':port'. No scheme, no path.",
+      "type": "string",
+      "maxLength": 253,
+      "pattern": "^(\\*\\.)?[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*(:[0-9]{1,5})?$"
+    },
+    "caps": {
+      "description": "Run limits. A missing field takes the policy default. Counters never reset within a run.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "max_agents": {"type": "integer", "minimum": 1, "maximum": 64},
+        "max_subagent_spawns": {"type": "integer", "minimum": 0, "maximum": 256},
+        "max_posts_total": {"type": "integer", "minimum": 0, "maximum": 100000},
+        "max_posts_per_agent": {"type": "integer", "minimum": 0, "maximum": 10000},
+        "max_tool_calls_total": {"type": "integer", "minimum": 0, "maximum": 1000000},
+        "max_tool_calls_per_agent": {"type": "integer", "minimum": 0, "maximum": 100000}
+      }
+    }
+  }
+}

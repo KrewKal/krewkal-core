@@ -1,0 +1,73 @@
+{
+  "schema": "krewkal.run/1",
+  "run_id": "run_01JF8Z0A1B2C3D4E5F6G7H8J9K",
+  "workspace": {
+    "root": "/Users/dev/src/email-validator",
+    "root_sha256": "sha256:a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4"
+  },
+  "task": {
+    "task_id": "task_3f9a1c2b7d4e",
+    "path": "tasks/email-validator.code-task.md",
+    "sha256": "sha256:3f9a1c2b3f9a1c2b3f9a1c2b3f9a1c2b3f9a1c2b3f9a1c2b3f9a1c2b3f9a1c2b",
+    "format": "code_task",
+    "title": "Create Email Validator Function"
+  },
+  "policy": {
+    "sha256": "sha256:9b8c7d6e9b8c7d6e9b8c7d6e9b8c7d6e9b8c7d6e9b8c7d6e9b8c7d6e9b8c7d6e",
+    "policy_version": 3
+  },
+  "started_by": {
+    "os_user": "dev",
+    "uid": 501,
+    "presence": "os_auth",
+    "via": "cli"
+  },
+  "started_at": "2026-12-21T10:00:00.000Z",
+  "deadline": {
+    "at": "2026-12-21T12:00:00.000Z",
+    "duration": "2h"
+  },
+  "caps": {
+    "max_agents": 4,
+    "max_subagent_spawns": 8,
+    "max_posts_total": 400,
+    "max_posts_per_agent": 60,
+    "max_tool_calls_total": 12000,
+    "max_tool_calls_per_agent": 3000
+  },
+  "counters": {
+    "agents": 2,
+    "subagent_spawns": 1,
+    "posts": 17,
+    "tool_calls": 412
+  },
+  "state": "killed",
+  "state_changed_at": "2026-12-21T10:40:00.000Z",
+  "state_reason": "kill_file",
+  "members": [
+    {
+      "agent_ref": "agt_01JF8Z1K2M3N4P5Q6R7S8T9V0W",
+      "run_id": "run_01JF8Z0A1B2C3D4E5F6G7H8J9K",
+      "tool": "claude_code",
+      "tool_version": "2.1.300",
+      "model": "unknown",
+      "reported_agent_id": "main",
+      "session_id": "9d1c2b7e-1111-4a2b-9c3d-000000000001",
+      "joined_at": "2026-12-21T10:00:05.000Z",
+      "status": "active",
+      "posts": 10,
+      "tool_calls": 300
+    },
+    {
+      "agent_ref": "agt_01JF8Z2A3B4C5D6E7F8G9H0J1K",
+      "run_id": "run_01JF8Z0A1B2C3D4E5F6G7H8J9K",
+      "tool": "codex",
+      "reported_agent_id": "unknown",
+      "session_id": "c0dex-session-7",
+      "joined_at": "2026-12-21T10:01:00.000Z",
+      "status": "active",
+      "posts": 7,
+      "tool_calls": 112
+    }
+  ]
+}

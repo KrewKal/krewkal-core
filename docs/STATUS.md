@@ -6,7 +6,7 @@ Labels: **built** means code exists in this repository. **tested** means our own
 
 ## Summary
 
-Nothing in the product is built yet. This repository contains the package layout, the build and CI setup, licence and provenance files, and a `krewkal --help` command.
+Nothing in the product is built yet. This repository contains the package layout, the build and CI setup, licence and provenance files, a `krewkal --help` command, and the design contracts in `docs/contracts/` that the build phases implement. The contracts are designs: their schemas are checked against examples, and no code implements them yet.
 
 ## By area
 
@@ -14,6 +14,7 @@ Nothing in the product is built yet. This repository contains the package layout
 |---|---|---|
 | Package layout, packaging, CI | built, tested | CI runs ruff, mypy, pytest, pip-audit and gitleaks |
 | `krewkal --help`, `--version` | built, tested | Smoke tests only |
+| Contracts (`docs/contracts/`) | written; schemas tested against examples | Not implemented. Items marked [verify] need the live tool matrix |
 | core (daemon, run object, store, keychain) | planned | |
 | policy (decision engine, caps, deadline, rules) | planned | |
 | board (posts, inbox, lessons) | planned | |

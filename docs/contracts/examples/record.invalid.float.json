@@ -1,0 +1,31 @@
+{
+  "schema": "krewkal.record/1",
+  "chain_id": "chn_01JF8YZZ0A1B2C3D4E5F6G7H8J",
+  "seq": 2,
+  "record_id": "rec_01JF8Z00000000000000000002",
+  "ts": "2026-12-21T10:15:00.120Z",
+  "type": "decision",
+  "actor": {
+    "kind": "agent",
+    "agent_ref": "agt_01JF8Z1K2M3N4P5Q6R7S8T9V0W",
+    "tool": "claude_code"
+  },
+  "attrs": {
+    "gen_ai.operation.name": "execute_tool",
+    "gen_ai.tool.name": "Bash",
+    "gen_ai.tool.call.id": "toolu_01",
+    "gen_ai.agent.id": "agent-7f3e",
+    "krewkal.tool.normalized": "shell",
+    "krewkal.decision.outcome": "deny",
+    "krewkal.rule.ids": [
+      "no-pipe-to-shell"
+    ],
+    "krewkal.severity": "high",
+    "krewkal.input_sha256": "sha256:a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4",
+    "krewkal.latency_us": 820,
+    "krewkal.score": 0.93
+  },
+  "prev": "sha256:b300392668c0f80d626004bdc4f3aa91eadae35503b12b6c1ee8f24dfa808873",
+  "run_id": "run_01JF8Z0A1B2C3D4E5F6G7H8J9K",
+  "hash": "sha256:a90a373a02bd132cdadea4e9b4b7de5474142b94ed8714f2cedd3d7e96dc893e"
+}

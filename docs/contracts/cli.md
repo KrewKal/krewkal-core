@@ -1,0 +1,84 @@
+# CLI
+
+Contract: `krewkal` command line. Owner: cli. Status: planned (only `--help` and `--version` exist).
+
+All commands talk to the daemon over the local socket ([local-api.md](local-api.md)) except `init` (before a daemon exists), `hook` (the shim), `verify <bundle>` (offline) and `doctor` (which must work when the daemon is broken).
+
+## 1. Global rules
+
+- Global options: `--home <path>` (default `$KREWKAL_HOME`, else `~/.krewkal`), `--json` (machine-readable output on stdout), `--quiet`, `--help`.
+- Output is ASCII. Human output goes to stdout; diagnostics to stderr.
+- **Presence:** commands marked P run the human-presence check in the daemon ([human-presence.md](human-presence.md)). They never ask y/n on stdin.
+- **Self-protection:** commands marked S are denied when an agent tries to run them through a tool's shell, by the `builtin.self_protection` rule ([policy.md](policy.md) section 4.6). This works by command name and can be evaded; presence is the real control.
+
+| Exit code | Meaning |
+|---|---|
+| 0 | success |
+| 1 | the operation ran and failed, or verify failed |
+| 2 | usage error |
+| 3 | daemon not reachable |
+| 4 | presence check failed or unavailable |
+| 5 | refused by policy or run state |
+| 6 | verify passed with gaps |
+
+With `--json`, errors print `{"error": {"code": "<name>", "message": "..."}}` with the local API error name.
+
+## 2. Commands
+
+| Command | What it does | P | S |
+|---|---|---|---|
+| `krewkal init [<workspace>]` | creates `$KREWKAL_HOME` (0700), the chain and signing key, and a starter `.krewkal/policy.yml` (all rules shadow); starts the daemon as a user service; applies the starter policy | yes | yes |
+| `krewkal connect <tool> [--scope user\|project] [--dry-run]` | writes MCP config and hooks for `claude_code`, `codex`, `cursor`, `kiro_cli`, `kiro_crew`; prints the enforcement level `doctor` will report; `--dry-run` prints the edits | yes | yes |
+| `krewkal disconnect <tool>` | removes only what `connect` wrote | yes | yes |
+| `krewkal run start <taskfile>` | validates the task file, shows the resolved summary in the presence prompt, starts the run, prints `run_id`, deadline and caps | yes | yes |
+| `krewkal run status [<run_id>]` | state, deadline, counters, members, open approvals and alerts | no | no |
+| `krewkal run pause [<run_id>] [--reason <text>]` | pauses | no | no |
+| `krewkal run resume [<run_id>]` | resumes a paused run, unless the pause was `cap_reached` or the deadline passed | yes | yes |
+| `krewkal run kill [<run_id>\|--all] [--reason <text>]` | writes the kill file(s) and kills; works with the daemon down (file only) | no | no |
+| `krewkal run end [<run_id>]` | ends a run normally | no | no |
+| `krewkal board [<run_id>] [--thread <post_id>] [--follow]` | shows posts as the person sees them, including withheld markers and their reasons | no | no |
+| `krewkal policy status\|diff\|apply\|check <file>` | `check` validates a file offline; `apply` needs presence | apply: yes | apply: yes |
+| `krewkal approve <approval_id\|lesson_id>` | grants a Confirm approval or promotes a lesson | yes | yes |
+| `krewkal deny <approval_id\|lesson_id>` | refuses it | no | no |
+| `krewkal alerts [<run_id>] [--follow]` | lists alerts, shadow alerts marked | no | no |
+| `krewkal verify [--local\|<bundle>] [--pin <key_id>] [--anchors]` | the algorithm in [recorder.md](recorder.md) section 7 | no | no |
+| `krewkal export <run_id> [--scrub standard\|strict\|none] [-o <path>]` | writes a signed incident bundle; `none` needs presence | `none`: yes | no |
+| `krewkal doctor [--fix]` | reports per tool: connected, hook level (enforced, guarded, advisory), managed lock, Codex hook trust, `disableAllHooks`, fail-open settings, skip-permission modes, double registration, daemon reachability, keychain, anchor age, Box and decider state; `--fix` repairs what `connect` owns and needs presence | `--fix`: yes | `--fix`: yes |
+| `krewkal judge list\|add <name>\|remove <name>\|set-key <name>\|test <name>` | manages judge profiles in user config ([judge.md](judge.md)) | add, remove, set-key: yes | yes |
+| `krewkal judge decider install [--model <id>]\|serve\|stop\|status` | installs and runs the local decider ([judge.md](judge.md) section 6) | install: yes | yes |
+| `krewkal box run <tool> [-- <args>]` | runs the tool in Strands Box with a profile generated from the run's policy ([box.md](box.md)) | yes | yes |
+| `krewkal box profile <tool> [--print]` | generates or prints the profile without running | no | no |
+| `krewkal console [--port <n>]` | opens the console on 127.0.0.1 (default port 7387) | no | no |
+| `krewkal recorder rotate-key` | key rotation ([recorder.md](recorder.md) section 4.1) | yes | yes |
+| `krewkal recorder anchor set <remote> [--branch <b>]\|push\|status` | anchor configuration and a manual push | set: yes | set: yes |
+| `krewkal uninstall [--keep-data]` | disconnects every tool, stops the daemon, removes the service; keeps the chain unless told otherwise, and exports a final bundle first | yes | yes |
+| `krewkal mcp --tool <tool>` | the stdio MCP server; started by the agent tool, not by people | no | no |
+| `krewkal hook <tool> <event> --home <path> --path <p>` | the hook shim ([hook-events.md](hook-events.md)) | no | no |
+
+`doctor` never prints "enforced" for a tool and setup that the enforcement table in the spec (section 3.7) marks guarded.
+
+## 3. Output examples
+
+```text
+$ krewkal run start tasks/email-validator.code-task.md
+Task:      Create Email Validator Function (sha256:3f9a1c2b...)
+Scope:     src/validators/**, tests/validators/**
+Egress:    pypi.org, files.pythonhosted.org
+Caps:      4 agents, 60 posts per agent, 3000 tool calls per agent
+Deadline:  2h (until 2026-12-21T12:00:00Z), cannot be extended
+Rules:     2 enforce, 9 shadow
+Waiting for your approval in the system prompt...
+Started run_01JF8Z0A1B2C3D4E5F6G7H8J9K.
+```
+
+```text
+$ krewkal run kill
+Killed run_01JF8Z0A1B2C3D4E5F6G7H8J9K (person_kill). Kill file written.
+```
+
+## 4. Acceptance checks
+
+- Every command in section 2 has a `--help` entry and a test of its exit codes.
+- Each P command, run with no presence mechanism available, exits 4 and changes nothing.
+- `run kill` with the daemon stopped writes the kill file, says the daemon was not reachable, and exits 0, because the kill file alone stops the run at the next hook.
+- `doctor --json` output for each tool and setup matches a fixture.

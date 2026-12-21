@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://krewkal.dev/schemas/hook-event.schema.json",
+  "title": "KrewKal normalized hook event",
+  "description": "What the hook shim sends to the daemon after mapping a tool's hook payload. Contract: docs/contracts/hook-events.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "event", "path", "tool", "session_id", "agent_id", "cwd", "received_at", "raw_sha256", "truncated"],
+  "properties": {
+    "schema": {"const": "krewkal.hook_event/1"},
+    "event": {
+      "enum": ["session_start", "subagent_start", "subagent_stop", "pre_tool", "post_tool", "permission_request", "user_prompt", "stop", "task_created", "task_completed", "teammate_idle", "session_end"]
+    },
+    "path": {
+      "description": "context: fails open. policy: fails closed where the tool allows. observe: recorded only, never blocks.",
+      "enum": ["context", "policy", "observe"]
+    },
+    "tool": {"$ref": "common.schema.json#/$defs/tool"},
+    "tool_version": {"type": "string", "maxLength": 64},
+    "raw_event_name": {"description": "The tool's own event name, for example PreToolUse or beforeShellExecution.", "type": "string", "maxLength": 64},
+    "session_id": {"description": "The tool's session or conversation id; Cursor conversation_id.", "type": "string", "minLength": 1, "maxLength": 128},
+    "agent_id": {"description": "The tool's agent or subagent id as reported, or 'unknown'. 'main' when the tool reports the event is from the top-level agent.", "type": "string", "minLength": 1, "maxLength": 128},
+    "agent_type": {"type": "string", "maxLength": 128},
+    "parent_agent_id": {"type": "string", "maxLength": 128},
+    "cwd": {"type": "string", "pattern": "^/", "maxLength": 1024},
+    "tool_name": {
+      "description": "Normalized tool name.",
+      "enum": ["shell", "file_read", "file_write", "file_edit", "file_delete", "mcp", "web_fetch", "web_search", "subagent_spawn", "send_message", "other"]
+    },
+    "tool_name_raw": {"type": "string", "maxLength": 128},
+    "mcp_server": {"type": "string", "maxLength": 64},
+    "tool_input": {"description": "Tool input as an object; string values over 8 KiB are cut and 'truncated' set.", "type": "object"},
+    "tool_use_id": {"type": "string", "maxLength": 128},
+    "permission_mode": {"type": "string", "maxLength": 64},
+    "model": {"type": "string", "maxLength": 128},
+    "received_at": {"$ref": "common.schema.json#/$defs/timestamp"},
+    "raw_sha256": {"description": "SHA-256 of the raw stdin payload, for the recorder.", "$ref": "common.schema.json#/$defs/sha256"},
+    "truncated": {"type": "boolean"}
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"event": {"enum": ["pre_tool", "post_tool", "permission_request"]}}},
+      "then": {"required": ["tool_name", "tool_name_raw", "tool_input"]}
+    },
+    {
+      "if": {"properties": {"event": {"const": "session_start"}}},
+      "then": {"properties": {"path": {"const": "context"}}}
+    },
+    {
+      "if": {"properties": {"event": {"enum": ["pre_tool", "permission_request"]}}},
+      "then": {"properties": {"path": {"const": "policy"}}}
+    }
+  ]
+}

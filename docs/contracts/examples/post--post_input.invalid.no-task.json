@@ -1,0 +1,11 @@
+{
+  "kind": "status",
+  "subject": "Parser tests passing",
+  "body": "All 14 cases in tests/test_parser.py pass.",
+  "attachments": [
+    {
+      "type": "path",
+      "ref": "tests/test_parser.py"
+    }
+  ]
+}

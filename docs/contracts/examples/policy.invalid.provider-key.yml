@@ -1,0 +1,7 @@
+schema: krewkal.policy/1
+policy_version: 1
+rules: []
+judge:
+  posts:
+    profile: claude
+    api_key: sk-not-allowed-here

@@ -1,0 +1,5 @@
+schema: krewkal.policy/1
+policy_version: 1
+rules: []
+builtin_modes:
+  builtin.self_protection: shadow

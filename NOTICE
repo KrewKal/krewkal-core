@@ -16,6 +16,9 @@ Status at this commit: no third-party code is included yet. The entries below
 are placeholders for the projects the design plans to reuse.
 
 [placeholder] Strands Agents SDK (harness-sdk)
+  The contracts in docs/contracts/ adopt design ideas from this project
+  (intervention outcomes, untrusted-content wrapping); see docs/PROVENANCE.md
+  section 3a. No code from it is included yet.
   https://github.com/strands-agents
   Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 

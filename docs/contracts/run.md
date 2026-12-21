@@ -1,0 +1,118 @@
+# Run
+
+Contract: `krewkal.run/1`. Schema: [`run.schema.json`](run.schema.json). Owner: core. Status: planned.
+
+A run is one bounded piece of multi-agent work on one task file in one workspace. Every post, tool-call decision, lesson recall and record belongs to exactly one run. The daemon checks the run on every call.
+
+## 1. Fields
+
+| Field | Meaning | Set when | Can change |
+|---|---|---|---|
+| `run_id` | `run_` and a ULID | start | never |
+| `workspace.root` | absolute resolved path; records carry only `root_sha256` | start | never |
+| `task.task_id` | derived from the task file path ([task-file.md](task-file.md) section 4) | start | never |
+| `task.sha256` | SHA-256 over the raw task file bytes at start | start | never. A later change to the file raises the `builtin.task_file_changed` alert; the run keeps the start hash. |
+| `task.format` | `code_task` or `sop` | start | never |
+| `policy.sha256`, `policy.policy_version` | the approved policy in force at start ([policy.md](policy.md)) | start | never. A policy approved later applies to new runs only. |
+| `started_by` | OS user, uid, how presence was confirmed, and whether the CLI or console started it | start | never |
+| `deadline.at` | `started_at` plus `deadline.duration` | start | never |
+| `caps` | resolved limits: task front matter, then policy defaults, each clamped to the policy maximum | start | never |
+| `counters` | totals for the run | each counted call | only up |
+| `state`, `state_changed_at`, `state_reason` | see section 2 | each transition | per section 2 |
+| `members` | agent memberships (section 5) | agent registration | status only |
+
+**The deadline cannot be extended.** No API method takes a new deadline for an existing run. `resume` does not move it. A person who needs more time ends the run and starts a new one, and the recorder shows both. Caps follow the same rule.
+
+**Starting a run needs a human-presence check** ([human-presence.md](human-presence.md)). Without it, an agent with shell access could start a fresh run with a fresh deadline after its run expired. `started_by.presence` is `os_auth` for every P0 start. The value `none` is reserved for the P1 headless CI mode, which will have its own ADR.
+
+## 2. States and transitions
+
+States: `active`, `paused`, `killed`, `expired`, `ended`. The last three are terminal. A terminal run never becomes active again.
+
+| From | To | Trigger | `state_reason` | Presence needed |
+|---|---|---|---|---|
+| (none) | active | `krewkal run start` | `started` | yes |
+| active | paused | `krewkal run pause`, console Pause | `person_pause` | no |
+| active | paused | a total cap is reached | `cap_reached` | no |
+| active | paused | a drift rule in enforce mode with action `pause` | `drift_threshold` | no |
+| active | paused | a policy rule with action `pause` | `policy_rule` | no |
+| active | paused | a high-severity detection (policy `pause_on_severity`, default `high`) | `high_severity_detection` | no |
+| active | paused | the daemon finds a heartbeat gap longer than `heartbeat.max_gap` (default 60 s) when it starts or resumes | `heartbeat_gap` | no |
+| paused | active | `krewkal run resume`, console Resume | `person_resume` | yes |
+| active, paused | killed | `krewkal run kill`, console Kill | `person_kill` | no |
+| active, paused | killed | a kill-switch file is seen (section 4) | `kill_file` | no |
+| active, paused | killed | a policy rule with action `kill` | `policy_rule` or `high_severity_detection` | no |
+| active, paused | expired | the clock passes `deadline.at` | `deadline` | no |
+| active, paused | ended | `krewkal run end` | `person_end` | no |
+
+Rules:
+
+- Making a run safer (pause, kill, end) never needs presence. Making it less safe (start, resume) always does.
+- `resume` is refused with `cap_exceeded` when the run was paused for `cap_reached`, because counters never reset. The person ends or kills the run.
+- `resume` is refused with `deadline_passed` once the deadline has passed. The run moves to `expired` instead.
+- Expiry is checked lazily on every call and by a timer in the daemon at most 1 s after `deadline.at`. A call that arrives after the deadline is rejected even if the timer has not fired yet.
+- Every transition writes a `run.state_changed` record ([recorder.md](recorder.md)). Pause, kill and high-severity detections also write an automatic incident record and anchor the chain head.
+- A person-triggered pause or kill takes effect for the next call the daemon or shim sees. The target time from `krewkal run kill` to the first rejected call is under 1 s (target, unmeasured; measured in proof scenario runs).
+
+## 3. Checks on every call
+
+Every hook decision, MCP call and SDK call runs these checks in order and stops at the first failure. The first two need no daemon.
+
+1. **Kill-switch files** (section 4). If any exists: deny with `run_not_active` (`state: killed`). The hook shim checks these itself with `stat`, so a kill works even when the daemon does not answer.
+2. **Daemon reachable.** Policy paths deny if not. Context paths proceed with no output ([hook-events.md](hook-events.md) section 4).
+3. **Run resolved.** The caller's session or token maps to a member of exactly one run. No run: policy hooks fall back to the policy's `no_run` setting ([policy.md](policy.md), default `guide`: proceed with a note that no run is active). MCP calls fail with `run_not_found`.
+4. **Run state** is `active`. Otherwise `run_not_active` with the state.
+5. **Deadline** not passed. Otherwise the run moves to `expired` and the call fails with `deadline_passed`.
+6. **Caps.** Per-agent caps deny the call (`cap_exceeded`) and leave the run active. Total caps deny the call and pause the run.
+7. **Policy** through the decision engine ([decision.md](decision.md)).
+
+Counters are incremented only for calls that pass step 6. A denied call is recorded and is not counted against caps.
+
+## 4. Kill-switch files
+
+| Path | Scope |
+|---|---|
+| `$KREWKAL_HOME/KILL` | every run on this machine |
+| `$KREWKAL_HOME/runs/<run_id>/KILL` | one run |
+| `<workspace>/.krewkal/KILL` | every run in that workspace |
+
+- `$KREWKAL_HOME` defaults to `~/.krewkal`. Hook commands written by `krewkal connect` pass an absolute `--home`, and the shim then ignores the `KREWKAL_HOME` environment variable.
+- The file's contents are ignored. Any file type counts, including an empty file or a directory.
+- Creating a kill file needs no presence. Anyone, including an agent, may stop a run.
+- **Kills are latched.** When the daemon or shim sees a kill file, the run moves to `killed` and stays there. Deleting the file later does not revive it. A global `KILL` also blocks `run start` until a person removes it.
+- `krewkal run kill` writes the per-run file as well as telling the daemon, so a kill survives a daemon crash.
+
+## 5. Agents and tokens
+
+- An agent joins a run when it first calls in from the run's workspace: a SessionStart or SubagentStart hook, the first policy hook, the MCP server's `initialize`, or the SDK's `register`. The daemon creates a membership (`$defs/agent` in the schema) and issues an **agent token**.
+- The token is 32 random bytes, base64url, bound to `(run_id, agent_ref, tool, session_id, reported_agent_id)`. The daemon keeps only its SHA-256. It is never written to the workspace and never placed in a record.
+- **Identity is as reported by the tool.** `reported_agent_id` is the tool's own id (for example Claude Code's `agent_id` inside a subagent). Where the tool gives none, it is `unknown`, and per-agent caps and attribution for that tool are advisory ([hook-events.md](hook-events.md) section 3).
+- Tokens are revoked on `run end`, `kill`, `expired`, `krewkal run revoke-agent` (P1) and after 24 h. A revoked token fails with `token_revoked`.
+- `max_agents` counts memberships. A join beyond it is refused with `cap_exceeded`. `max_subagent_spawns` is counted on spawn events where the tool exposes one as a hookable event (Claude Code `PreToolUse` on its agent-spawn tool, Cursor `subagentStart`), and is advisory elsewhere.
+
+## 6. Heartbeat
+
+The daemon writes a `heartbeat` record every 30 s while any run is active. On start it compares the last heartbeat with the clock. A gap longer than `heartbeat.max_gap` (policy, default 60 s) while a run was active writes a `heartbeat.gap` record and pauses that run. On a user install an agent can stop the daemon; this check makes the gap visible and does not prevent it ([ADR 0003](../adr/0003-local-daemon-and-unix-socket.md)).
+
+## 7. Errors
+
+| Code | When |
+|---|---|
+| `run_not_found` | no run for this session, token or id |
+| `run_not_active` | state is paused, killed, expired or ended; the error carries the state |
+| `deadline_passed` | the call arrived after `deadline.at` |
+| `cap_exceeded` | a cap would be exceeded; the error names the cap |
+| `presence_required`, `presence_failed` | start or resume without a successful presence check |
+| `run_exists` | `run start` in a workspace that already has an active or paused run |
+| `task_invalid` | the task file fails [task-file.md](task-file.md) |
+
+Codes map to local API error numbers in [local-api.md](local-api.md) section 5.
+
+## 8. Acceptance checks
+
+- A run object from the daemon validates against `run.schema.json`.
+- No API method changes `deadline`, `caps`, `task` or `policy` of an existing run. A test enumerates the methods.
+- After `run kill`, the next hook call is denied by the shim with the daemon stopped.
+- Deleting a kill file after it was seen leaves the run killed.
+- A call at `deadline.at + 1 ms` is rejected before the expiry timer fires.
+- `resume` after `cap_reached` returns `cap_exceeded`.

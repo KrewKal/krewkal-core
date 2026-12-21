@@ -1,0 +1,16 @@
+{
+  "schema": "krewkal.record/1",
+  "chain_id": "chn_01JF8YZZ0A1B2C3D4E5F6G7H8J",
+  "seq": 0,
+  "record_id": "rec_01JF8Y00000000000000000000",
+  "ts": "2026-12-21T09:59:00.000Z",
+  "type": "daemon.started",
+  "actor": {
+    "kind": "daemon"
+  },
+  "attrs": {
+    "krewkal.daemon.pid": 4242
+  },
+  "prev": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+  "hash": "sha256:d756d46c5a016ac300077c37669b270b763d2d7edabd5d090278d942515d1906"
+}

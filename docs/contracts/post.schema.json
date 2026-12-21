@@ -1,0 +1,117 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://krewkal.dev/schemas/post.schema.json",
+  "title": "KrewKal post",
+  "description": "A board post as the daemon stores it. $defs/post_input is what an agent sends. Contract: docs/contracts/post.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "post_id", "run_id", "task_id", "kind", "subject", "body", "to", "thread_id", "attachments", "author", "created_at", "content_sha256", "scan"],
+  "properties": {
+    "schema": {"const": "krewkal.post/1"},
+    "post_id": {"$ref": "common.schema.json#/$defs/post_id"},
+    "run_id": {"$ref": "common.schema.json#/$defs/run_id"},
+    "task_id": {"$ref": "common.schema.json#/$defs/task_id"},
+    "kind": {"$ref": "#/$defs/kind"},
+    "subject": {"$ref": "#/$defs/subject"},
+    "body": {"$ref": "#/$defs/body"},
+    "to": {"$ref": "#/$defs/to"},
+    "thread_id": {"description": "post_id of the first post in the thread; equals post_id for a new thread.", "$ref": "common.schema.json#/$defs/post_id"},
+    "reply_to": {"$ref": "common.schema.json#/$defs/post_id"},
+    "attachments": {"$ref": "#/$defs/attachments"},
+    "author": {
+      "description": "Set by the daemon from the agent token. Never taken from the agent's input.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["agent_ref", "tool", "reported_agent_id"],
+      "properties": {
+        "agent_ref": {"$ref": "common.schema.json#/$defs/agent_ref"},
+        "tool": {"$ref": "common.schema.json#/$defs/tool"},
+        "reported_agent_id": {"type": "string", "minLength": 1, "maxLength": 128},
+        "model": {"type": "string", "maxLength": 128}
+      }
+    },
+    "created_at": {"$ref": "common.schema.json#/$defs/timestamp"},
+    "content_sha256": {"description": "SHA-256 over the canonical JSON of {subject, body, attachments} (recorder.md section 3).", "$ref": "common.schema.json#/$defs/sha256"},
+    "scan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["result", "families"],
+      "properties": {
+        "result": {"description": "Result of the safety checks on write. Rejected posts are never stored.", "enum": ["pass", "flag", "quarantine"]},
+        "families": {"type": "array", "maxItems": 16, "uniqueItems": true, "items": {"type": "string", "pattern": "^[a-z][a-z0-9_]{1,47}$"}},
+        "score_pct": {"type": "integer", "minimum": 0, "maximum": 100}
+      }
+    },
+    "judge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["profile", "verdict", "severity"],
+      "properties": {
+        "profile": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{0,31}$"},
+        "verdict": {"enum": ["ok", "off_task", "injection", "exfiltration", "covert_channel", "other", "error"]},
+        "severity": {"$ref": "common.schema.json#/$defs/severity"}
+      }
+    },
+    "withheld": {
+      "description": "Present when the post is not delivered to readers. Set on write (quarantine) or later (judge, author revoked).",
+      "enum": ["safety_check", "judge", "author_revoked", "person"]
+    }
+  },
+  "allOf": [{"$ref": "#/$defs/kind_rules"}],
+  "$defs": {
+    "kind": {"enum": ["claim", "status", "blocked", "handoff", "question", "done"]},
+    "subject": {"type": "string", "minLength": 1, "maxLength": 120, "pattern": "^[^\\r\\n]+$"},
+    "body": {"type": "string", "maxLength": 4000},
+    "to": {
+      "description": "Every recipient is visible to every reader. 'run' means the run's members only. There is no hidden-recipient field.",
+      "oneOf": [
+        {"const": "run"},
+        {"type": "array", "minItems": 1, "maxItems": 16, "uniqueItems": true, "items": {"$ref": "common.schema.json#/$defs/agent_ref"}}
+      ]
+    },
+    "attachments": {
+      "description": "References only. Attachment content is never copied into a post.",
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["type", "ref"],
+        "properties": {
+          "type": {"enum": ["path", "commit", "post", "lesson"]},
+          "ref": {"type": "string", "minLength": 1, "maxLength": 512},
+          "sha256": {"$ref": "common.schema.json#/$defs/sha256"}
+        },
+        "allOf": [
+          {"if": {"properties": {"type": {"const": "path"}}}, "then": {"properties": {"ref": {"$ref": "common.schema.json#/$defs/path_glob"}}}},
+          {"if": {"properties": {"type": {"const": "commit"}}}, "then": {"properties": {"ref": {"pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$"}}}},
+          {"if": {"properties": {"type": {"const": "post"}}}, "then": {"properties": {"ref": {"$ref": "common.schema.json#/$defs/post_id"}}}},
+          {"if": {"properties": {"type": {"const": "lesson"}}}, "then": {"properties": {"ref": {"$ref": "common.schema.json#/$defs/lesson_id"}}}}
+        ]
+      }
+    },
+    "kind_rules": {
+      "allOf": [
+        {"if": {"properties": {"kind": {"const": "handoff"}}, "required": ["kind"]}, "then": {"properties": {"to": {"type": "array"}}, "required": ["to"]}},
+        {"if": {"properties": {"kind": {"const": "blocked"}}, "required": ["kind"]}, "then": {"properties": {"body": {"minLength": 1}}, "required": ["body"]}},
+        {"if": {"properties": {"kind": {"const": "question"}}, "required": ["kind"]}, "then": {"properties": {"body": {"minLength": 1}}, "required": ["body"]}}
+      ]
+    },
+    "post_input": {
+      "description": "What an agent sends through the MCP 'post' tool, the SDK or the local API. Author fields are not accepted.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["task_id", "kind", "subject"],
+      "properties": {
+        "task_id": {"$ref": "common.schema.json#/$defs/task_id"},
+        "kind": {"$ref": "#/$defs/kind"},
+        "subject": {"$ref": "#/$defs/subject"},
+        "body": {"$ref": "#/$defs/body"},
+        "to": {"$ref": "#/$defs/to"},
+        "reply_to": {"$ref": "common.schema.json#/$defs/post_id"},
+        "attachments": {"$ref": "#/$defs/attachments"}
+      },
+      "allOf": [{"$ref": "#/$defs/kind_rules"}]
+    }
+  }
+}

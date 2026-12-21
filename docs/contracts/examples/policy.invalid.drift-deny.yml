@@ -1,0 +1,9 @@
+schema: krewkal.policy/1
+policy_version: 1
+rules:
+  - id: off-task
+    kind: drift
+    mode: enforce
+    action: deny
+    severity: medium
+    match: {metric: off_task, threshold_pct: 70}

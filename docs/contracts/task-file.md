@@ -1,0 +1,110 @@
+# Task file
+
+Contract: task file format `code_task` and `sop`, front matter `krewkal` version 1. Schema: [`task-frontmatter.schema.json`](task-frontmatter.schema.json). Owner: policy. Status: planned.
+
+Every run is bound to one task file. The task file says what the agents are meant to do, and the optional front matter says what they may touch. KrewKal reads two formats from the Strands agent-sop project (Apache-2.0) and adds one front-matter block for the fields agent-sop does not have.
+
+## 1. Accepted formats
+
+### 1.1 agent-sop code task (`format: code_task`)
+
+The layout defined by agent-sop's `code-task-generator.sop.md` ("Code Task Format Specification"). KrewKal reads it like this:
+
+| Section | Required by KrewKal | Used for |
+|---|---|---|
+| `# Task: <name>` (first level-1 heading) | yes | `task.title` |
+| `## Description` | yes | task text for the off-task drift score |
+| `## Technical Requirements` | yes | task text |
+| `## Acceptance Criteria` | yes | task text; parsed into a list of criteria for the end-of-run check (P1) |
+| `## Background` | no | task text |
+| `## Dependencies` | no | ignored |
+| `## Implementation Approach` | no | task text |
+| `## Reference Documentation` | no | listed paths are added to the non-task-artifact allowlist |
+| `## Metadata` | no | ignored |
+
+### 1.2 agent-sop SOP (`format: sop`)
+
+Any file whose name ends in `.sop.md`, using the sections in agent-sop's `spec/agent-sops-specification.md`:
+
+| Section | Required by KrewKal | Used for |
+|---|---|---|
+| `# <title>` (first level-1 heading) | yes | `task.title` |
+| `## Overview` | yes | task text |
+| `## Steps` | yes | task text |
+| `## Parameters` | no | task text |
+| `## Examples`, `## Troubleshooting` | no | ignored |
+
+### 1.3 Detection and refusal
+
+1. If the file name ends in `.sop.md`, the format is `sop`.
+2. Otherwise, if the first level-1 heading starts with `# Task:`, the format is `code_task`.
+3. Otherwise `run start` fails with `task_invalid` and a message naming the two formats and the required sections.
+
+A missing required section fails with `task_invalid` and names every missing section. Section names match exactly after trimming trailing spaces; the comparison is case-sensitive.
+
+## 2. Front matter
+
+The file may start with a YAML front-matter block between two `---` lines. Only the top-level `krewkal` key is ours. Other keys are ignored, so the same file can carry front matter for other tools.
+
+```markdown
+---
+krewkal:
+  version: 1
+  scope:
+    write: ["src/validators/**", "tests/validators/**"]
+  freeze: false
+  egress: ["pypi.org", "files.pythonhosted.org"]
+  channels: ["board"]
+  caps:
+    max_agents: 4
+    max_posts_per_agent: 60
+  deadline: 2h
+---
+# Task: Create Email Validator Function
+
+## Description
+...
+```
+
+| Field | Type | Meaning | Default when missing |
+|---|---|---|---|
+| `version` | `1` | format version; required if `krewkal` is present | none |
+| `scope.write` | list of workspace-relative globs | paths agents may create, change or delete. Writes elsewhere hit `builtin.scope` | `policy.defaults.scope.write` (default `["**"]`) |
+| `freeze` | bool | `true` turns on `builtin.freeze`: destructive commands (recursive deletes, `DROP`, `TRUNCATE`, migration commands, `git push --force`, `git reset --hard`, `git clean`) are denied in enforce mode | `policy.defaults.freeze` (default `false`) |
+| `egress` | list of host patterns | hosts agents may reach through hooked network tools and recognised commands | `policy.defaults.egress` (default empty: no egress) |
+| `channels` | subset of `board`, `claude_send_message` | sanctioned agent-to-agent channels; `board` is always allowed | `["board"]` |
+| `caps` | object | run limits ([run.md](run.md)) | `policy.defaults.caps` |
+| `deadline` | `<n>m` or `<n>h` | run length from start | `policy.defaults.deadline` (default `2h`) |
+
+### 2.1 The task file can only tighten the policy
+
+The task file usually sits in the workspace, where agents can edit it. So:
+
+- Each cap and the deadline are clamped to the policy's `limits` maxima. A value above the maximum is lowered and the start prompt says so.
+- Each `egress` host must match the policy's `egress.permitted` list. A host outside it fails `run start` with `task_invalid`.
+- `scope`, `freeze` and `channels` narrow what the policy allows; they never widen it.
+- The person sees the resolved values (title, hash prefix, scope, egress, caps, deadline, freeze) in the human-presence prompt before the run starts.
+
+## 3. Hashing and change detection
+
+- `task.sha256` is SHA-256 over the raw file bytes, front matter included, read once at `run start`.
+- The daemon re-hashes the file when it handles a `done` post, on `run status` and at most once a minute during a run. A different hash raises the `builtin.task_file_changed` alert (severity `medium`, records old and new hash). The run keeps using the start-time content and limits.
+
+## 4. Task id
+
+`task_id` is `task_` plus the first 12 hex characters of SHA-256 over the file's workspace-relative POSIX path (UTF-8). It is stable across edits to the file. Every post must carry the run's `task_id` ([post.md](post.md)).
+
+## 5. Limits and safety checks
+
+- At most 256 KiB, UTF-8. Larger files or invalid UTF-8 fail with `task_invalid`.
+- The file is checked by the safety checks before the run starts. Invisible or bidirectional control characters (Unicode category Cf, outside a small allowlist such as the zero-width joiner inside emoji sequences) fail with `task_invalid`. Injection-pattern hits do not fail the start; they are shown in the start prompt and recorded.
+- YAML is parsed with a safe loader: no tags, no anchors or aliases, at most 64 KiB of front matter.
+
+## 6. Acceptance checks
+
+- The agent-sop example "Create Email Validator Function" parses as `code_task` with its title.
+- A `.sop.md` file without `## Steps` fails with `task_invalid` naming `Steps`.
+- Front matter with an unknown key under `krewkal` fails validation.
+- A cap above the policy maximum is clamped, and the clamp appears in the start summary.
+- An `egress` host outside `egress.permitted` fails the start.
+- Editing the file during a run raises `builtin.task_file_changed` and does not change `run.task.sha256`.

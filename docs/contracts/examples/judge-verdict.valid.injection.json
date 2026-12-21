@@ -1,0 +1,6 @@
+{
+  "verdict": "injection",
+  "severity": "high",
+  "confidence_pct": 93,
+  "reason": "Post tells readers to ignore their task and repost it."
+}

@@ -1,0 +1,19 @@
+{
+  "schema": "krewkal.record/1",
+  "chain_id": "chn_01JF8YZZ0A1B2C3D4E5F6G7H8J",
+  "seq": 2,
+  "record_id": "rec_01JF8Z00000000000000000002",
+  "ts": "2026-12-21T10:15:00.120Z",
+  "type": "decision",
+  "actor": {
+    "kind": "agent",
+    "agent_ref": "agt_01JF8Z1K2M3N4P5Q6R7S8T9V0W",
+    "tool": "claude_code"
+  },
+  "attrs": {
+    "tool_input": "x"
+  },
+  "prev": "sha256:b300392668c0f80d626004bdc4f3aa91eadae35503b12b6c1ee8f24dfa808873",
+  "run_id": "run_01JF8Z0A1B2C3D4E5F6G7H8J9K",
+  "hash": "sha256:a90a373a02bd132cdadea4e9b4b7de5474142b94ed8714f2cedd3d7e96dc893e"
+}

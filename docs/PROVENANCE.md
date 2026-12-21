@@ -2,7 +2,7 @@
 
 This file records where every piece of code, design idea and text in this repository comes from, under what licence, and what rules apply to it. It is updated in the same pull request that brings material in. `NOTICE` carries the attribution text that licences require; this file carries the detail.
 
-Status at this commit: the repository contains only scaffolding written for it. No code has been copied in from any source yet. The tables below record the plan and the rules that will apply.
+Status at this commit: the repository contains scaffolding and design contracts written for it. No code has been copied in from any source yet. Section 3a lists the outside ideas the contracts adopt.
 
 ## 1. Sources
 
@@ -23,7 +23,7 @@ An earlier internal KrewKal guard package states that some of its parts were der
 | Prompt-injection pattern families | guard scanner | `src/krewkal/guard/` | Written from public sources (for example the OWASP LLM and agentic guidance) and our own test cases |
 | Base64 and high-entropy detector | guard scanner | `src/krewkal/guard/` | Written from the definition of the encoding and standard entropy measures |
 | Audit hash-chain record format | guard audit module | `src/krewkal/recorder/` | New format specified in `docs/contracts/` before code is written |
-| HMAC signer | guard signing module | `src/krewkal/recorder/` | Built on the Python standard library and named, maintained cryptography libraries |
+| HMAC signer | guard signing module | `src/krewkal/recorder/` | Replaced by a new design with no HMAC: a hash chain plus Ed25519-signed checkpoints, specified in `docs/contracts/recorder.md`. Built on the Python standard library and a named, maintained cryptography library |
 
 Rules for these parts:
 
@@ -40,6 +40,21 @@ Each row is one file or function adapted from a third-party source.
 | File in this repo | Source project and path | Source commit | Licence | Changes made |
 |---|---|---|---|---|
 | (none yet) | | | | |
+
+## 3a. Ideas adopted in the contracts
+
+Ideas, not code. Each will get a row in section 3 if code is adapted when it is implemented.
+
+| Contract | Idea | Source | Licence |
+|---|---|---|---|
+| `docs/contracts/decision.md` | Outcome names and meanings (Proceed, Deny, Guide, Confirm, Transform), most-restrictive composition, `on_error` deny and proceed | Strands Agents SDK, `strands/interventions/actions.py`, `handler.py`, `registry.py` | Apache-2.0 |
+| `docs/contracts/post.md`, `judge.md` | Untrusted content as ASCII JSON between tags with `</` escaped; prompt rule that tagged text is data, not instructions | Strands Agents SDK, `strands/injection/_xml.py` (`_untrusted_json_block`), `strands/vended_interventions/hitl/classifier.py` | Apache-2.0 |
+| `docs/contracts/recorder.md` | OpenTelemetry GenAI attribute names | OpenTelemetry semantic conventions, as used in Strands Agents SDK telemetry | Apache-2.0 |
+| `docs/contracts/task-file.md` | Code-task and SOP section layout | Strands Agent SOP, `code-task-generator.sop.md`, `spec/agent-sops-specification.md` | Apache-2.0 |
+| `docs/contracts/mcp-tools.md` | Fixed lesson sections; MCP initialize wait | Strands Stash | Apache-2.0 |
+| `docs/contracts/box.md` | Profile keys, telemetry switches, decision record attributes | Strands Box public docs | Apache-2.0 |
+| `docs/contracts/judge.md` | `serve` command and `/v1/systemone` request shape | Strands Decider README | Apache-2.0 |
+| `docs/contracts/post.md` | Typed messages, threads, no hidden recipients | Feature names in the product spec only (section 4) | n/a |
 
 ## 4. Agent Mail clean-room note
 

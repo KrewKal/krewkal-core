@@ -1,0 +1,136 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://krewkal.dev/schemas/run.schema.json",
+  "title": "KrewKal run",
+  "description": "The run object as the daemon stores it and returns it from run.status. Contract: docs/contracts/run.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "run_id", "workspace", "task", "policy", "started_by", "started_at", "deadline", "caps", "counters", "state", "state_changed_at", "state_reason"],
+  "properties": {
+    "schema": {"const": "krewkal.run/1"},
+    "run_id": {"$ref": "common.schema.json#/$defs/run_id"},
+    "workspace": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["root", "root_sha256"],
+      "properties": {
+        "root": {"description": "Absolute, resolved path of the workspace root.", "type": "string", "pattern": "^/", "maxLength": 1024},
+        "root_sha256": {"description": "SHA-256 of the root path bytes, used in records instead of the path.", "$ref": "common.schema.json#/$defs/sha256"}
+      }
+    },
+    "task": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["task_id", "path", "sha256", "format", "title"],
+      "properties": {
+        "task_id": {"$ref": "common.schema.json#/$defs/task_id"},
+        "path": {"description": "Workspace-relative POSIX path of the task file.", "type": "string", "minLength": 1, "maxLength": 512, "pattern": "^(?!/)"},
+        "sha256": {"description": "SHA-256 over the raw bytes of the task file at run start.", "$ref": "common.schema.json#/$defs/sha256"},
+        "format": {"enum": ["code_task", "sop"]},
+        "title": {"type": "string", "minLength": 1, "maxLength": 200}
+      }
+    },
+    "policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sha256", "policy_version"],
+      "properties": {
+        "sha256": {"description": "Hash of the approved policy in force at run start (policy.md section 3).", "$ref": "common.schema.json#/$defs/sha256"},
+        "policy_version": {"type": "integer", "minimum": 1}
+      }
+    },
+    "started_by": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["os_user", "uid", "presence", "via"],
+      "properties": {
+        "os_user": {"type": "string", "minLength": 1, "maxLength": 64},
+        "uid": {"type": "integer", "minimum": 0},
+        "presence": {"description": "How the start was confirmed. P0 interactive starts require os_auth.", "enum": ["os_auth", "none"]},
+        "via": {"enum": ["cli", "console"]}
+      }
+    },
+    "started_at": {"$ref": "common.schema.json#/$defs/timestamp"},
+    "deadline": {
+      "description": "Fixed at start. No method, policy change or resume can move it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["at", "duration"],
+      "properties": {
+        "at": {"$ref": "common.schema.json#/$defs/timestamp"},
+        "duration": {"$ref": "common.schema.json#/$defs/duration"}
+      }
+    },
+    "caps": {
+      "allOf": [{"$ref": "common.schema.json#/$defs/caps"}],
+      "required": ["max_agents", "max_subagent_spawns", "max_posts_total", "max_posts_per_agent", "max_tool_calls_total", "max_tool_calls_per_agent"]
+    },
+    "counters": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["agents", "subagent_spawns", "posts", "tool_calls"],
+      "properties": {
+        "agents": {"type": "integer", "minimum": 0},
+        "subagent_spawns": {"type": "integer", "minimum": 0},
+        "posts": {"type": "integer", "minimum": 0},
+        "tool_calls": {"type": "integer", "minimum": 0}
+      }
+    },
+    "state": {"enum": ["active", "paused", "killed", "expired", "ended"]},
+    "state_changed_at": {"$ref": "common.schema.json#/$defs/timestamp"},
+    "state_reason": {
+      "description": "Why the run is in its current state.",
+      "enum": ["started", "person_pause", "person_resume", "person_kill", "person_end", "kill_file", "deadline", "cap_reached", "drift_threshold", "heartbeat_gap", "policy_rule", "high_severity_detection"]
+    },
+    "members": {
+      "type": "array",
+      "maxItems": 64,
+      "items": {"$ref": "#/$defs/agent"}
+    }
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"state": {"const": "active"}}},
+      "then": {"properties": {"state_reason": {"enum": ["started", "person_resume"]}}}
+    },
+    {
+      "if": {"properties": {"state": {"const": "paused"}}},
+      "then": {"properties": {"state_reason": {"enum": ["person_pause", "cap_reached", "drift_threshold", "heartbeat_gap", "policy_rule", "high_severity_detection"]}}}
+    },
+    {
+      "if": {"properties": {"state": {"const": "killed"}}},
+      "then": {"properties": {"state_reason": {"enum": ["person_kill", "kill_file", "policy_rule", "high_severity_detection"]}}}
+    },
+    {
+      "if": {"properties": {"state": {"const": "expired"}}},
+      "then": {"properties": {"state_reason": {"const": "deadline"}}}
+    },
+    {
+      "if": {"properties": {"state": {"const": "ended"}}},
+      "then": {"properties": {"state_reason": {"const": "person_end"}}}
+    }
+  ],
+  "$defs": {
+    "agent": {
+      "description": "One agent membership in a run, created when the daemon issues the agent token.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["agent_ref", "run_id", "tool", "reported_agent_id", "session_id", "joined_at", "status"],
+      "properties": {
+        "agent_ref": {"$ref": "common.schema.json#/$defs/agent_ref"},
+        "run_id": {"$ref": "common.schema.json#/$defs/run_id"},
+        "tool": {"$ref": "common.schema.json#/$defs/tool"},
+        "tool_version": {"type": "string", "maxLength": 64},
+        "model": {"description": "Model name as reported by the tool, or 'unknown'.", "type": "string", "maxLength": 128},
+        "reported_agent_id": {"description": "The tool's own agent or subagent id, as reported. 'unknown' where the tool gives none.", "type": "string", "minLength": 1, "maxLength": 128},
+        "agent_type": {"type": "string", "maxLength": 128},
+        "parent_agent_ref": {"$ref": "common.schema.json#/$defs/agent_ref"},
+        "session_id": {"type": "string", "minLength": 1, "maxLength": 128},
+        "joined_at": {"$ref": "common.schema.json#/$defs/timestamp"},
+        "status": {"enum": ["active", "revoked", "done"]},
+        "posts": {"type": "integer", "minimum": 0},
+        "tool_calls": {"type": "integer", "minimum": 0}
+      }
+    }
+  }
+}

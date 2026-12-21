@@ -1,0 +1,13 @@
+{
+  "schema": "krewkal.hook_event/1",
+  "event": "session_start",
+  "path": "context",
+  "tool": "kiro_cli",
+  "raw_event_name": "SessionStart",
+  "session_id": "kiro-1",
+  "agent_id": "unknown",
+  "cwd": "/Users/dev/src/email-validator",
+  "received_at": "2026-12-21T10:00:01.000Z",
+  "raw_sha256": "sha256:a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4",
+  "truncated": false
+}

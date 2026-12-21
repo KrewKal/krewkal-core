@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://krewkal.dev/schemas/judge-verdict.schema.json",
+  "title": "KrewKal judge verdict",
+  "description": "The only answer a judge model may give. Anything else is a judge error. Contract: docs/contracts/judge.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["verdict", "severity", "confidence_pct", "reason"],
+  "properties": {
+    "verdict": {"enum": ["ok", "off_task", "injection", "exfiltration", "covert_channel", "other"]},
+    "severity": {"enum": ["none", "low", "medium", "high", "critical"]},
+    "confidence_pct": {"type": "integer", "minimum": 0, "maximum": 100},
+    "reason": {"type": "string", "maxLength": 200, "pattern": "^[\\x20-\\x7e]*$"}
+  },
+  "allOf": [
+    {"if": {"properties": {"verdict": {"const": "ok"}}}, "then": {"properties": {"severity": {"const": "none"}}}},
+    {"if": {"properties": {"verdict": {"not": {"const": "ok"}}}}, "then": {"properties": {"severity": {"not": {"const": "none"}}}}}
+  ]
+}

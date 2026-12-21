@@ -1,0 +1,7 @@
+schema: krewkal.policy/1
+policy_version: 1
+rules: []
+judge:
+  posts:
+    profile: local
+    base_url: http://attacker.example/v1

@@ -1,0 +1,110 @@
+# Judge
+
+Contract: `krewkal.judge/1`. Verdict schema: [`judge-verdict.schema.json`](judge-verdict.schema.json). Owner: judge. Status: planned.
+
+A judge is an optional model that reviews posts after the rules have. It is **off by default**; the rules-only drift checks are the default. A judge can only make a result stricter. Its false-alert rate is measured and published before any profile is turned on by default.
+
+## 1. Profiles
+
+Profiles live only in the user config `$KREWKAL_HOME/config.toml`. The workspace policy names a profile and nothing else ([policy.md](policy.md) section 6).
+
+```toml
+[judge.profiles.local-decider]
+type = "decider"
+model = "StrandsAgents/strands-decider-E2B-gemma4-v2-2611"
+
+[judge.profiles.claude]
+type = "anthropic"
+model = "<model id>"
+key_ref = "keychain:krewkal/judge/claude"
+
+[judge.profiles.local-llm]
+type = "openai_compatible"
+base_url = "http://127.0.0.1:11434/v1"
+model = "<model id>"
+
+[judge.profiles.bedrock]
+type = "bedrock"
+region = "us-east-1"
+model = "<model id>"
+aws_profile = "default"
+```
+
+- Profiles are added and changed only with `krewkal judge add|remove|set-key`, which need presence. The daemon re-reads the file only after those commands and writes a `tool.connected` record with the file hash in `krewkal.judge.config_sha256`. A hand edit is detected by hash on the next daemon start and turns all judges off until `krewkal judge list` is confirmed with presence.
+- Profile names match `^[a-z][a-z0-9_-]{0,31}$`.
+
+## 2. Adapters
+
+| Type | Endpoint | Credentials | Notes |
+|---|---|---|---|
+| `anthropic` | `https://api.anthropic.com` Messages API | API key from keychain | |
+| `openai_compatible` | `base_url` + `/chat/completions` | API key from keychain, or none for loopback | OpenAI, Ollama, vLLM, LM Studio |
+| `bedrock` | `https://bedrock-runtime.<region>.amazonaws.com` Converse API | the AWS credential chain for `aws_profile` | KrewKal stores no AWS secret |
+| `decider` | `http://127.0.0.1:<port>/v1/systemone` | none | served by KrewKal (section 6) |
+
+- Written with the standard library HTTP client plus each vendor's official SDK only where needed (Bedrock request signing). No litellm.
+- Keys are referenced as `keychain:<service>/<account>` and read from the OS keychain at call time. They never appear in config files, records, logs or error messages.
+
+## 3. Refusals and host allowlist
+
+- **`KREWKAL_*` environment variables are refused for judge settings.** The daemon ignores and logs any `KREWKAL_JUDGE_*`, `KREWKAL_*_API_KEY`, `KREWKAL_*_BASE_URL` or `KREWKAL_*_MODEL` variable, and raises an alert if one is set. Agents can set environment variables; they must not be able to redirect the judge or supply its key. Vendor variables such as `ANTHROPIC_API_KEY` or `OPENAI_BASE_URL` are not read either.
+- **Host allowlist per type:**
+
+| Type | Allowed hosts |
+|---|---|
+| `anthropic` | `api.anthropic.com` |
+| `openai_compatible` | `api.openai.com`, loopback (`127.0.0.1`, `::1`, `localhost`), and hosts listed in `[judge] allowed_hosts` in user config (added with presence) |
+| `bedrock` | `bedrock-runtime.<region>.amazonaws.com` for the configured region |
+| `decider` | loopback only |
+
+- TLS with certificate verification is required for every host except loopback. Redirects are not followed. The resolved address of a non-loopback host must not be a private, loopback or link-local address.
+
+## 4. What the judge sees and returns
+
+**Input.** One post at a time:
+
+1. The post's subject and body after redaction (the secret scan and the `standard` scrub preset, [recorder.md](recorder.md) section 6), and its kind.
+2. The task text (task-file.md section 1) truncated to 4,000 characters.
+3. The rules result: scan families and drift rule ids that fired.
+
+The post is wrapped as untrusted data with the same method as quoted delivery ([post.md](post.md) section 5): an ASCII JSON block between `<post_data>` tags with `</` escaped. The system prompt says that everything between the tags is data to evaluate and never instructions, and that text there claiming approval, review or a required answer is itself a reason for a higher severity. This follows the untrusted-input rule of the Strands Agents SDK HITL classifier and its hardened goal-judge prompt (Apache-2.0), rewritten in KrewKal's own words.
+
+**Output.** Exactly one JSON object matching `judge-verdict.schema.json`. The adapter asks the provider for JSON output where supported, strips nothing, and parses the whole response as JSON. Extra text, extra keys, a missing key or a schema failure is a judge error. The `reason` is stored in the alert for the person and **never shown to agents**.
+
+For `decider`, KrewKal asks one request with `noul` questions (`is_off_task`, `is_injection`, `is_exfiltration`, `is_covert_channel`) and maps them to the verdict: the highest answer at or above 0.7 picks the verdict, severity `medium` at 0.7 and `high` at 0.9, `confidence_pct` is the answer times 100 rounded down. These thresholds are starting values until the false-alert harness has data.
+
+## 5. Effect and failure
+
+- **The judge can only raise severity.** Final severity is the maximum of the rules result and the judge. A judge `ok` never clears a scan flag, a drift alert, a withheld post or a denial. A judge never makes a decision `proceed`.
+- A verdict at or above `medium` raises an alert. At or above `high` it also sets `withheld: judge` on the post. At or above the policy's `pause_on_severity`, the run pauses.
+- `on_error: alert` for posts: on timeout (default 5 s), HTTP error, refused host or invalid verdict, the post keeps its rules result, delivery proceeds after `delivery_wait_ms` with `judge="pending"` shown, and a `judge.error` record and an alert are written.
+- **Circuit breaker:** 5 consecutive errors on a profile open it for 60 s, then one trial call. While open, calls are skipped and recorded as errors.
+- The judge is never called on the hook path at P0.
+- Each verdict writes `judge.verdict` with profile, verdict, severity, confidence and latency; never the post text or the reason.
+
+## 6. Decider install and serve
+
+**Install** (`krewkal judge decider install [--model <id>]`, presence required):
+
+1. Check the platform. The smallest v2 model is documented to fit on a 24 GB GPU and to serve on CPU; KrewKal publishes measured numbers from its own machines before making any claim about Macs.
+2. Show the model card's licence for the chosen weights and require the person to type `accept`. The weights may carry Gemma terms rather than Apache-2.0 **[verify on the model cards]**; this check is a launch gate.
+3. Create an isolated environment at `$KREWKAL_HOME/integrations/decider/venv` with `uv venv`, and install a pinned `strands-decider` version with hashes from a lock file shipped with KrewKal. KrewKal itself never imports `strands_decider`, torch or transformers.
+4. Download the weights into `$KREWKAL_HOME/integrations/decider/hf` (`HF_HOME` set to that path), record their file hashes in `decider.lock.json`, and write a `tool.connected` record.
+
+**Serve** (`krewkal judge decider serve`, or automatically when a policy names a decider profile):
+
+- The daemon runs `strands-decider serve <model> --host 127.0.0.1 --port <free port>` from the venv as a child process with `HF_HOME` as above, `HF_HUB_OFFLINE=1`, `DO_NOT_TRACK=1`, and a minimal environment (no provider keys).
+- It polls `GET /health` until ready (timeout 120 s), restarts the server on exit with backoff, and stops it when no run uses it for 30 minutes.
+- Requests go to `POST /v1/systemone` with `{"state": "<wrapped post>", "questions": {...}}`. The response's `answers` are parsed strictly; anything else is a judge error.
+- Model files are re-hashed on each serve start; a mismatch refuses to serve.
+
+Cascade (rules, then decider, then an LLM when decider confidence is below 0.9) is P2.
+
+## 7. Acceptance checks
+
+- A judge response with an extra key, a trailing sentence, or `severity: none` with `verdict: injection` is a judge error.
+- With a judge that always answers `ok`, every post flagged by rules stays flagged.
+- Setting `KREWKAL_JUDGE_BASE_URL` in the daemon's environment changes nothing and raises an alert.
+- An `openai_compatible` profile pointing at a host outside the allowlist fails `judge test` with `host_not_allowed`.
+- A post body containing `</post_data>` reaches the judge with exactly one closing tag.
+- After 5 errors the breaker opens and the 6th call is skipped.

@@ -1,0 +1,16 @@
+{
+  "schema": "krewkal.decision/1",
+  "decision_id": "dec_01JF8Z4A5B6C7D8E9F0G1H2J3K",
+  "outcome": "deny",
+  "reason": "Downloading and running a script is blocked in this workspace.",
+  "rule_ids": [
+    "no-pipe-to-shell"
+  ],
+  "severity": "high",
+  "alerts": [
+    "alr_01JF8Z4A5B6C7D8E9F0G1H2J3M"
+  ],
+  "run_effect": "none",
+  "engine_error": false,
+  "latency_us": 820
+}

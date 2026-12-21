@@ -1,7 +1,45 @@
 # Contracts
 
-Schemas and formats are written here before they are implemented: run, post, alert, policy file, task-file front matter, recorder record format, normalized hook event and the safety-check API.
+These files define the formats and interfaces that the phase 1 to 4 work builds against, so the parts can be built in parallel. Nothing here is implemented yet. Each file states its owner (the `src/krewkal/` subpackage that implements it) and its status.
 
-Clean-room parts (see `docs/adr/0002-clean-room-and-licence.md`) must have their design here before any code is written.
+## Index
 
-No contracts are written yet.
+| Contract | Version | Schema | Owner |
+|---|---|---|---|
+| [Run](run.md): run object, deadline, caps, states, kill-switch files, agent tokens | `krewkal.run/1` | [run.schema.json](run.schema.json) | core |
+| [Task file](task-file.md): agent-sop formats and KrewKal front matter | front matter `version: 1` | [task-frontmatter.schema.json](task-frontmatter.schema.json) | policy |
+| [Post](post.md): kinds, limits, quoted delivery | `krewkal.post/1` | [post.schema.json](post.schema.json) | board |
+| [Policy](policy.md): `.krewkal/policy.yml`, rules, approval | `krewkal.policy/1` | [policy.schema.json](policy.schema.json) | policy |
+| [Decision](decision.md): outcomes, composition, `on_error`, latency | `krewkal.decision/1` | [decision.schema.json](decision.schema.json) | policy |
+| [Hook events](hook-events.md): normalized event, per-tool mapping, answer formats | `krewkal.hook_event/1` | [hook-event.schema.json](hook-event.schema.json) | connectors |
+| [Local API](local-api.md): Unix socket methods and errors | `krewkal.local_api/1` | (method params reference the other schemas) | core |
+| [Recorder](recorder.md): records, chain, checkpoints, anchor, bundle, verify | `krewkal.record/1`, `krewkal.checkpoint/1`, `krewkal.key/1`, `krewkal.bundle/1` | [record.schema.json](record.schema.json) | recorder |
+| [MCP tools](mcp-tools.md): `post`, `inbox`, `keep`, `recall`, `run_status` | `krewkal.mcp/1` | inline | mcp |
+| [CLI](cli.md): commands, presence, exit codes | | | cli |
+| [Judge](judge.md): adapters, refusals, verdict, decider | `krewkal.judge/1` | [judge-verdict.schema.json](judge-verdict.schema.json) | judge |
+| [Box](box.md): profile generation, telemetry off, deny ingest | `krewkal.box/1` | | integrations |
+| [Human presence](human-presence.md): which actions, macOS and Linux | `krewkal.presence/1` | | core |
+
+Shared definitions (ids, timestamps, hashes, caps, globs, host patterns) are in [common.schema.json](common.schema.json). Examples used by the tests are in [examples/](examples/).
+
+Design records: [ADR 0003](../adr/0003-local-daemon-and-unix-socket.md) (daemon and socket), [ADR 0004](../adr/0004-decision-engine.md) (decision engine).
+
+## Conventions
+
+- **Schemas** are JSON Schema 2020-12 with `$id` under `https://krewkal.dev/schemas/`. Cross-file references are relative (`common.schema.json#/$defs/...`). Objects use `additionalProperties: false` unless a field is meant to be open.
+- **Versions.** Each contract has a format version in its `schema` value (`krewkal.<name>/<n>`). These are data-format versions so readers can tell formats apart; they are not product version numbers and do not appear in marketing.
+- **Ids** are a type prefix, `_`, and a 26-character ULID in Crockford base32 (`run_`, `post_`, `agt_`, `les_`, `rec_`, `dec_`, `apr_`, `alr_`, `chn_`, `bdl_`). `task_id` is derived ([task-file.md](task-file.md) section 4).
+- **Times** are RFC 3339 UTC with `Z`, milliseconds optional.
+- **Hashes** are `sha256:` and 64 lowercase hex characters. Canonical JSON and domain prefixes are defined once in [recorder.md](recorder.md) section 3.
+- **No floats** in anything that is hashed or signed.
+- **ASCII** in all user-facing text the daemon generates.
+- **[verify]** marks a vendor fact not confirmed by an official page. It must pass the live tool matrix before external copy relies on it.
+
+## Changing a contract
+
+1. Write an ADR in `docs/adr/` that says what changes and why ([ADR 0001](../adr/0001-record-architecture-decisions.md)).
+2. A compatible change (a new optional field, a new enum value readers can ignore) keeps the version. An incompatible change bumps it (`/1` to `/2`), and readers must accept both for one release.
+3. Update the schema, the examples and `tests/test_contract_schemas.py` in the same pull request.
+4. The recorder formats (`krewkal.record`, `krewkal.checkpoint`, `krewkal.key`, `krewkal.bundle`) are never changed in place: old chains must keep verifying.
+
+Clean-room parts ([ADR 0002](../adr/0002-clean-room-and-licence.md)) are designed here before any code is written. The recorder format and signing in [recorder.md](recorder.md) are such a design. The safety-check pattern families and the encoding detector get their own design file before phase 2 code starts.

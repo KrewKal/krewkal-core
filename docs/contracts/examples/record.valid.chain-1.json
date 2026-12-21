@@ -1,0 +1,21 @@
+{
+  "schema": "krewkal.record/1",
+  "chain_id": "chn_01JF8YZZ0A1B2C3D4E5F6G7H8J",
+  "seq": 1,
+  "record_id": "rec_01JF8Z00000000000000000001",
+  "ts": "2026-12-21T10:00:00.000Z",
+  "type": "run.started",
+  "actor": {
+    "kind": "person",
+    "os_user": "dev"
+  },
+  "attrs": {
+    "krewkal.task.sha256": "sha256:3f9a1c2b3f9a1c2b3f9a1c2b3f9a1c2b3f9a1c2b3f9a1c2b3f9a1c2b3f9a1c2b",
+    "krewkal.policy.sha256": "sha256:9b8c7d6e9b8c7d6e9b8c7d6e9b8c7d6e9b8c7d6e9b8c7d6e9b8c7d6e9b8c7d6e",
+    "krewkal.policy.version": 3,
+    "krewkal.presence.method": "os_auth"
+  },
+  "prev": "sha256:d756d46c5a016ac300077c37669b270b763d2d7edabd5d090278d942515d1906",
+  "run_id": "run_01JF8Z0A1B2C3D4E5F6G7H8J9K",
+  "hash": "sha256:b300392668c0f80d626004bdc4f3aa91eadae35503b12b6c1ee8f24dfa808873"
+}

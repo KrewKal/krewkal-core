@@ -1,0 +1,9 @@
+schema: krewkal.policy/1
+policy_version: 1
+rules:
+  - id: builtin.self_protection
+    kind: tool
+    mode: shadow
+    action: alert
+    severity: low
+    match: {tools: [other]}

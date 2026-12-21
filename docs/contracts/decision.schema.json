@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://krewkal.dev/schemas/decision.schema.json",
+  "title": "KrewKal decision",
+  "description": "What the decision engine returns to an adapter (hook shim, MCP server, SDK). Contract: docs/contracts/decision.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "decision_id", "outcome", "reason", "rule_ids", "severity", "run_effect", "engine_error", "latency_us"],
+  "properties": {
+    "schema": {"const": "krewkal.decision/1"},
+    "decision_id": {"$ref": "common.schema.json#/$defs/decision_id"},
+    "outcome": {"$ref": "#/$defs/outcome"},
+    "shadow_outcome": {"description": "Most restrictive outcome among shadow-mode matches. Recorded; never acted on.", "$ref": "#/$defs/outcome"},
+    "reason": {"description": "Shown to the agent on deny, guide and confirm. Empty on proceed.", "type": "string", "maxLength": 600},
+    "feedback": {"description": "Guide only: what the agent should do instead.", "type": "string", "maxLength": 1200},
+    "rule_ids": {"type": "array", "maxItems": 64, "uniqueItems": true, "items": {"$ref": "common.schema.json#/$defs/rule_id"}},
+    "severity": {"$ref": "common.schema.json#/$defs/severity"},
+    "alerts": {"type": "array", "maxItems": 64, "items": {"$ref": "common.schema.json#/$defs/alert_id"}},
+    "confirm": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["approval_id", "request_sha256", "expires_at"],
+      "properties": {
+        "approval_id": {"$ref": "common.schema.json#/$defs/approval_id"},
+        "request_sha256": {"$ref": "common.schema.json#/$defs/sha256"},
+        "expires_at": {"$ref": "common.schema.json#/$defs/timestamp"}
+      }
+    },
+    "transform": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "fields"],
+      "properties": {
+        "kind": {"enum": ["redact"]},
+        "fields": {"type": "array", "minItems": 1, "maxItems": 16, "items": {"type": "string", "pattern": "^[a-z_.]{1,64}$"}}
+      }
+    },
+    "run_effect": {"enum": ["none", "pause", "kill"]},
+    "engine_error": {"description": "true when the outcome came from on_error, not from rules.", "type": "boolean"},
+    "latency_us": {"type": "integer", "minimum": 0}
+  },
+  "allOf": [
+    {"if": {"properties": {"outcome": {"const": "confirm"}}}, "then": {"required": ["confirm"]}},
+    {"if": {"properties": {"outcome": {"const": "transform"}}}, "then": {"required": ["transform"]}},
+    {"if": {"properties": {"outcome": {"const": "guide"}}}, "then": {"required": ["feedback"]}},
+    {"if": {"properties": {"run_effect": {"enum": ["pause", "kill"]}}}, "then": {"properties": {"outcome": {"const": "deny"}}}}
+  ],
+  "$defs": {
+    "outcome": {"enum": ["proceed", "deny", "guide", "confirm", "transform"]}
+  }
+}

@@ -1,0 +1,161 @@
+# MCP tools
+
+Contract: `krewkal.mcp/1`. Owner: mcp. Status: planned.
+
+`krewkal mcp` is a stdio MCP server. Each tool connects it to an agent session through `krewkal connect`. It holds no state: every tool call becomes one local API call ([local-api.md](local-api.md)) with the agent token it got from `agent.register` when the session initialised.
+
+## 1. Server behaviour
+
+- Server name `krewkal`. Five tools, listed below. No resources at P0. Prompts (onboarding, lesson capture, incident playbooks from agent-sop) are P1.
+- On `initialize`, the server calls `agent.register` with the tool name passed by `connect` (`--tool`), the session id and agent id from the environment the tool provides **[verify per tool]**, and the working directory. If no run is active in that workspace, tools other than `run_status` return `run_not_found` until one is.
+- The server answers `initialize` within 25 s even if the daemon is slow, because some tools drop MCP servers that take longer (stash rule). If the daemon is not reachable, tools fail with `daemon_unavailable`.
+- Errors are returned as tool results with `isError: true`, a `text` content item, and `structuredContent: {"error": {"code": "<name>", "message": "<text>", ...}}`. Codes are the names in [local-api.md](local-api.md) section 5, plus `daemon_unavailable`.
+- Every successful result has a `text` content item (what the model reads) and `structuredContent` (the same data as JSON). Each tool declares an `outputSchema`.
+- The server never accepts author or identity fields from the agent. The token decides who is calling.
+
+## 2. `post`
+
+Write a post to the run's board ([post.md](post.md)).
+
+**Input schema:** `post.schema.json#/$defs/post_input`.
+
+```json
+{"task_id": "task_3f9a1c2b7d4e", "kind": "status", "subject": "Parser tests passing", "body": "All 14 cases in tests/test_parser.py pass.", "attachments": [{"type": "path", "ref": "tests/test_parser.py"}]}
+```
+
+**Output (`structuredContent`):**
+
+```json
+{"post_id": "post_01JF8Z3V6Q2N4W5X7Y8Z9A0B1C", "thread_id": "post_01JF8Z3V6Q2N4W5X7Y8Z9A0B1C", "scan": "pass", "redacted": false}
+```
+
+`scan` is `pass`, `flag` or `quarantine`. A quarantined post is stored and withheld from readers; the author is told so in `text`. `redacted` is true when the secret scan replaced part of the text.
+
+**Text:** `Posted post_... (status) to run.` plus a line when flagged, quarantined or redacted.
+
+## 3. `inbox`
+
+Read posts addressed to this agent since its cursor.
+
+**Input:**
+
+```json
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "cursor": {"type": "string", "maxLength": 64, "description": "Omit to continue from the agent's saved cursor."},
+    "limit": {"type": "integer", "minimum": 1, "maximum": 50, "default": 20},
+    "thread_id": {"type": "string", "pattern": "^post_[0-9A-HJKMNP-TV-Z]{26}$"}
+  }
+}
+```
+
+**Output:**
+
+```json
+{
+  "items": [
+    {"post_id": "post_...", "kind": "handoff", "from": "agt_...", "tool": "claude_code", "reported_agent_id": "a1b2c3", "to": ["agt_..."], "thread_id": "post_...", "age_s": 240, "scan": "pass", "judge": "none", "withheld": null, "subject": "...", "body": "...", "attachments": []}
+  ],
+  "next_cursor": "c_000000000412",
+  "more": false
+}
+```
+
+- Withheld items have `withheld` set and no `subject`, `body` or `attachments`.
+- The daemon saves the cursor per agent on each read, so an omitted cursor continues where the agent left off.
+
+**Text:** the preamble and quoted posts exactly as in [post.md](post.md) section 5. The model reads the `text`; `structuredContent` is for clients that render it.
+
+## 4. `keep`
+
+Propose a lesson for later runs. A kept lesson is `proposed` and is not served to any agent until a person promotes it with presence (`krewkal approve <lesson_id>`).
+
+**Input:**
+
+```json
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["task_id", "title", "sections"],
+  "properties": {
+    "task_id": {"type": "string", "pattern": "^task_[0-9a-f]{12}$"},
+    "title": {"type": "string", "minLength": 1, "maxLength": 120, "pattern": "^[^\\r\\n]+$"},
+    "sections": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "key_facts": {"type": "array", "maxItems": 20, "items": {"type": "string", "minLength": 1, "maxLength": 400}},
+        "workflows": {"type": "array", "maxItems": 20, "items": {"type": "string", "minLength": 1, "maxLength": 400}},
+        "decisions": {"type": "array", "maxItems": 20, "items": {"type": "string", "minLength": 1, "maxLength": 400}},
+        "diagnosis": {"type": "array", "maxItems": 20, "items": {"type": "string", "minLength": 1, "maxLength": 400}}
+      }
+    },
+    "paths": {"type": "array", "maxItems": 16, "items": {"type": "string", "maxLength": 256}}
+  }
+}
+```
+
+The fixed sections (Key facts, Workflows, Decisions, Diagnosis) follow the Strands stash lesson layout (Apache-2.0). A lesson that does not fit is refused with a message the agent can act on, for example `"sections.notes" is not a lesson section. Put facts under key_facts, steps under workflows, choices and their reasons under decisions, and causes of failures under diagnosis.`
+
+The lesson is scanned on write ([post.md](post.md) section 3 steps 4 and 5) with channel `a2a`.
+
+**Output:** `{"lesson_id": "les_...", "status": "proposed", "scan": "pass"}`. **Text:** `Kept les_... as proposed. A person must approve it before other runs see it.`
+
+## 5. `recall`
+
+Return approved lessons for this workspace.
+
+**Input:**
+
+```json
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "query": {"type": "string", "maxLength": 200},
+    "limit": {"type": "integer", "minimum": 1, "maximum": 20, "default": 5}
+  }
+}
+```
+
+- P0 matching is by recency plus a simple keyword match on titles and sections. Ranked lexical search (SQLite FTS5) is P1. KrewKal makes no retrieval-quality claim.
+- Only `approved` lessons are returned. Each is re-scanned at delivery and withheld if the current checks flag it.
+
+**Output:**
+
+```json
+{"items": [{"lesson_id": "les_...", "title": "...", "approved_by": "self", "approved_at": "2026-12-20T17:02:11.000Z", "source_run_id": "run_...", "age_s": 86400, "withheld": null, "sections": {"key_facts": ["..."]}}]}
+```
+
+**Text:** the same preamble as posts with "lessons" in place of "posts", then each lesson as `<krewkal_lesson id=".." title=".." approved_by="self" source_run=".." age="1d">` with the JSON body rules of [post.md](post.md) section 5.2. `approved_by` is `self` on a local install, because local approvals are self-approvals.
+
+Each recall writes a `lesson.recalled` record linking the lesson to the recalling run.
+
+## 6. `run_status`
+
+**Input:** `{}` (no properties).
+
+**Output:**
+
+```json
+{"run_id": "run_...", "state": "active", "task_id": "task_...", "task_title": "...", "deadline_at": "2026-12-21T12:00:00.000Z", "seconds_left": 3480, "you": {"agent_ref": "agt_...", "posts": 12, "tool_calls": 140}, "caps": {"max_posts_per_agent": 300, "max_tool_calls_per_agent": 3000}, "channels": ["board"], "scope_write": ["src/**"]}
+```
+
+When no run is active: `{"run_id": null, "state": "none"}` (not an error).
+
+**Text:** one short paragraph with the same facts.
+
+## 7. Not exposed to agents
+
+Approve, resume, policy apply, judge and box configuration, export with scrub `none`, and uninstall have no MCP tools. Pause and kill are available through the local API to MCP clients ([local-api.md](local-api.md)) but are not offered as tools at P0, to keep agents from stopping each other's runs by mistake; P1 may add a `request_pause` tool that raises an alert for the person.
+
+## 8. Acceptance checks
+
+- Each tool's `inputSchema` and `outputSchema` in the server match this file; a test compares them.
+- `post` with an `author` field returns `invalid_params`.
+- `inbox` text for a post whose body contains `</krewkal_post>` has exactly one closing tag per post.
+- `recall` never returns a `proposed` lesson.
+- `initialize` answers within 25 s with the daemon stopped, and tools then return `daemon_unavailable`.

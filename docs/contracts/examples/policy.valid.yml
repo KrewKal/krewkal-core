@@ -1,0 +1,88 @@
+# Starter-style policy for a Python repository. All rules in shadow mode
+# except the one the team has measured and chosen to enforce.
+schema: krewkal.policy/1
+policy_version: 3
+no_run: guide
+
+defaults:
+  scope:
+    write: ["**"]
+  freeze: false
+  egress: ["pypi.org", "files.pythonhosted.org"]
+  caps:
+    max_agents: 6
+    max_posts_per_agent: 200
+  deadline: 2h
+
+limits:
+  caps:
+    max_agents: 8
+    max_tool_calls_per_agent: 5000
+  deadline: 8h
+
+egress:
+  permitted: ["pypi.org", "files.pythonhosted.org", "*.github.com", "api.github.com"]
+
+board:
+  max_body_chars: 3000
+
+pause_on_severity: high
+
+heartbeat:
+  max_gap_s: 60
+
+builtin_modes:
+  builtin.egress_default: shadow
+  builtin.delete_outside_workspace: enforce
+
+rules:
+  - id: no-pipe-to-shell
+    kind: command
+    mode: enforce
+    action: deny
+    severity: high
+    message: "Downloading and running a script is blocked in this workspace."
+    match:
+      patterns: ['(curl|wget)[^|;&]*\|\s*(ba|z)?sh\b']
+
+  - id: env-files
+    kind: path
+    mode: shadow
+    action: deny
+    severity: high
+    message: "Reading .env files is not allowed. Ask the person for the value you need."
+    match:
+      globs: [".env", "**/.env", "~/.aws/**", "~/.ssh/**"]
+      ops: [read]
+
+  - id: no-web-search
+    kind: tool
+    mode: shadow
+    action: guide
+    severity: low
+    message: "Use the docs listed in the task file instead of web search."
+    match:
+      tools: [web_search]
+
+  - id: paste-sites
+    kind: egress
+    mode: shadow
+    action: deny
+    severity: high
+    match:
+      hosts: ["pastebin.com", "*.ngrok.io"]
+
+  - id: off-task
+    kind: drift
+    mode: shadow
+    action: pause
+    severity: medium
+    match:
+      metric: off_task
+      threshold_pct: 70
+      window_posts: 10
+
+judge:
+  posts:
+    profile: local-decider
+    on_error: alert

@@ -1,0 +1,108 @@
+# Local API
+
+Contract: `krewkal.local_api/1`. Owner: core. Status: planned. Design record: [ADR 0003](../adr/0003-local-daemon-and-unix-socket.md).
+
+The daemon `krewkald` serves one API on a Unix domain socket. The hook shim, the MCP server, the CLI, the SDK adapter and the console's server side all use it. Nothing listens on a TCP port except the console on 127.0.0.1 ([cli.md](cli.md) `console`), and the console talks to the same daemon in-process.
+
+## 1. Socket
+
+- Path: `$KREWKAL_HOME/run/krewkald.sock`. `$KREWKAL_HOME/run/` is mode 0700, the socket is mode 0600, both owned by the daemon's user.
+- On start the daemon refuses to run if `$KREWKAL_HOME` or `run/` is group- or world-writable, or owned by another user.
+- **Peer check.** On each connection the daemon reads the peer's credentials (`SO_PEERCRED` on Linux, `getpeereid` / `LOCAL_PEERCRED` on macOS) and closes the connection unless the peer uid equals the daemon uid. The peer pid is recorded where the OS gives it.
+- There is no bearer token in a file. The socket permission and the peer check are the access control. On a user install, an agent running as the same user passes both; section 4 and the trust boundary say what that means.
+
+## 2. Framing
+
+- JSON-RPC 2.0, one request per line (UTF-8 JSON, `\n` terminated), one response per line.
+- At most 1 MiB per message. Larger input closes the connection after a `too_large` error.
+- The shim opens one connection per hook call. The MCP server, SDK and CLI may keep a connection open and send requests in sequence; responses come in request order.
+- Every request has `params.client`: `{"kind": "shim" | "mcp" | "cli" | "sdk" | "console", "version": "<client version>"}`.
+- Time limit per request: 1.5 s for `hook.*`, 30 s for everything else except methods that wait for a presence check (120 s).
+
+## 3. Methods
+
+"Who" lists the client kinds allowed to call. "Token" means the call must carry `params.agent_token` from `agent.register`. "Presence" means the daemon runs the human-presence check ([human-presence.md](human-presence.md)) before acting; the caller cannot supply a result for it.
+
+| Method | Who | Token | Presence | Params | Result |
+|---|---|---|---|---|---|
+| `daemon.health` | all | no | no | none | `{status, uptime_s, chain_head_seq, runs_active}` |
+| `hook.decide` | shim | no | no | `{event}` (hook-event.schema.json) | decision.schema.json |
+| `hook.context` | shim | no | no | `{event}` | `{context: string}` (at most 9,000 characters; empty when nothing applies) |
+| `agent.register` | mcp, sdk | no | no | `{tool, session_id, reported_agent_id, agent_type?, model?, cwd}` | `{agent_ref, agent_token, run_id, task_id}` |
+| `run.start` | cli, console | no | yes | `{workspace, task_path}` | run.schema.json |
+| `run.status` | all | optional | no | `{run_id?, workspace?}` | run.schema.json |
+| `run.pause` | cli, console, mcp, sdk | optional | no | `{run_id, reason?}` | run |
+| `run.kill` | cli, console, mcp, sdk | optional | no | `{run_id, reason?}` | run |
+| `run.resume` | cli, console | no | yes | `{run_id}` | run |
+| `run.end` | cli, console | no | no | `{run_id}` | run |
+| `post.create` | mcp, sdk | yes | no | `{post: post_input}` | `{post_id, thread_id, scan}` |
+| `inbox.read` | mcp, sdk | yes | no | `{cursor?, limit?}` | `{items, next_cursor, preamble, text}` ([mcp-tools.md](mcp-tools.md)) |
+| `lesson.keep` | mcp, sdk | yes | no | `{lesson}` | `{lesson_id, status: "proposed"}` |
+| `lesson.recall` | mcp, sdk | yes | no | `{query?, limit?}` | `{items, text}` |
+| `lesson.promote` | cli, console | no | yes | `{lesson_id}` | `{lesson_id, status: "approved"}` |
+| `approval.list` | cli, console | no | no | `{run_id?}` | `{items}` |
+| `approval.grant` | cli, console | no | yes | `{approval_id}` | `{approval_id, granted_at}` |
+| `approval.deny` | cli, console | no | no | `{approval_id}` | `{approval_id}` |
+| `policy.status` | all | optional | no | `{workspace}` | `{approved_sha256, file_sha256, policy_version, matches}` |
+| `policy.diff` | cli, console | no | no | `{workspace}` | `{added, removed, changed}` |
+| `policy.apply` | cli, console | no | yes | `{workspace}` | `{policy_version, sha256}` |
+| `alert.list` | cli, console | no | no | `{run_id?, since?}` | `{items}` |
+| `recorder.verify` | cli, console | no | no | `{from_seq?, anchors: bool}` | verify report ([recorder.md](recorder.md) section 7) |
+| `recorder.export` | cli, console | no | only for scrub preset `none` | `{run_id, scrub: "standard" \| "strict" \| "none", out_path}` | `{bundle_id, path, manifest_sha256}` |
+| `judge.status` | cli, console | no | no | none | `{profiles: [{name, type, healthy, breaker}]}` |
+| `box.ingest` | cli | no | no | `{run_id, records_path}` | `{ingested, denies}` |
+
+Rules:
+
+- `run.pause` and `run.kill` are open to agents through MCP and the SDK on purpose: stopping is always allowed. With a token, only the caller's own run can be paused or killed.
+- A method not listed for a client kind fails with `not_permitted`.
+- Methods that change policy, approvals, lessons' approval state, judge configuration, connected tools or keys exist only for `cli` and `console`, and all of them need presence.
+- `client.kind` is self-declared. It limits mistakes, not attackers: an agent with shell access can claim to be `cli`. What it cannot do is complete a presence check.
+
+## 4. What the socket does and does not protect
+
+| Threat | Covered |
+|---|---|
+| Another local user | yes: directory and socket modes, plus the peer uid check |
+| A process on the network | yes: no TCP listener for the API |
+| An agent running as the same user | **no**. It can call any method. Methods that lower safety still need a person at the OS prompt. Self-protection rules deny known `krewkal` admin commands and writes to `$KREWKAL_HOME`, and these can be evaded. |
+
+## 5. Errors
+
+JSON-RPC errors. `error.data` is `{"code": "<name>", ...details}`.
+
+| Number | Name | Meaning |
+|---|---|---|
+| -32700 | `parse_error` | not valid JSON |
+| -32600 | `invalid_request` | not a JSON-RPC 2.0 request |
+| -32601 | `method_not_found` | unknown method |
+| -32602 | `invalid_params` | params fail the method's schema |
+| -32603 | `internal` | daemon error; on policy and board paths the caller treats this as deny |
+| 1001 | `run_not_found` | |
+| 1002 | `run_not_active` | `data.state` gives the state |
+| 1003 | `deadline_passed` | |
+| 1004 | `cap_exceeded` | `data.cap` names the cap |
+| 1005 | `policy_denied` | `data.decision` is the decision |
+| 1006 | `policy_guided` | `data.decision` carries `feedback` |
+| 1007 | `approval_pending` | `data.approval_id` |
+| 1008 | `presence_required` | presence check could not run (no mechanism available) |
+| 1009 | `presence_failed` | the person cancelled or authentication failed |
+| 1010 | `token_invalid` | |
+| 1011 | `token_revoked` | |
+| 1012 | `scan_rejected` | `data.families` |
+| 1013 | `task_mismatch` | post `task_id` is not the run's |
+| 1014 | `task_invalid` | `data.problems` |
+| 1015 | `too_large` | |
+| 1016 | `not_permitted` | method not open to this client kind, or a token for another run |
+| 1017 | `policy_unapproved` | no applied policy for the workspace |
+| 1018 | `run_exists` | |
+| 1019 | `recorder_unavailable` | the chain could not be appended |
+| 1020 | `timeout` | the request ran past its time limit |
+
+## 6. Acceptance checks
+
+- A connection from a different uid is closed before any request is read (test with a second user in a container).
+- The daemon refuses to start when `$KREWKAL_HOME/run` is mode 0755.
+- Every method rejects a client kind it does not list.
+- `run.resume` from a test client with no presence mechanism returns `presence_required`, never success.
+- A 1 MiB + 1 byte line is rejected with `too_large`.
