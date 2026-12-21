@@ -40,7 +40,8 @@ Each row is one file or function adapted from a third-party source.
 
 | File in this repo | Source project and path | Source commit | Licence | Changes made |
 |---|---|---|---|---|
-| `src/krewkal/guard/quoting.py` | Idea only, no code copied: Strands Agents SDK, `strands/injection/_xml.py` (`_untrusted_json_block`): untrusted value as ASCII JSON between tags with `</` escaped | not pinned (idea, not code) | Apache-2.0 | Written fresh for the `<krewkal_post>` format in post.md section 5 |
+| `src/krewkal/guard/quoting.py` | Idea only, no code copied: Strands Agents SDK, `strands/injection/_xml.py` (`_untrusted_json_block`): untrusted value as ASCII JSON between tags with `</` escaped | not pinned (idea, not code) | Apache-2.0 | Written fresh for the `<krewkal_post>` and `<krewkal_lesson>` formats in post.md section 5 and mcp-tools.md section 5 |
+| `src/krewkal/board/lessons.py` | Idea only, no code copied: Strands Stash lesson layout (fixed sections for facts, workflows, decisions, diagnosis) | not pinned (idea, not code) | Apache-2.0 | Written fresh: KrewKal's own section keys, validation and refusal message (mcp-tools.md section 4) |
 
 ## 3b. KrewKal earlier code adapted
 

@@ -715,6 +715,14 @@ class RunManager:
             raise ApiError("run_not_found", "no single live run covers this directory")
         return matches[0]
 
+    def run_scope(self, run_id: str) -> dict[str, list[str]]:
+        """The write scope and channels a run started with (empty when not recorded)."""
+        data = self.store.run_context(run_id) or {}
+        return {
+            "scope_write": [str(x) for x in data.get("scope_write", [])],
+            "channels": [str(x) for x in data.get("channels", ["board"])],
+        }
+
     def authenticate(self, token: str) -> tuple[Run, Member]:
         """The run and membership a token belongs to. Raises ``token_invalid`` or
         ``token_revoked``. Tokens older than 24 h are revoked on use."""

@@ -1,6 +1,6 @@
 # CLI
 
-Contract: `krewkal` command line. Owner: cli. Status: partly built: `init` (with `--no-service` and `--insecure-file-keys`), `run start|status|pause|kill|resume|end`, `policy status|diff|apply|check`, `approve`, `deny`, `verify`, `doctor` (first slice) and `hook`. The rest is planned. Integration decisions: [ADR 0012](../adr/0012-phase-1-integration.md).
+Contract: `krewkal` command line. Owner: cli. Status: partly built: `init` (with `--no-service` and `--insecure-file-keys`), `run start|status|pause|kill|resume|end`, `policy status|diff|apply|check`, `approve`, `deny` (approvals and lessons), `board`, `verify`, `doctor` (first slice), `hook` and `mcp`. The rest is planned. Integration decisions: [ADR 0012](../adr/0012-phase-1-integration.md).
 
 All commands talk to the daemon over the local socket ([local-api.md](local-api.md)) except `hook` (the shim), `verify <bundle>` (offline) and `doctor` without `--fix` (which must work when the daemon is broken). `init` first creates `$KREWKAL_HOME` and starts the daemon, then does every step that needs presence (creating the signing key, applying the starter policy) through the socket like any other command.
 
@@ -36,9 +36,9 @@ With `--json`, errors print `{"error": {"code": "<name>", "message": "..."}}` wi
 | `krewkal run resume [<run_id>]` | resumes a paused run, unless the pause was `cap_reached` or the deadline passed | yes | yes |
 | `krewkal run kill [<run_id>\|--all] [--reason <text>]` | writes the kill file(s) and kills; works with the daemon down (file only) | no | no |
 | `krewkal run end [<run_id>]` | ends a run normally | no | no |
-| `krewkal board [<run_id>] [--thread <post_id>] [--follow]` | shows posts as the person sees them, including withheld markers and their reasons | no | no |
+| `krewkal board [<run_id>] [--thread <post_id>] [--follow] [--show-withheld] [--lessons [proposed\|approved\|rejected]]` | shows posts as the person sees them, including withheld markers, their reasons and near-copy links; text is ASCII-escaped so hidden characters show; `--show-withheld` adds the text of withheld posts; `--lessons` lists lessons with their full text | no | no |
 | `krewkal policy status\|diff\|apply\|check <file>` | `check` validates a file offline; `apply` needs presence | apply: yes | apply: yes |
-| `krewkal approve <approval_id\|lesson_id>` | grants a Confirm approval or promotes a lesson | yes | yes |
+| `krewkal approve <approval_id\|lesson_id>` | grants a Confirm approval or promotes a lesson; for a lesson, prints its full text and hash before the prompt | yes | yes |
 | `krewkal deny <approval_id\|lesson_id>` | refuses it | no | no |
 | `krewkal alerts [<run_id>] [--follow]` | lists alerts, shadow alerts marked | no | no |
 | `krewkal verify [--local\|<bundle>] [--pin <key_id>] [--anchors]` | the algorithm in [recorder.md](recorder.md) section 7 | no | no |

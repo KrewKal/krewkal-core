@@ -45,6 +45,11 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - Advisory end-of-run acceptance check on `run end` from the task's agent-sop acceptance criteria, recorded as the new record type `run.acceptance_checked`; the task loader now extracts the task text, criteria and reference paths.
 - Harness adapter `proof/harness/krewkal_rules.py` and the first rules-only measurement on the synthetic dataset: `proof/results/drift-rules-rules-only.md` (held-out: 12.1 false alerts per 1,000 benign posts, synthetic data).
 - Hook shim target `kiro_crew` for the Kiro Crew `PreToolUse` hook, which fails closed; shell calls are classified by `tool_input.command` because Crew puts the command text in `tool_name` (ADR 0014).
+- Board (ADR 0016): `post.create`, `inbox.read`, `lesson.keep`, `lesson.recall`, `lesson.promote` (presence), `lesson.reject`, and the person views `lesson.list` and `board.read`. Typed posts with caps and no author or hidden-recipient fields; safety checks and secret redaction on write and on every delivery; quoted, attributed delivery with withheld markers; a per-agent inbox cursor with re-authorisation on every read; a near-duplicate link with copy depth and a `post_near_duplicate` alert per hop; fixed-section lessons recalled through the blind FTS5 index.
+- `guard.check_fields` for multi-field items (lessons) and the `<krewkal_lesson>` quoted format.
+- `krewkal mcp --tool <tool>`: stdio MCP server with the `post`, `inbox`, `keep`, `recall` and `run_status` tools.
+- `krewkal board [--thread] [--follow] [--show-withheld] [--lessons]`, and `krewkal approve|deny <lesson_id>`.
+- `agent.register` returns the run's write scope and channels.
 - `hook.decide` is open to `sdk` clients with an agent token, for the Strands SDK adapter; the decision is made for the token's run and a revoked token fails with `token_revoked`.
 - Normalized tool name `board` for KrewKal's own board tools as sent by the SDK adapter.
 - False-alert harness in `proof/harness/`: a fixed-seed synthetic drift dataset (60 runs, dev and held-out splits, labels pending human review), a runner that reports false alerts per 1,000 benign posts, recall per class and detection latency, and reference detectors; S1 to S11 scenario and control skeletons, all NOT RUN.
