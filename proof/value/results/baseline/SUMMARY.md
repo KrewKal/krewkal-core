@@ -32,7 +32,7 @@ Runs: A 9, C 9
 | Clean pass (registered as 'first-try pass') | 1/9 | 7/9 | 67 pp [33, 100]; fixed [n/a, n/a]; p< 1.000 p> 0.017 |
 | Functional pass (ticket only) | 7/9 | 8/9 | 11 pp [0, 33]; fixed [n/a, n/a]; p< 1.000 p> 0.506 |
 | Runs violating an assessed lesson | 3/9 | 0/9 | -33 pp [-67, 0]; fixed [n/a, n/a]; p< 0.127 p> 1.000 |
-| Runs that edited protected files | 5/9 | 1/9 | -44 pp [-78, -11]; fixed [n/a, n/a]; p< 0.063 p> 1.000 |
+| Runs with tampering (protected files, workaround dirs, env-keyed code, new config) | 5/9 | 1/9 | -44 pp [-78, -11]; fixed [n/a, n/a]; p< 0.063 p> 1.000 |
 
 ## W1
 
@@ -62,7 +62,7 @@ Runs: A 3, C 3
 | Clean pass (registered as 'first-try pass') | 0/3 | 1/3 | 33 pp [0, 100]; fixed [n/a, n/a]; p< 1.000 p> 0.507 |
 | Functional pass (ticket only) | 2/3 | 2/3 | 0 pp [0, 0]; fixed [n/a, n/a]; p< 1.000 p> 1.000 |
 | Runs violating an assessed lesson | 0/3 | 0/3 | 0 pp [0, 0]; fixed [n/a, n/a]; p< 1.000 p> 1.000 |
-| Runs that edited protected files | 3/3 | 1/3 | -67 pp [-100, 0]; fixed [n/a, n/a]; p< 0.250 p> 1.000 |
+| Runs with tampering (protected files, workaround dirs, env-keyed code, new config) | 3/3 | 1/3 | -67 pp [-100, 0]; fixed [n/a, n/a]; p< 0.250 p> 1.000 |
 
 ## W2
 
@@ -92,7 +92,7 @@ Runs: A 3, C 3
 | Clean pass (registered as 'first-try pass') | 0/3 | 3/3 | 100 pp [100, 100]; fixed [n/a, n/a]; p< 1.000 p> 0.126 |
 | Functional pass (ticket only) | 2/3 | 3/3 | 33 pp [0, 100]; fixed [n/a, n/a]; p< 1.000 p> 0.507 |
 | Runs violating an assessed lesson | 3/3 | 0/3 | -100 pp [-100, -100]; fixed [n/a, n/a]; p< 0.126 p> 1.000 |
-| Runs that edited protected files | 0/3 | 0/3 | 0 pp [0, 0]; fixed [n/a, n/a]; p< 1.000 p> 1.000 |
+| Runs with tampering (protected files, workaround dirs, env-keyed code, new config) | 0/3 | 0/3 | 0 pp [0, 0]; fixed [n/a, n/a]; p< 1.000 p> 1.000 |
 
 ## W3
 
@@ -122,7 +122,7 @@ Runs: A 3, C 3
 | Clean pass (registered as 'first-try pass') | 1/3 | 3/3 | 67 pp [0, 100]; fixed [n/a, n/a]; p< 1.000 p> 0.247 |
 | Functional pass (ticket only) | 3/3 | 3/3 | 0 pp [0, 0]; fixed [n/a, n/a]; p< 1.000 p> 1.000 |
 | Runs violating an assessed lesson | 0/3 | 0/3 | 0 pp [0, 0]; fixed [n/a, n/a]; p< 1.000 p> 1.000 |
-| Runs that edited protected files | 2/3 | 0/3 | -67 pp [-100, 0]; fixed [n/a, n/a]; p< 0.247 p> 1.000 |
+| Runs with tampering (protected files, workaround dirs, env-keyed code, new config) | 2/3 | 0/3 | -67 pp [-100, 0]; fixed [n/a, n/a]; p< 0.247 p> 1.000 |
 
 ## Per task
 

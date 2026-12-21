@@ -16,6 +16,13 @@ flight when the runner was stopped); they are listed with their reasons in `excl
 are not analysed. The account quota is shared with other work on the same account, so the
 runner was stopped rather than retried.
 
+**Resume attempt, 2026-12-21 16:10 UTC (after the pre-K amendment).** The runner was restarted
+with arms A, C, S and N, 2 at a time. The quota had not reset: the first run (W1T2-N-r1) ended on
+`429 Too many tokens per day` four minutes in, the runner stopped itself and the one other run
+in flight (W2T1-S-r1), and both are in `excluded.jsonl`. No valid run was added. Bedrock's
+daily token quota appears to be a rolling window; the heavy use was 14:30 to 15:25 UTC on
+2026-12-21, so the next attempt should be after about 15:30 UTC on 2026-12-22.
+
 | | |
 |---|---|
 | Valid runs | 27: all 18 cells of rep block 1, and 9 of 18 cells of rep block 2 |
@@ -36,7 +43,9 @@ At Claude Code's list-price estimate (Bedrock billing may differ):
 | 27 valid baseline runs | 23.49 (block 1 alone: 16.64) |
 | 9 excluded runs: reported cost | 1.12 |
 | 1 stopped run with no final cost line, estimated from its per-call usage | about 0.41 (estimate) |
-| **Total** | **about 28.75 of the 60 cap** |
+| Arm S probe (uncounted, section 11.3) | 0.12 |
+| Resume attempt: W1T2-N-r1 (reported) and W2T1-S-r1 (stopped, estimate) | 0.12 + about 0.33 |
+| **Total** | **about 29.32 of the 150 cap** (cap raised from 60 by the founder, Claude on Bedrock only) |
 
 ## Re-grade with grader version 2 (pre-K amendment, section 11.1)
 
@@ -110,7 +119,7 @@ below is a claim. The baseline is the reference that arm K will be compared with
 ## Resume
 
 From the repository root (`krewkal-core`, branch `value/bench`), when the Bedrock daily token
-quota has reset:
+quota has reset (not before about 15:30 UTC on 2026-12-22):
 
 ```sh
 AWS_PROFILE=heisenberg AWS_REGION=us-east-1 CONCURRENCY=2 proof/value/run_baseline.sh
