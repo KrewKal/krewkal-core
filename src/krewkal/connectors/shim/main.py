@@ -24,6 +24,7 @@ that fails, turns into stderr plus exit 2 on the policy path. Diagnostics go to
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import json
 import os
 import sys
@@ -31,7 +32,7 @@ import time
 from collections.abc import Mapping, Sequence
 from typing import IO, Any
 
-from krewkal.connectors.shim import render
+from krewkal.connectors.shim import render, transcript
 from krewkal.connectors.shim.killfiles import kill_reason
 from krewkal.connectors.shim.normalize import PATHS, TOOLS, NormalizeError, normalize
 from krewkal.core import rpc
@@ -189,7 +190,46 @@ def run_observe(args: dict[str, str], home: str, raw: bytes | None) -> render.An
         )
     except (NormalizeError, rpc.DaemonUnreachableError, rpc.RpcError) as exc:
         log(home, f"observe {tool} {raw_event}: {type(exc).__name__}: {exc}")
+        return render.Answer()
+    if tool == "claude_code":
+        report_usage(home, raw_event, raw, event)
     return render.Answer()
+
+
+def report_usage(home: str, raw_event: str, raw: bytes, event: Mapping[str, Any]) -> None:
+    """Send token counts from the transcript a Claude Code stop event names (report.md).
+
+    Numbers only: the transcript is read here, in the tool's own process, and only usage
+    counts per model reach the daemon. The daemon never opens a path a hook names. Never
+    raises and never blocks the tool.
+    """
+    try:
+        payload = json.loads(raw.decode("utf-8"))
+        paths = transcript.transcript_paths(raw_event, payload) if isinstance(payload, dict) else []
+        for path in paths:
+            usage = transcript.read_usage(path, skip_sidechain=raw_event != "SubagentStop")
+            items = usage.items()
+            if not items:
+                continue
+            rpc.call(
+                socket_path(home),
+                "usage.report",
+                {
+                    "client": {"kind": "shim", "version": "1"},
+                    "tool": event["tool"],
+                    "session_id": event["session_id"],
+                    "agent_id": event["agent_id"],
+                    "cwd": event["cwd"],
+                    "transcript_sha256": "sha256:"
+                    + hashlib.sha256(path.encode("utf-8", "replace")).hexdigest(),
+                    "truncated": usage.truncated,
+                    "models": items,
+                },
+                connect_timeout=CONNECT_TIMEOUT_S,
+                total_timeout=OBSERVE_TIMEOUT_S,
+            )
+    except (OSError, ValueError, KeyError, rpc.DaemonUnreachableError, rpc.RpcError) as exc:
+        log(home, f"usage claude_code {raw_event}: {type(exc).__name__}")
 
 
 def read_stdin(stream: IO[bytes]) -> bytes | None:

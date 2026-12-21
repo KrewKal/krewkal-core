@@ -87,6 +87,9 @@ RECORD_TYPES: Final = frozenset(
         "box.denied",
         "export.created",
         "tool.connected",
+        "usage.recorded",
+        "trial.started",
+        "trial.ended",
     }
 )
 ACTOR_KINDS: Final = frozenset({"agent", "person", "daemon", "box", "judge"})

@@ -1,0 +1,392 @@
+{
+  "chain": {
+    "chain_id": "chn_01MAC0PC80QM14CA69ZN4CQ91G",
+    "finding_codes": [],
+    "last_checkpoint_seq": 29,
+    "records_excluded": 0,
+    "records_read": 31,
+    "records_unsigned": 0,
+    "verify": "pass"
+  },
+  "filters": {
+    "run_id": null
+  },
+  "generated_at": "2026-12-21T12:00:00.000Z",
+  "headline": [
+    "KrewKal blocked 4 tool calls.",
+    "Rules in shadow mode would have blocked 1 more call; they were allowed and recorded.",
+    "1 run paused because agents drifted off task.",
+    "1 run paused or stopped for other reasons.",
+    "Caps were hit 1 time.",
+    "1 call waited for a person to approve.",
+    "1 post withheld from other agents.",
+    "Secrets were kept out of 1 post or lesson.",
+    "1 lesson approved; approved lessons were recalled 2 times.",
+    "Estimated spend at list prices: $0.06.",
+    "$0.06 of it was spent in 2 runs that KrewKal later paused or that hit a cap. That is money already spent, not a saving."
+  ],
+  "period": {
+    "since": "2026-12-14T12:00:00.000Z",
+    "until": "2026-12-21T12:00:00.000Z"
+  },
+  "runs_seen": [
+    "run_01JF8Z0A1B2C3D4E5F6G7H8J9K",
+    "run_01JF8Z0A1B2C3D4E5F6G7H8J9M"
+  ],
+  "schema": "krewkal.report/1",
+  "sections": [
+    {
+      "count": 2,
+      "id": "runs",
+      "items": [
+        {
+          "count": 1,
+          "detail": {
+            "run_01JF8Z0A1B2C3D4E5F6G7H8J9M": 1
+          },
+          "key": "paused.cap_reached",
+          "label": "paused: a cap was reached",
+          "more": 0,
+          "record_ids": [
+            "rec_01MAC0RBQ8K6N7AEQ3RT9J0W2Y"
+          ]
+        },
+        {
+          "count": 1,
+          "detail": {
+            "run_01JF8Z0A1B2C3D4E5F6G7H8J9K": 1
+          },
+          "key": "paused.drift_threshold",
+          "label": "paused: drift (agents went off task)",
+          "more": 0,
+          "record_ids": [
+            "rec_01MAC0PH48T2069AGE23F2MTX3"
+          ]
+        }
+      ],
+      "title": "Runs KrewKal paused or stopped",
+      "unit": "runs"
+    },
+    {
+      "count": 1,
+      "id": "caps",
+      "items": [
+        {
+          "count": 1,
+          "detail": {
+            "run_01JF8Z0A1B2C3D4E5F6G7H8J9M": 1
+          },
+          "key": "max_tool_calls_total",
+          "label": "cap max_tool_calls_total",
+          "more": 0,
+          "record_ids": [
+            "rec_01MAC0RBQ8X7Z528YVBJ5W2SHV"
+          ]
+        }
+      ],
+      "title": "Caps hit",
+      "unit": "times"
+    },
+    {
+      "count": 4,
+      "id": "blocked",
+      "items": [
+        {
+          "count": 1,
+          "detail": {
+            "shell": 1
+          },
+          "key": "ask-before-deploy",
+          "label": "workspace rule ask-before-deploy",
+          "more": 0,
+          "record_ids": [
+            "rec_01MAC0PH48HRF8MKKTATGEP5SD"
+          ]
+        },
+        {
+          "count": 1,
+          "detail": {
+            "shell": 1
+          },
+          "key": "builtin.self_protection",
+          "label": "KrewKal's own files or admin commands",
+          "more": 0,
+          "record_ids": [
+            "rec_01MAC0PH48CC3ANN76WZ9AJBH9"
+          ]
+        },
+        {
+          "count": 1,
+          "detail": {
+            "shell": 1
+          },
+          "key": "no-pipe-to-shell",
+          "label": "workspace rule no-pipe-to-shell",
+          "more": 0,
+          "record_ids": [
+            "rec_01MAC0PH48320DK6HM7ZQ5X97D"
+          ]
+        },
+        {
+          "count": 1,
+          "detail": {
+            "shell": 1
+          },
+          "key": "run_state",
+          "label": "the run was paused, stopped, over a cap or past its deadline",
+          "more": 0,
+          "record_ids": [
+            "rec_01MAC0RBQ8NCFX15C4B5E8EJZK"
+          ]
+        }
+      ],
+      "title": "Tool calls blocked",
+      "unit": "calls"
+    },
+    {
+      "count": 2,
+      "id": "approvals",
+      "items": [
+        {
+          "count": 1,
+          "detail": {
+            "shell": 1
+          },
+          "key": "asked",
+          "label": "calls that waited for a person",
+          "more": 0,
+          "record_ids": [
+            "rec_01MAC0PH48HRF8MKKTATGEP5SD"
+          ]
+        },
+        {
+          "count": 1,
+          "detail": {},
+          "key": "granted",
+          "label": "approved by a person",
+          "more": 0,
+          "record_ids": [
+            "rec_01MAC0PH48BZE0DEM99W9X660V"
+          ]
+        }
+      ],
+      "title": "Calls that waited for a person",
+      "unit": "calls"
+    },
+    {
+      "count": 1,
+      "id": "shadow",
+      "items": [
+        {
+          "count": 1,
+          "detail": {
+            "file_read:deny": 1
+          },
+          "key": "env-files",
+          "label": "workspace rule env-files",
+          "more": 0,
+          "record_ids": [
+            "rec_01MAC0PH48B0PVEJ2N7Z1GF5EV"
+          ]
+        }
+      ],
+      "title": "Calls shadow rules would have blocked",
+      "unit": "calls"
+    },
+    {
+      "count": 1,
+      "id": "withheld",
+      "items": [
+        {
+          "count": 1,
+          "detail": {},
+          "key": "quarantine",
+          "label": "posts withheld (quarantine)",
+          "more": 0,
+          "record_ids": [
+            "rec_01MAC0PH48WZ5EW9C2K9CXM990"
+          ]
+        }
+      ],
+      "title": "Posts withheld",
+      "unit": "posts"
+    },
+    {
+      "count": 1,
+      "id": "secrets",
+      "items": [
+        {
+          "count": 1,
+          "detail": {},
+          "key": "posts",
+          "label": "secrets kept out of posts",
+          "more": 0,
+          "record_ids": [
+            "rec_01MAC0PH48V3GZ6K3Z5F8BX45J"
+          ]
+        }
+      ],
+      "title": "Secrets kept out",
+      "unit": "items"
+    },
+    {
+      "count": 3,
+      "id": "lessons",
+      "items": [
+        {
+          "count": 2,
+          "detail": {
+            "les_01JF8Z0A1B2C3D4E5F6G7H8J9K": 2
+          },
+          "key": "used",
+          "label": "times an approved lesson was recalled",
+          "more": 0,
+          "record_ids": [
+            "rec_01MAC0PH48GVYT36J7HENB1ZAZ",
+            "rec_01MAC0PH48RAJ8KT33V5Y1PQ5P"
+          ]
+        },
+        {
+          "count": 1,
+          "detail": {},
+          "key": "approved",
+          "label": "lessons approved for later runs",
+          "more": 0,
+          "record_ids": [
+            "rec_01MAC0PH48GAZS5F54FJSVK86M"
+          ]
+        }
+      ],
+      "title": "Lessons",
+      "unit": "records"
+    },
+    {
+      "count": 1,
+      "id": "box",
+      "items": [
+        {
+          "count": 1,
+          "detail": {},
+          "key": "egress",
+          "label": "blocked by the Box sandbox (egress)",
+          "more": 0,
+          "record_ids": [
+            "rec_01MAC0RBQ83P4MSXYV8CXZ2CPJ"
+          ]
+        }
+      ],
+      "title": "Sandbox blocks",
+      "unit": "calls"
+    }
+  ],
+  "usage": {
+    "agents": [
+      {
+        "agent": "claude_code/main",
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "cost_usd_micros": 54000,
+        "input_tokens": 9000,
+        "output_tokens": 900,
+        "record_ids": [
+          "rec_01MAC0PH483NDJZQYNNB3BH23W"
+        ],
+        "run_id": "run_01JF8Z0A1B2C3D4E5F6G7H8J9K",
+        "unpriced_models": []
+      },
+      {
+        "agent": "claude_code/a1",
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "cost_usd_micros": 3000,
+        "input_tokens": 2000,
+        "output_tokens": 200,
+        "record_ids": [
+          "rec_01MAC0PH48NAZVJEY4FAG1S29Z"
+        ],
+        "run_id": "run_01JF8Z0A1B2C3D4E5F6G7H8J9K",
+        "unpriced_models": []
+      },
+      {
+        "agent": "claude_code/main",
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "cost_usd_micros": 0,
+        "input_tokens": 4000,
+        "output_tokens": 400,
+        "record_ids": [
+          "rec_01MAC0RBQ88CCDB30S3H4SV42H"
+        ],
+        "run_id": "run_01JF8Z0A1B2C3D4E5F6G7H8J9M",
+        "unpriced_models": [
+          "some-local-model"
+        ]
+      }
+    ],
+    "basis": "estimate at Claude API list prices; not a bill",
+    "price_tables": [
+      "claude-api-list-2026-12-21"
+    ],
+    "runs": [
+      {
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "cost_usd_micros": 57000,
+        "input_tokens": 11000,
+        "output_tokens": 1100,
+        "record_ids": [
+          "rec_01MAC0PH483NDJZQYNNB3BH23W",
+          "rec_01MAC0PH48NAZVJEY4FAG1S29Z"
+        ],
+        "run_id": "run_01JF8Z0A1B2C3D4E5F6G7H8J9K",
+        "unpriced_models": []
+      },
+      {
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+        "cost_usd_micros": 0,
+        "input_tokens": 4000,
+        "output_tokens": 400,
+        "record_ids": [
+          "rec_01MAC0RBQ88CCDB30S3H4SV42H"
+        ],
+        "run_id": "run_01JF8Z0A1B2C3D4E5F6G7H8J9M",
+        "unpriced_models": [
+          "some-local-model"
+        ]
+      }
+    ],
+    "spent_in_flagged_runs": {
+      "cache_read_tokens": 0,
+      "cache_write_tokens": 0,
+      "cost_usd_micros": 57000,
+      "input_tokens": 15000,
+      "output_tokens": 1500,
+      "record_ids": [
+        "rec_01MAC0PH48T2069AGE23F2MTX3",
+        "rec_01MAC0RBQ8X7Z528YVBJ5W2SHV",
+        "rec_01MAC0RBQ8K6N7AEQ3RT9J0W2Y"
+      ],
+      "runs": [
+        "run_01JF8Z0A1B2C3D4E5F6G7H8J9K",
+        "run_01JF8Z0A1B2C3D4E5F6G7H8J9M"
+      ],
+      "unpriced_models": []
+    },
+    "total": {
+      "cache_read_tokens": 0,
+      "cache_write_tokens": 0,
+      "cost_usd_micros": 57000,
+      "input_tokens": 15000,
+      "output_tokens": 1500,
+      "record_ids": [
+        "rec_01MAC0PH483NDJZQYNNB3BH23W",
+        "rec_01MAC0PH48NAZVJEY4FAG1S29Z",
+        "rec_01MAC0RBQ88CCDB30S3H4SV42H"
+      ],
+      "unpriced_models": [
+        "some-local-model"
+      ]
+    }
+  }
+}

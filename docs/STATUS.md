@@ -34,6 +34,7 @@ What these tests do not show: no real OS presence prompt (Touch ID, password dia
 | mcp server | planned | |
 | console | planned | |
 | integrations (Box, decider setup) | planned | Box and decider behaviour measured in the spikes (box.md, judge.md section 6); nothing built here |
+| Reports, run cost, trials (`krewkal.roi`) | built, tested (branch `value/roi`) | `krewkal report`, usage from Claude Code transcripts priced at list prices (an estimate, not a bill), `krewkal trial`. Tested on real recorder chains and the real daemon; the board rows (withheld posts, secrets, lessons, drift) count records the board does not write yet. Usage reading has not run inside a live Claude Code session through `krewkal connect` |
 | proof (scenarios, false-alert harness, live runs) | harness built, tested; scenarios planned | Synthetic drift dataset (about 60 runs, dev and held-out), runner and reference detectors in `proof/harness/`. No KrewKal rule measured yet. S1 to S11 are skeletons, all NOT RUN. Hard-negative labels await human review |
 | release (signing, SBOM, install script) | planned | |
 

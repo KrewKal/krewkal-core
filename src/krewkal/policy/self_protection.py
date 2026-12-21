@@ -229,6 +229,8 @@ def _admin_name(words: list[str]) -> str | None:  # noqa: PLR0911
         return f"run {rest[0]}"
     if first == "policy" and rest[:1] == ["apply"]:
         return "policy apply"
+    if first == "trial" and rest[:1] in (["start"], ["enforce"]):
+        return f"trial {rest[0]}"
     if first == "doctor" and "--fix" in rest:
         return "doctor --fix"
     if first == "recorder" and (rest[:1] == ["rotate-key"] or rest[:2] == ["anchor", "set"]):

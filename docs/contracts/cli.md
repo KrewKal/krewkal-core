@@ -1,6 +1,6 @@
 # CLI
 
-Contract: `krewkal` command line. Owner: cli. Status: partly built: `init` (with `--no-service` and `--insecure-file-keys`), `run start|status|pause|kill|resume|end`, `policy status|apply|check`, `approve`, `deny`, `verify`, `doctor` (first slice) and `hook`. The rest is planned. Integration decisions: [ADR 0012](../adr/0012-phase-1-integration.md).
+Contract: `krewkal` command line. Owner: cli. Status: partly built: `init` (with `--no-service` and `--insecure-file-keys`), `run start|status|pause|kill|resume|end`, `policy status|apply|check`, `approve`, `deny`, `verify`, `report`, `trial` (branch `value/roi`), `doctor` (first slice) and `hook`. The rest is planned. Integration decisions: [ADR 0012](../adr/0012-phase-1-integration.md).
 
 All commands talk to the daemon over the local socket ([local-api.md](local-api.md)) except `hook` (the shim), `verify <bundle>` (offline) and `doctor` without `--fix` (which must work when the daemon is broken). `init` first creates `$KREWKAL_HOME` and starts the daemon, then does every step that needs presence (creating the signing key, applying the starter policy) through the socket like any other command.
 
@@ -42,6 +42,9 @@ With `--json`, errors print `{"error": {"code": "<name>", "message": "..."}}` wi
 | `krewkal deny <approval_id\|lesson_id>` | refuses it | no | no |
 | `krewkal alerts [<run_id>] [--follow]` | lists alerts, shadow alerts marked | no | no |
 | `krewkal verify [--local\|<bundle>] [--pin <key_id>] [--anchors]` | the algorithm in [recorder.md](recorder.md) section 7 | no | no |
+| `krewkal report [--since 7d] [--until <time>] [--run <run_id>]` | near-miss digest and run cost from the signed recorder, offline ([report.md](report.md)); exits 1 if the chain fails verify | no | no |
+| `krewkal trial start [--days 7]\|status\|report\|end` | every rule in shadow mode for N days, then what it would have blocked ([report.md](report.md) section 5) | start: yes | start: yes |
+| `krewkal trial enforce <rule_id>... [--fired]` | sets the chosen rules to enforce in `policy.yml`, applies it, ends the trial | yes | yes |
 | `krewkal export <run_id> [--scrub standard\|strict\|none] [-o <path>]` | writes a signed incident bundle; `none` needs presence | `none`: yes | no |
 | `krewkal doctor [--fix]` | reports per tool: connected, hook level (enforced, guarded, advisory), managed lock, Codex hook trust, `disableAllHooks`, fail-open settings, skip-permission modes, double registration, daemon reachability, keychain, anchor age, Box and decider state; `--fix` repairs what `connect` owns and needs presence | `--fix`: yes | `--fix`: yes |
 | `krewkal judge list\|add <name>\|remove <name>\|set-key <name>\|test <name>` | manages judge profiles in user config ([judge.md](judge.md)) | add, remove, set-key: yes | yes |

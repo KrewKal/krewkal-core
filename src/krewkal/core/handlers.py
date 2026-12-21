@@ -36,6 +36,7 @@ from krewkal.policy.approvals import ApprovalStore, request_sha256
 from krewkal.policy.policy_file import PolicyError, read_policy, rule_summary
 from krewkal.policy.rules import alert_rule_ids, evaluate_rules, unevaluated_kinds
 from krewkal.recorder import verify_local
+from krewkal.roi.handlers import trial_policy
 
 if TYPE_CHECKING:
     from krewkal.core.daemon import Context, Daemon, Handler
@@ -330,7 +331,11 @@ def hook_decide(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
     matches: tuple[Any, ...] = ()
     if run is not None:
         view = engine.RunView(run.run_id, run.state.value, run.deadline_at, run.workspace_root)
-        matches = tuple(evaluate_rules(_policy_doc(daemon, run), event))
+    # A trial (krewkal.roi.trial) turns every rule to shadow and also covers calls made
+    # outside a run in its workspace.
+    doc, trial_id = trial_policy(daemon, run, cwd, _policy_doc(daemon, run) if run else None)
+    if run is not None or trial_id is not None:
+        matches = tuple(evaluate_rules(doc, event))
     decision, evaluation = engine.decide(
         engine.EngineInput(
             event,
@@ -364,7 +369,10 @@ def hook_decide(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
         daemon,
         "decision",
         run_id=run.run_id if run is not None else None,
-        attrs=_decision_attrs(decision, event, approval_used),
+        attrs={
+            **_decision_attrs(decision, event, approval_used),
+            **({"krewkal.trial.id": trial_id} if trial_id else {}),
+        },
         actor=_agent_actor(run, event),
     )
     return decision

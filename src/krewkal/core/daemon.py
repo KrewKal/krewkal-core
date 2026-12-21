@@ -74,6 +74,7 @@ from krewkal.core.seams import (
 from krewkal.core.store import Store, open_store
 from krewkal.core.task_loader import DefaultTaskLoader
 from krewkal.policy.approvals import ApprovalStore
+from krewkal.roi.handlers import ROI_HANDLERS, ROI_METHODS
 
 log = logging.getLogger("krewkald")
 
@@ -167,6 +168,7 @@ METHODS: Mapping[str, MethodSpec] = {
         _spec("recorder.anchor_set", _CLI),
         _spec("recorder.anchor_push", _ADMIN),
         _spec("recorder.anchor_status", _ADMIN),
+        *(_spec(name, who) for name, who in ROI_METHODS),
     )
 }
 
@@ -418,7 +420,7 @@ class Daemon:
         self._keychain_service = keychain_service
         self._warn = warn or (lambda text: log.warning("%s", text))
         self.uid = os.getuid()
-        self.handlers: dict[str, Handler] = {**CORE_HANDLERS, **EXTRA_HANDLERS}
+        self.handlers: dict[str, Handler] = {**CORE_HANDLERS, **EXTRA_HANDLERS, **ROI_HANDLERS}
         self.started_monotonic = time.monotonic()
         self.config: LoadedConfig | None = None
         self._servers: list[_Server] = []

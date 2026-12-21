@@ -6,6 +6,9 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Added
 
+- `krewkal report`: a near-miss digest read from the signed recorder (runs paused or stopped by KrewKal, caps hit, calls blocked by category, what shadow rules would have blocked, approvals, withheld posts, secrets kept out, lessons approved and used, Box blocks), every item linked to its record ids, with `--json` (`krewkal.report/1`). Records after a verify failure are not counted (`docs/contracts/report.md`).
+- Run cost: the hook shim reads token usage (numbers only) from Claude Code transcripts on `Stop`, `SubagentStop` and `SessionEnd`; the daemon prices it at Claude API list prices and writes content-free `usage.recorded` records; the report shows spend per run and per agent and what was spent in runs KrewKal later paused or that hit a cap, without claiming a saving.
+- `krewkal trial start|status|report|end|enforce`: every rule in shadow mode for N days (presence to start), evaluated inside and outside runs; a report of what KrewKal would have blocked or paused; one command to enforce chosen rules through `policy apply`.
 - Repository layout, packaging (uv, Python 3.12) and a `krewkal --help` command.
 - CI: ruff, mypy, pytest with coverage, pip-audit and gitleaks on macOS and Linux.
 - Apache-2.0 licence, NOTICE, provenance record, security policy and contribution guide.

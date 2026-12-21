@@ -70,6 +70,10 @@ The daemon `krewkald` serves one API on two Unix domain sockets: a decision sock
 | `recorder.rotate_key` | cli | no | yes | none | `{old_key_id, new_key_id}` |
 | `recorder.anchor_set` | cli | no | yes | `{remote, branch}` | `{remote, branch}` |
 | `recorder.anchor_push`, `recorder.anchor_status` | cli, console | no | no | none | `{last_anchor_seq, last_anchor_at}` |
+| `usage.report` | shim | no | no | see [report.md](report.md) section 6 | `{run_id, recorded}`; numbers only, written as `usage.recorded` |
+| `trial.start` | cli | no | yes (`policy_apply`) | `{workspace, days}` | the trial object ([report.md](report.md) section 6) |
+| `trial.status` | cli, console | no | no | `{workspace}` | `{workspace, trial, policy, policy_version}` |
+| `trial.end` | cli, console | no | no | `{workspace, reason?, rules_enforced?}` | the trial object |
 
 Rules:
 

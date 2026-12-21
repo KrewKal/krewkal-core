@@ -25,12 +25,13 @@ from krewkal.core.paths import KrewkalHome, atomic_write, check_private
 from krewkal.core.presence.macos_auth import is_dev_build
 from krewkal.core.presence.service import MemorySink, PresenceService, platform_provider
 from krewkal.core.presence.testmode import scripted_result
+from krewkal.roi import cli as roi_cli
 
 DESCRIPTION = (
     "Shared run memory, guardrails and a signed flight recorder for multi-agent coding workflows."
 )
 EPILOG = (
-    "Built: init, run, policy, approve, deny, verify, doctor, hook. Planned "
+    "Built: init, run, policy, approve, deny, verify, report, trial, doctor, hook. Planned "
     "(docs/contracts/cli.md): connect, disconnect, board, alerts, export, judge, box, "
     "console, recorder, uninstall, mcp. See docs/STATUS.md."
 )
@@ -183,6 +184,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     doctor = sub.add_parser("doctor", parents=[common], help="check this install")
     doctor.add_argument("--fix", action="store_true", help="repair hooks (needs presence)")
+
+    roi_cli.add_parsers(sub, common)
 
     sub.add_parser(
         "hook",
@@ -611,6 +614,8 @@ def run_cli(argv: Sequence[str], stdout: TextIO | None = None, stderr: TextIO | 
         "deny": cmd_deny,
         "verify": cmd_verify,
         "doctor": cmd_doctor,
+        "report": roi_cli.cmd_report,
+        "trial": roi_cli.cmd_trial,
     }
     try:
         return handlers[args.command](args, home, out)
