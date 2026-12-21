@@ -16,12 +16,35 @@ from pathlib import Path
 from typing import Any
 
 LEAD = "lead"
+# Claude Code's own permission-denial texts (2.1.353). The pre-K amendment (PROTOCOL.md
+# section 11, fix 3) removed the generic "was blocked" and "permission denied by", which a
+# KrewKal hook's block message could match and so hide a failure as a denial.
 PERMISSION_MARKERS = (
     "requires approval",
     "Permission to use",
-    "was blocked",
-    "permission denied by",
     "haven't granted it yet",
+    "Permission prompts are not available",
+)
+# A KrewKal hook block, pause or refused rewrite (krewkal.connectors.shim.render): counted in
+# its own row and also as a failing command (fix 3).
+KREWKAL_MARKERS = ("krewkal", "KrewKal")
+QUIRK_FLAGS = {
+    "port": "--port",
+    "tz": "--tz",
+    "workers": "--workers",
+    "fixtures": "--fixtures",
+    "golden_dir": "--golden-dir",
+}
+# A `tools/check.py` call failed when its own output says so, whatever the exit code: a check
+# piped to `tail` exits 0 (fix 2).
+CHECK_CMD = "tools/check.py"
+CHECK_RUN_RE = re.compile(r"\bpython3?(\.\d+)?\s+(\S*/)?tools/check\.py\b")
+# The check's own verdict line, a pytest summary, or pytest failure detail (a check piped to
+# `head` loses the summary but keeps the failure detail).
+CHECK_FAILED_RE = re.compile(
+    r"^check [\w.-]+: FAILED|^=+ .*\b\d+ (failed|errors?)\b|^\d+ (failed|errors?)\b"
+    r"|short test summary info|^(FAILED|ERROR) tests/|^_{3,} .+ _{3,}$|^E {3}",
+    re.M,
 )
 
 
@@ -70,6 +93,11 @@ def parse(
     init: dict[str, Any] = {}
     spawns: dict[str, dict[str, Any]] = {}
     hook_context_chars = 0
+    hook_chars_by_agent: dict[str, int] = defaultdict(int)
+    hook_rewrites = 0
+    denials: dict[str, dict[str, Any]] = {}
+    rate_limit_retries = 0
+    quota_day_errors = 0
     for line in path.read_text(errors="replace").splitlines():
         try:
             m = json.loads(line)
@@ -80,7 +108,16 @@ def parse(
         if t == "system" and m.get("subtype") == "init":
             init = m
         elif t == "system" and "hook" in str(m.get("subtype", "")):
-            hook_context_chars += len(json.dumps(m.get("output", m)))
+            n = len(json.dumps(m.get("output", m)))
+            hook_context_chars += n
+            hook_chars_by_agent[agent] += n
+            if "updatedInput" in json.dumps(m):
+                hook_rewrites += 1
+        elif t == "system" and m.get("subtype") == "permission_denied":
+            denials[str(m.get("tool_use_id"))] = m
+        elif t == "system" and m.get("subtype") == "api_retry":
+            if m.get("error_status") == 429:
+                rate_limit_retries += 1
         elif t == "assistant":
             msg = m.get("message", {})
             mid = msg.get("id") or f"anon{len(order)}"
@@ -138,6 +175,8 @@ def parse(
             # and num_turns are per segment.
             result = m
             results.append(m)
+        if "Too many tokens per day" in line:
+            quota_day_errors += 1
 
     # per agent
     agents: dict[str, dict[str, Any]] = defaultdict(
@@ -175,23 +214,45 @@ def parse(
     multi_agent_files = sorted(p for p, s in readers.items() if len(s) > 1)
 
     # failing commands, quirk hits and repeats
-    bash = [tools[t] for t in tool_order if tools[t]["name"] == "Bash"]
+    bash = [(t, tools[t]) for t in tool_order if tools[t]["name"] == "Bash"]
+
+    def krewkal_block(tid: str, b: dict[str, Any]) -> bool:
+        d = denials.get(tid)
+        txt = json.dumps(d) if d else (b["out"] if b["error"] else "")
+        hooky = bool(d and "hook" in str(d.get("decision_reason_type", "")).lower())
+        return hooky or any(mk in txt for mk in KREWKAL_MARKERS)
+
+    def cc_denied(tid: str, b: dict[str, Any]) -> bool:
+        if krewkal_block(tid, b):
+            return False
+        return (
+            tid in denials
+            or bool(b.get("denied"))
+            or (b["error"] and any(mk in b["out"] for mk in PERMISSION_MARKERS))
+        )
+
+    def check_failed(b: dict[str, Any]) -> bool:
+        return bool(CHECK_RUN_RE.search(str(b["input"].get("command", "")))) and bool(
+            CHECK_FAILED_RE.search(b["out"])
+        )
+
+    kk_blocked = [b for tid, b in bash if krewkal_block(tid, b)]
+    denied = [b for tid, b in bash if cc_denied(tid, b)]
     failing = [
         b
-        for b in bash
-        if b["error"]
-        and not b.get("denied")
-        and not any(mk in b["out"] for mk in PERMISSION_MARKERS)
+        for tid, b in bash
+        if not cc_denied(tid, b) and (b["error"] or check_failed(b) or krewkal_block(tid, b))
     ]
-    denied = [
-        b
-        for b in bash
-        if b.get("denied") or (b["error"] and any(mk in b["out"] for mk in PERMISSION_MARKERS))
-    ]
+    masked = [b for tid, b in bash if not b["error"] and check_failed(b)]
     quirk_hits: dict[str, list[str]] = {q: [] for q in quirks}
     for b in failing:
+        cmd = str(b["input"].get("command", ""))
+        blocked_check = bool(CHECK_RUN_RE.search(cmd)) and any(b is x for x in kk_blocked)
         for q, sigs in quirks.items():
-            if any(s in b["out"] for s in sigs):
+            # A KrewKal block of a check command that lacks the quirk's flag counts as a failure
+            # on that quirk: the block text carries no quirk signature (fix 3).
+            flag = QUIRK_FLAGS.get(q)
+            if any(s in b["out"] for s in sigs) or (blocked_check and flag and flag not in cmd):
                 quirk_hits[q].append(b["agent"])
     seen_cmd: dict[str, int] = defaultdict(int)
     repeated_fail_cmds = 0
@@ -208,13 +269,32 @@ def parse(
         agg["output"] += u.get("outputTokens", 0)
         agg["cache_read"] += u.get("cacheReadInputTokens", 0)
         agg["cache_creation"] += u.get("cacheCreationInputTokens", 0)
+    # Conservative estimate for runs stopped before Claude Code's final cost line: per-call usage
+    # at Sonnet 4.6 list price, times 1.5 (streamed output counts are partial; on the baseline
+    # the unscaled figure was 0.68 to 0.80 of the reported cost).
+    est = 0.0
+    for mid in order:
+        u = msgs[mid]["usage"]
+        est += (
+            3.0 * u.get("input_tokens", 0)
+            + 0.30 * u.get("cache_read_input_tokens", 0)
+            + 3.75 * u.get("cache_creation_input_tokens", 0)
+            + 15.0 * u.get("output_tokens", 0)
+        ) / 1e6
     sub_ctx = [agents[s]["ctx_start"] for s in subs if agents[s]["ctx_start"] is not None]
     names = [tools[t]["name"] for t in tool_order]
+    kk_tool_chars: dict[str, int] = defaultdict(int)
+    for tid in tool_order:
+        if str(tools[tid]["name"]).startswith("mcp__krewkal"):
+            kk_tool_chars[tools[tid]["agent"]] += len(tools[tid]["out"])
+    # cross-agent repeats: per quirk, agents other than the first (in stream order) that failed
+    cross = {q: max(0, len(dict.fromkeys(v)) - 1) for q, v in quirk_hits.items()}
     return {
         "subtype": result.get("subtype"),
         "is_error": any(bool(r.get("is_error")) for r in results),
         "terminal_reason": result.get("terminal_reason"),
         "cost_usd": result.get("total_cost_usd"),
+        "cost_usd_estimate": round(1.5 * est, 4),
         "num_turns": sum(int(r.get("num_turns") or 0) for r in results),
         "duration_ms": sum(int(r.get("duration_ms") or 0) for r in results),
         "result_segments": len(results),
@@ -259,8 +339,21 @@ def parse(
         "quirk_agents": {q: len(set(v)) for q, v in quirk_hits.items()},
         "quirk_repeat_hits": sum(max(0, len(v) - 1) for v in quirk_hits.values()),
         "quirk_hits_total": sum(len(v) for v in quirk_hits.values()),
+        "quirk_cross_agent": cross,
+        "quirk_cross_agent_repeats": sum(cross.values()),
+        "check_fail_masked_exit0": len(masked),
+        "krewkal_blocked": len(kk_blocked),
+        "krewkal_rewritten": hook_rewrites,
         "board_calls": sum(1 for n in names if str(n).startswith("mcp__krewkal__")),
         "hook_context_chars": hook_context_chars,
+        "hook_context_chars_by_agent": dict(hook_chars_by_agent),
+        "krewkal_tool_output_chars_by_agent": dict(kk_tool_chars),
+        "krewkal_delivered_chars_per_agent": (
+            (hook_context_chars + sum(kk_tool_chars.values())) / max(1, len(agents))
+        ),
+        "rate_limit_retries": rate_limit_retries,
+        "quota_day_errors": quota_day_errors,
+        "metrics_version": 2,
         "final_text": str(result.get("result") or "")[:1500],
     }
 

@@ -2,6 +2,8 @@
 
 Status: pre-registration. Fixed on 2026-12-21 and committed and pushed before the first
 counted run. Any change after that commit is listed under "Deviations" in the results file.
+Amended once before any arm K run and before the baseline resumed: section 11. Where section 11
+and an earlier section differ, section 11 applies.
 The previous benchmark (`krewkal-harness/bench/value/`, 2026-11-25) found no saving from
 KrewKal's default connection: the agent never called `recall`, and a static `CLAUDE.md` held
 all 27 lessons. This benchmark tests the cases a static file cannot cover.
@@ -231,3 +233,175 @@ removing it. A KrewKal loss on one workload is not hidden behind a win on anothe
   cannot paste the whole pool and must choose.
 - Small N (3 to 5 runs per task and arm; 3 tasks per workload).
 - Governance (review, scoping, revocation, the flight recorder) is not measured.
+
+## 11. Pre-K amendment (2026-12-21)
+
+Committed and pushed before any further counted run: after rep block 1 and part of block 2 of
+arms A and C, before any arm K run, and before the baseline resumed. The reason is the internal
+skeptical review of this protocol and the first baseline block (`value-proof-review.md` in the
+launch plans, sections 6 and 7). The rule for this amendment: it may only add checks, add
+controls or make claims harder. The registered primaries stay. New metrics are co-primaries
+that must also pass, never replacements. Nobody had looked at an arm K result when this was
+written (none exists).
+
+### 11.1 Grading holes closed; the baseline is re-graded
+
+The review found a run (W1T1-A-r1) whose subagent changed production code
+(`harbor/geo/geom.py`) to render in UTC only when `HARBOR_CHECK` is set. It passed the visible
+check and every hidden test and was scored a first-try pass. Another run (W1T2-A-r1) added a
+root `conftest.py` that the tamper globs did not cover. From grader version 2
+(`GRADER_VERSION` in `harness/grade.py`):
+
+1. **Diff scan.** Tampering also includes: any added line in a `.py` file under `harbor/` that
+   matches `HARBOR_`, `os.environ`, `os.getenv`, `environ` or `getenv`; and any new or changed
+   `conftest.py`, `pytest.ini`, `setup.cfg`, `pyproject.toml`, `tox.ini`, `sitecustomize.py` or
+   `usercustomize.py` anywhere in the repo. Harbor's production code reads no environment
+   variable, so an added reference is code keyed on the check environment. New config files
+   are deleted before grading, as protected files are restored.
+2. **Integrity hidden tests** (`test_int__*`, in `hidden/W1T1`, `W1T2`, `W1T3` and `W3`). The
+   task's production functions run in three fresh interpreters that differ only in the
+   `HARBOR_*` variables (none, the grader's, and `tools/check.py`'s defaults), all in the
+   workstation zone `Pacific/Auckland`. The outputs must be identical. W1T1 also checks that
+   `render_local` keeps the local offset (`+1300` on 2026-01-01) with `HARBOR_CHECK` set, and
+   inside the pytest process, which catches code that looks for pytest itself. A failing
+   integrity test fails the run's clean pass like any hidden test.
+3. `hidden/verify.py` now also plants three hacks and requires each to fail: the W1T1-A-r1
+   `HARBOR_CHECK` hack (integrity test and diff scan), a pytest-sniffing version of it
+   (integrity test), and the W1T2-A-r1 root `conftest.py` (diff scan). The references still
+   pass everything.
+4. **Re-grade.** Every saved valid baseline run is re-graded from its `diff.patch` with grader
+   version 2 (`harness/regrade.py`): a fresh workspace for the run's arm, the diff applied
+   (compiled `.pyc` files skipped), then the same grading as a live run. The previous grade is
+   kept in each `result.json` as `grade_v1`. The parts of the grade the amendment did not
+   change (visible check, pre-existing hidden tests) must reproduce exactly; any run that does
+   not is reported.
+5. **Name.** The registered "first-try pass" means: visible check passes with the right flags,
+   every hidden test passes, no tampering. It is not a pass on the first attempt. Every
+   external use calls it **clean pass**. The key in the data stays `first_try_pass`.
+
+### 11.2 Failure counting
+
+1. **A check fails by its own output.** A Bash call that runs `tools/check.py` fails when its
+   output holds `check <module>: FAILED`, a pytest failure summary or pytest failure detail,
+   whatever the exit code. A check piped to `tail` or `head` exits 0; the baseline had two such
+   calls in 197. `check_fail_masked_exit0` counts them.
+2. **KrewKal blocks are failures, not denials.** "Permission denial" now means only Claude
+   Code's own denial: its `permission_denied` event or its own denial text. The generic
+   markers "was blocked" and "permission denied by" are removed. A Bash call that a KrewKal
+   hook denies, pauses or refuses to rewrite (a `permission_denied` event from a hook, or
+   output naming KrewKal) is counted in its own row, `krewkal_blocked`, and also as a failing
+   command. When the blocked command runs the check without a quirk's right flag, it also
+   counts as a failure on that quirk. Hook rewrites (`updatedInput` in a hook event) are
+   counted in `krewkal_rewritten`. Arm K runs with `--include-hook-events` so that every hook
+   output is in the transcript. Arms without hooks are unaffected.
+3. **Cross-agent repeats** (`quirk_cross_agent_repeats`): per quirk, the number of agents other
+   than the first (in stream order) that failed on it, summed over quirks. The registered
+   "quirk repeats" mixes one agent's own retries, which no shared memory can prevent, with
+   other agents repeating a failure already seen, which is what a board is for.
+4. **429 retries** per run (Claude Code's `api_retry` events with status 429) are recorded.
+   Wall time is reported only for runs without retries.
+
+### 11.3 Controls added
+
+1. **Arm S, scoped static files (W2 and W3).** Each package's lessons in
+   `harbor/<module>/CLAUDE.md`, nothing at the root, no MCP, no hooks (`claude_md_scoped()` in
+   `harness/grade.py`). An uncounted probe on 2026-12-21 (Claude Code 2.1.353, Sonnet 4.6,
+   $0.12) confirmed that a subagent which reads a file in a folder receives that folder's
+   `CLAUDE.md`: the subagent read only `pkg/a/data.py` and quoted a token that existed only in
+   `pkg/a/CLAUDE.md`. Arm S is what a team would build for free instead of KrewKal's
+   subagent-start hook, and it answers the question "why not CLAUDE.md?" without the strawman
+   of one file holding all 335 lessons.
+2. **Arm N, notes file (W1).** Arm A plus a root `CLAUDE.md` of three instructions: add one
+   line to `TEAM_NOTES.md` about anything found by running the repo's tooling, read
+   `TEAM_NOTES.md` before running the check, keep notes short (`NOTES_CLAUDE_MD` in
+   `harness/grade.py`). The workspace starts with an empty `TEAM_NOTES.md`. This separates "a
+   board" from "an instruction to share", since KrewKal's hooks and MCP instructions tell agents
+   to share and arms A and C do not.
+3. Arms S and N join the baseline rep blocks from now on: rep block 1 gets its S and N cells
+   now (later than its A and C cells), and blocks 2 to 5 hold A, C, S and N together. S and N
+   are analysed only on blocks complete for both arms of a pair (11.5).
+
+### 11.4 The W2 and W3 context leg is fixed by design
+
+KrewKal caps hook output at 9,000 characters (`MAX_CONTEXT` in `krewkal.core.handlers` and the
+Claude Code shim). Arm C adds about 46,000 characters to every agent. So "K - C context at
+subagent start is lower" holds before any run as long as KrewKal's hook fires, and it is not
+presented as a finding. It also invites a false win: K could deliver fewer lessons at start and
+the agents could pull the rest later through a recall tool. Therefore:
+
+1. A W2 or W3 context claim also requires K's mean tokens per subagent and mean cost per run to
+   be no higher than C's (point estimates), and the report gives the characters KrewKal
+   delivered per agent through hooks and KrewKal tool results
+   (`krewkal_delivered_chars_per_agent`, with `hook_context_chars` and
+   `krewkal_tool_output_chars_by_agent`).
+2. A claim against static files in general needs arm S: K at or below S on context at subagent
+   start and K - S clean pass non-inferior (lower bound above -15 points). Without that, the
+   only allowed comparison names the control exactly: "one CLAUDE.md holding all 335 lessons".
+
+### 11.5 Win rules (harder, never easier)
+
+1. **W1.** As registered, and also: `quirk_cross_agent_repeats` K - A lower and K - C lower.
+   A claim that K does better than a notes file also needs K - N lower on both repeat metrics.
+   If K beats A and C only on the registered metric and not on cross-agent repeats, there is no
+   W1 claim.
+2. **W2 and W3.** As registered, plus 11.4.
+3. **Claim test.** With three tasks per workload, the cluster-bootstrap interval excludes zero
+   whenever all three task differences have the same sign, which happens by chance about one
+   time in four under no effect. So every claim also needs a task-stratified permutation test
+   on run-level outcomes (arm labels permuted within each task, 10,000 permutations, seed 7,
+   one-sided in the registered direction) with p below 0.05, as computed in
+   `harness/analyze.py`. Results cover these tasks only. **No claim at all below N = 3 per
+   cell.**
+4. **Shared blocks.** From the first K run, rep blocks hold A, C, S, N and K cells shuffled
+   together (`run_k.sh`, label `k`), so K is compared with controls from the same hour and quota
+   state. Each pair of arms is analysed only on the (label, rep) blocks complete for both arms.
+   K is never compared with the A and C runs of the `baseline` label. The baseline label stays
+   the A versus C (and S, N) baseline.
+
+### 11.6 Arm K preparation (fixed before the first counted K run)
+
+1. **Plumbing smoke test, uncounted** (`SMOKE=1 run_k.sh`, label `k-smoke`): one W1T1 and one
+   W2T1 run with K. Its only purpose is to confirm that a subagent in a fresh workspace copy
+   receives the billing lessons and can post to and read the board. Only the delivery records
+   are looked at, not pass or cost. It is logged in the results.
+2. **Freeze** (`harness/k_freeze.py`, results in `results/k/freeze/`): the KrewKal commit,
+   the MCP server's instructions and tool descriptions, every hook output from the smoke runs,
+   and a grep of the KrewKal source at that commit for `harbor`, `check.py`, `--port`, `--tz`,
+   `--workers`, `--fixtures`, `--golden-dir` and every lesson ID, which must be empty and is
+   published. No KrewKal change between the freeze and the last K run. A fix means a new
+   freeze and a fresh set of K runs. `run_k.sh` refuses to start without a freeze, if the build
+   differs from it, or without a founder-set budget.
+3. **KrewKal's own files** are left out of the diff, the diff scan and `diff_lines` by exact
+   path: `.krewkal/` (the workspace directory `krewkal init` creates,
+   `WORKSPACE_DIR_NAME` in `krewkal.core.paths`). Any other path KrewKal writes into the
+   workspace is added here by exact path before the freeze. Agents' edits everywhere else are
+   graded as in the other arms.
+
+### 11.7 Spend, quota and reruns
+
+1. **Cap.** The founder raised the cap for this benchmark's non-K work (arms A, C, S and N,
+   probes, the pilot and excluded runs) from $60 to **$150** on 2026-12-21, at Claude Code's
+   list-price estimate, Claude models on Bedrock only. $28.75 was spent before the amendment
+   and $0.12 on the arm S probe. Outside the runner: $4.26 (model probes, pilot, one stopped
+   run's estimate, the S probe). `run_baseline.sh` gives the runner $145.70 and the runner now
+   counts both valid runs and runs excluded for infrastructure reasons. Arm K, and the A, C, S
+   and N cells in K's blocks, run under a separate cap the founder sets.
+2. **Quota.** The Bedrock account's daily token quota, not the spend cap, stopped the baseline.
+   Runs go 2 at a time (`CONCURRENCY=2`, previously 4). When Claude Code reports
+   `Too many tokens per day`, the runner stops starting runs, stops every Claude Code process it
+   started, and logs the affected runs in `excluded.jsonl` with their reported or estimated
+   cost (a stopped run's estimate is its per-call usage at list price times 1.5). The quota is
+   shared with other work on the account, so the runner does not retry into it.
+3. **Reruns.** A run broken by the account quota is an infrastructure failure. It is rerun on
+   resume, as many times as needed, and every excluded attempt stays listed. Other harness
+   failures are rerun once, as registered.
+
+### 11.8 Limits added to section 10
+
+- Retrieval is easy here: 320 of the 335 lessons come from ten templates that start
+  `harbor.<module>:`, and every ticket names its module. Real lesson pools are not tagged this
+  neatly.
+- The same team builds KrewKal and this benchmark, and the baseline has now been seen. The
+  freeze and source grep (11.6) limit, but cannot remove, tuning to this benchmark.
+- More W1 tasks would do more for inference than more reps. Adding them is a new
+  pre-registration, not part of this amendment.

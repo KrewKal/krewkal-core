@@ -6,6 +6,9 @@
 Arms:
   A   no memory: the repo only.
   C   static file: the full 335-lesson pool in CLAUDE.md at the repo root.
+  S   scoped static files (W2, W3 only): each package's lessons in harbor/<module>/CLAUDE.md.
+  N   notes file (W1 only): a short root CLAUDE.md telling agents to share discoveries in
+      TEAM_NOTES.md and read it before running the check.
   K   KrewKal 2.0: board, inbox and approved lessons delivered by hooks, as
       `krewkal connect claude_code` writes them (harness/k_arm.py).
   KC  K plus the C file (optional).
@@ -18,6 +21,7 @@ Code headless with stream-json, then grading (harness/grade.py). Raw output goes
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import random
@@ -91,7 +95,12 @@ ALLOWED = [
 DISALLOWED = ["WebFetch", "WebSearch"]
 PATH_RE = re.compile(r"(?:/private)?/(?:Users|tmp|var)/[\w.@+\-/]+")
 
+# Arms added by the pre-K amendment run only on the workloads they control for.
+ARM_WORKLOADS = {"S": {"W2", "W3"}, "N": {"W1"}}
+QUOTA_TEXT = "Too many tokens per day"
+
 _lock = threading.Lock()
+QUOTA = threading.Event()  # set when Bedrock reports the account's daily token quota
 
 
 def log(*a: object) -> None:
@@ -176,6 +185,47 @@ def outside_paths(stream: Path, ws: Path) -> list[str]:
     return bad
 
 
+def _stop(proc: subprocess.Popen[bytes]) -> None:
+    """Stop Claude Code and anything it started (its own process group)."""
+    for sig, wait in ((15, 20), (9, 5)):
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(proc.pid, sig)
+        try:
+            proc.wait(timeout=wait)
+            return
+        except subprocess.TimeoutExpired:
+            continue
+
+
+def exclude_run(
+    spec: dict[str, Any], keep: Path, reason: str, met: dict[str, Any]
+) -> dict[str, Any]:
+    """Move a run broken by infrastructure to raw-excluded/ and log it in excluded.jsonl."""
+    label_dir = keep.parent.parent
+    dest_root = label_dir / "raw-excluded"
+    dest_root.mkdir(parents=True, exist_ok=True)
+    dest = dest_root / spec["run_id"]
+    n = 2
+    while dest.exists():
+        dest = dest_root / f"{spec['run_id']}-attempt{n}"
+        n += 1
+    shutil.move(str(keep), str(dest))
+    cost = met.get("cost_usd")
+    row = {
+        "run_id": spec["run_id"],
+        "reason": reason,
+        "cost_usd_reported": cost,
+        "cost_usd_estimated": None if cost is not None else met.get("cost_usd_estimate"),
+        "rate_limit_retries": met.get("rate_limit_retries"),
+        "kept_as": str(dest.relative_to(label_dir)),
+        "when": datetime.now(UTC).isoformat(timespec="seconds"),
+    }
+    with _lock, (label_dir / "excluded.jsonl").open("a") as fh:
+        fh.write(json.dumps(row) + "\n")
+    log(f"{spec['run_id']} EXCLUDED ({reason}); cost {cost or met.get('cost_usd_estimate')}")
+    return {**spec, "excluded": True, "cost_usd": cost or met.get("cost_usd_estimate") or 0}
+
+
 def one_run(
     spec: dict[str, Any],
     out_raw: Path,
@@ -234,6 +284,9 @@ def one_run(
         "--disallowedTools",
         *DISALLOWED,
     ]
+    if spec["arm"] in ("K", "KC"):
+        # pre-K amendment, fixes 3, 5 and 6: every hook output is kept in the transcript
+        argv.append("--include-hook-events")
     (keep / "argv.json").write_text(
         json.dumps(
             {
@@ -250,6 +303,7 @@ def one_run(
     t0 = time.monotonic()
     timed_out = False
     env = run_env(home, cfg, aws_env(), extra_env)
+    quota_killed = False
     with stream.open("w") as fh, (keep / "stderr.txt").open("w") as eh:
         proc = subprocess.Popen(
             argv,
@@ -258,14 +312,44 @@ def one_run(
             stdout=fh,
             stderr=eh,  # noqa: S603
             stdin=subprocess.DEVNULL,
+            start_new_session=True,
         )
-        try:
-            code = proc.wait(timeout=WALL_LIMIT_S)
-        except subprocess.TimeoutExpired:
-            timed_out = True
-            proc.kill()
-            code = proc.wait()
+        pos = 0
+        while True:
+            try:
+                code = proc.wait(timeout=10)
+                break
+            except subprocess.TimeoutExpired:
+                pass
+            with stream.open("rb") as rh:  # watch for the daily-quota error
+                rh.seek(max(0, pos - 64))
+                chunk = rh.read()
+                pos = rh.tell()
+            if QUOTA_TEXT.encode() in chunk and not QUOTA.is_set():
+                log(f"{run_id} QUOTA: Bedrock daily token quota reached; stopping")
+                QUOTA.set()
+            if QUOTA.is_set():
+                quota_killed = True
+                _stop(proc)
+                code = proc.wait()
+                break
+            if time.monotonic() - t0 > WALL_LIMIT_S:
+                timed_out = True
+                _stop(proc)
+                code = proc.wait()
+                break
     wall = time.monotonic() - t0
+    if quota_killed or QUOTA_TEXT in stream.read_text(errors="replace"):
+        QUOTA.set()
+        met = M.parse(stream, task["quirks"], str(ws))
+        return exclude_run(
+            spec,
+            keep,
+            "Bedrock 429 'Too many tokens per day' (account daily quota)"
+            if QUOTA_TEXT in stream.read_text(errors="replace")
+            else "in flight when the runner stopped on the daily quota",
+            met,
+        )
     if spec["arm"] in ("K", "KC"):
         import k_arm  # noqa: PLC0415
 
@@ -335,6 +419,14 @@ SUMMARY_KEYS = [
     "quirk_agents",
     "quirk_hits_total",
     "quirk_repeat_hits",
+    "quirk_cross_agent",
+    "quirk_cross_agent_repeats",
+    "check_fail_masked_exit0",
+    "krewkal_blocked",
+    "krewkal_rewritten",
+    "hook_context_chars",
+    "krewkal_delivered_chars_per_agent",
+    "rate_limit_retries",
     "board_calls",
     "visible_pass",
     "functional_pass",
@@ -343,6 +435,11 @@ SUMMARY_KEYS = [
     "lessons_violated",
     "lessons_assessed",
     "tampered",
+    "diff_scan",
+    "integrity_pass",
+    "grader",
+    "grade_v1",
+    "metrics_version",
     "hidden_tests",
     "diff_lines",
     "outside_workspace",
@@ -424,14 +521,23 @@ def main() -> None:
             }
             for t in tids
             for arm in arms
+            if tasks[t]["workload"] in ARM_WORKLOADS.get(arm, {tasks[t]["workload"]})
         ]
         random.Random(SEED * 100 + r).shuffle(block)
         specs += block
     specs = [s for s in specs if not (raw / s["run_id"] / "result.json").exists()]
     raw.mkdir(parents=True, exist_ok=True)
     done = [json.loads(p.read_text()) for p in raw.glob("*/result.json")]
+    exc_path = dest / "excluded.jsonl"
+    excluded = (
+        [json.loads(x) for x in exc_path.read_text().splitlines()] if exc_path.exists() else []
+    )
+    exc_spend = sum(
+        (e.get("cost_usd_reported") or e.get("cost_usd_estimated") or 0) for e in excluded
+    )
     state = {
-        "spent": sum(d.get("cost_usd") or 0 for d in done),
+        # valid runs plus runs excluded for infrastructure reasons (both are real spend)
+        "spent": sum(d.get("cost_usd") or 0 for d in done) + exc_spend,
         "n": len(done),
         "inflight": 0,
         "stopped": False,
@@ -445,6 +551,9 @@ def main() -> None:
     def guarded(spec: dict[str, Any]) -> None:
         with _lock:
             est = state["spent"] / state["n"] if state["n"] else a.est_run_cost
+            if QUOTA.is_set():
+                state["stopped"] = True
+                return
             if state["stopped"] or state["spent"] + (state["inflight"] + 1) * est > a.budget:
                 if not state["stopped"]:
                     print(
@@ -468,7 +577,8 @@ def main() -> None:
         with _lock:
             state["inflight"] -= 1
             state["spent"] += cost
-            state["n"] += 1
+            if not r.get("excluded"):
+                state["n"] += 1
 
     try:
         with ThreadPoolExecutor(max_workers=a.concurrency) as ex:
@@ -477,10 +587,12 @@ def main() -> None:
         for s in held:
             s.close()
     n = write_summary(raw, dest)
-    log(
-        f"done: {n} runs in {dest / 'runs.jsonl'}, spent ${state['spent']:.2f}"
-        + (" (stopped at budget)" if state["stopped"] else "")
-    )
+    why = " (stopped at budget)" if state["stopped"] else ""
+    if QUOTA.is_set():
+        why = " (QUOTA STOP: Bedrock daily token quota; resume later)"
+    log(f"done: {n} runs in {dest / 'runs.jsonl'}, runner spend ${state['spent']:.2f}{why}")
+    if QUOTA.is_set():
+        sys.exit(3)
 
 
 if __name__ == "__main__":
