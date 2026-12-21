@@ -9,9 +9,12 @@ depend on the platform:
 - Every attempt writes a ``presence.checked`` record with the action, method, result and
   request hash, never the prompt text (step 5).
 - **Prompt rate limit** (threat model X7): at most :data:`MAX_PROMPTS` prompts per
-  :data:`WINDOW_S` seconds for one target (a run id, or the action when there is none).
+  :data:`WINDOW_S` seconds for one target (a run id, or the action when there is none),
+  and at most :data:`MAX_TOTAL_PROMPTS` per :data:`TOTAL_WINDOW_S` seconds over all
+  targets, so a stream of new targets (a fresh approval id each time) cannot reset it.
   Further requests fail with ``presence_failed`` and ``reason: rate_limited`` without
   showing a prompt, so an agent cannot wear the person down with a stream of prompts.
+  Both limits are starting values, not measured ones.
 - ``unavailable`` maps to ``presence_required``; ``cancelled``, ``failed`` and ``timeout``
   map to ``presence_failed``. Only ``ok`` lets the action go ahead.
 """
@@ -36,6 +39,9 @@ from krewkal.core.seams import (
 
 MAX_PROMPTS = 3
 WINDOW_S = 60.0
+MAX_TOTAL_PROMPTS = 6
+TOTAL_WINDOW_S = 300.0
+_ALL = "\x00all"
 MAX_SUMMARY = 600
 
 
@@ -45,6 +51,9 @@ def _ascii(text: str) -> str:
 
 class PresenceGate:
     """Runs presence checks for the daemon. Thread-safe."""
+
+    MAX_TOTAL_PROMPTS = MAX_TOTAL_PROMPTS
+    TOTAL_WINDOW_S = TOTAL_WINDOW_S
 
     def __init__(
         self,
@@ -66,14 +75,22 @@ class PresenceGate:
         return sha256_tag(canonical_json({"action": action, "target": target, "facts": facts}))
 
     def _rate_limited(self, key: str) -> bool:
+        """True when the target or the overall limit is used up; else takes a slot in both."""
         now = self.clock.now().timestamp()
         with self._lock:
-            stamps = self._recent.setdefault(key, deque())
-            while stamps and now - stamps[0] >= WINDOW_S:
-                stamps.popleft()
-            if len(stamps) >= MAX_PROMPTS:
-                return True
-            stamps.append(now)
+            limits = ((key, MAX_PROMPTS, WINDOW_S), (_ALL, MAX_TOTAL_PROMPTS, TOTAL_WINDOW_S))
+            windows = []
+            for name, most, window in limits:
+                stamps = self._recent.setdefault(name, deque())
+                while stamps and now - stamps[0] >= window:
+                    stamps.popleft()
+                if len(stamps) >= most:
+                    return True
+                windows.append(stamps)
+            for stamps in windows:
+                stamps.append(now)
+            for name in [k for k, v in self._recent.items() if not v]:
+                del self._recent[name]
             return False
 
     def _record(self, actor: dict[str, str], attrs: dict[str, Any], run_id: str | None) -> None:

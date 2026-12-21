@@ -257,6 +257,20 @@ def test_policy_and_context_are_separate_paths_on_bad_input(env: Env) -> None:
     assert _in_process(env, "claude_code", "SessionStart", "context", big) == (0, "", "")
 
 
+def test_unexpected_errors_fail_closed_on_policy_and_open_on_context(env: Env) -> None:
+    """An uncaught exception exits 1, which Claude Code treats as a non-blocking error."""
+    deep = b"[" * 50000 + b"]" * 50000
+    raw = (
+        b'{"session_id":"s","cwd":"/tmp","hook_event_name":"PreToolUse",'
+        b'"tool_name":"mcp__x__y","tool_input":{"a":' + deep + b"}}"
+    )
+    code, _out, err = _in_process(env, "claude_code", "PreToolUse", "policy", raw)
+    assert code == 2
+    assert render.FAIL_CLOSED_REASON in err
+    assert _in_process(env, "claude_code", "SessionStart", "context", raw) == (0, "", "")
+    assert _in_process(env, "claude_code", "PostToolUse", "observe", raw) == (0, "", "")
+
+
 def test_unknown_event_on_policy_path_fails_closed(env: Env) -> None:
     assert _in_process(env, "claude_code", "Mystery", "policy", b"{}")[0] == 2
 

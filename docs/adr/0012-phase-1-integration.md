@@ -4,7 +4,7 @@ Date: 2026-12-21
 
 ## Status
 
-Accepted. Supersedes the "daemon slice" part of ADR 0010 (the interim `krewkal.daemon` package is removed).
+Accepted. Supersedes the "daemon slice" part of ADR 0010 (the interim `krewkal.daemon` package is removed). Items 2 and 8 are changed by [ADR 0013](0013-phase-1-review-fixes.md).
 
 ## Context
 

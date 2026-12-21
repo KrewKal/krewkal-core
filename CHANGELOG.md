@@ -56,4 +56,9 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Fixed
 
+- Hook calls from a session that joined a run stay with that run when the session's working directory leaves the workspace, so `cd /tmp` no longer escapes a kill, a pause, the caps or the policy rules (ADR 0013).
+- The hook shim no longer exits 1 on an unexpected error such as a deeply nested tool input; the policy path now denies (exit 2), because Claude Code and Codex let a call through on exit 1.
+- The presence gate also limits prompts over all targets (6 per 5 minutes, unmeasured), so a stream of new approval ids cannot raise unlimited prompts (X7).
+- `builtin.self_protection` denies `krewkal run end` from an agent's shell, which let an agent end its run at a cap and continue with no run.
+- The approval prompt shows the end of a long or space-padded tool input instead of only its first 200 characters.
 - A killed run's per-run kill file no longer blocks a later run in the same workspace: the daemon removes `runs/<run_id>/workspace` once the run's final state is stored. Hooks in a workspace whose last run was killed or expired are still denied until a new run starts.
