@@ -98,6 +98,14 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Fixed
 
+- Review of phase 2 (ADR 0020). Path attachment refs on posts are now safety-checked and redacted on write and on every delivery; before, an injection sent as a path ref reached every reader with `scan="pass"`.
+- Ending a paused run needs presence (new action `run_end_paused`); before, `run.end` on the admin socket lifted a pause with no person.
+- A judge `key_ref` may not name KrewKal's own keychain service `dev.krewkal`; before, a profile could send the store or recorder key to a judge endpoint, and `judge set-key` could overwrite it.
+- The judge public-address check refuses every address that is not globally reachable, including `100.64.0.0/10`.
+- `krewkal connect` keeps the previous Kiro default agent across a reconnect, refuses to connect a tool at a second scope (which left fail-closed hooks behind after uninstall), never overwrites an earlier backup, and writes through symlinked settings files.
+- `lesson.reject` writes a `lesson.rejected` record.
+- README: the built parts are no longer listed as planned.
+
 - The Box shim launcher exits 2 on the policy path when KrewKal cannot be imported; exit 1 would have let Claude Code run the tool.
 - Decision records carry `gen_ai.agent.id` and, where reported, `gen_ai.agent.name`, so the recorder tells a subagent's call from the lead's.
 - The decider serve tests' stand-in server no longer does a reverse name lookup before listening, which timed them out on the hosted macOS runner.

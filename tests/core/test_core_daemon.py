@@ -276,6 +276,23 @@ def test_resume_without_presence_mechanism(
     admin.call("run.pause", "cli", run_id=run_id)
     presence.result = PresenceResult.UNAVAILABLE
     assert err(admin.call("run.resume", "cli", run_id=run_id)) == "presence_required"
+    # Review fix: ending a paused run lifts the pause (the workspace then has no run), so
+    # it needs presence like resume. Before the fix this call ended the run unchecked, and
+    # any same-user process could escape a pause through the admin socket.
+    assert err(admin.call("run.end", "cli", run_id=run_id)) == "presence_required"
+    assert admin.call("run.status", "cli", run_id=run_id)["result"]["state"] == "paused"
+    presence.result = PresenceResult.OK
+    assert admin.call("run.end", "cli", run_id=run_id)["result"]["state"] == "ended"
+    assert presence.requests[-1].action == "run_end_paused"
+
+
+def test_ending_an_active_run_needs_no_presence(
+    admin: Client, ws: Path, presence: ScriptedPresence
+) -> None:
+    run_id = admin.call("run.start", "cli", workspace=str(ws), task_path="task.md")["result"][
+        "run_id"
+    ]
+    presence.result = PresenceResult.UNAVAILABLE
     assert admin.call("run.end", "cli", run_id=run_id)["result"]["state"] == "ended"
 
 

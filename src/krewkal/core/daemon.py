@@ -307,7 +307,7 @@ def _h_resume(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
 
 def _h_end(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
     run_id = str(_str_param(params, "run_id"))
-    run = daemon.runs.end(run_id, _actor(daemon, ctx))
+    run = daemon.runs.end(run_id, _actor(daemon, ctx), ctx.caller())
     out = run.to_dict()
     out["acceptance_check"] = run_ended(daemon, run)
     return out

@@ -50,7 +50,15 @@ from krewkal.core.errors import ApiError
 from krewkal.core.handlers import pinned_policy_doc, post_drift
 from krewkal.core.ids import iso_ms, new_id, parse_ts
 from krewkal.core.seams import DAEMON, Actor
-from krewkal.guard import Verdict, check_fields, check_post, recheck_for_delivery
+from krewkal.guard import (
+    Channel,
+    ScanResult,
+    Verdict,
+    check_fields,
+    check_post,
+    recheck_for_delivery,
+)
+from krewkal.guard.checks import verdict_for
 from krewkal.guard.quoting import (
     QuotedLesson,
     QuotedPost,
@@ -58,6 +66,7 @@ from krewkal.guard.quoting import (
     render_delivery,
     render_lesson_delivery,
 )
+from krewkal.guard.result import stricter
 from krewkal.judge import handlers as judge_handlers
 from krewkal.judge.prompt import PostInput
 from krewkal.recorder import content_hash
@@ -133,6 +142,49 @@ def _age_s(now: datetime, created_at: str) -> int:
 
 def _families(families: Any) -> list[str]:
     return [str(f)[:48] for f in list(families or [])[:16]]
+
+
+def _ref_fields(attachments: Any) -> dict[str, str]:
+    """Free-text attachment refs as named fields for the safety checks.
+
+    A ``path`` ref is up to 256 characters of nearly free text that every reader gets in
+    the quoted post, so it is checked like the subject and body. The other attachment
+    types are fixed id or hash patterns.
+    """
+    return {
+        f"attachments.{i}.ref": str(a.get("ref", ""))
+        for i, a in enumerate(attachments or [])
+        if isinstance(a, Mapping) and a.get("type") == "path"
+    }
+
+
+def _with_refs(scan: ScanResult, attachments: Any) -> tuple[ScanResult, dict[str, str], bool]:
+    """``scan`` widened by the checks on the attachment refs.
+
+    Returns the combined result, the redacted refs by field name and whether any ref was
+    redacted. The combined verdict is never weaker than ``scan``.
+    """
+    refs = _ref_fields(attachments)
+    if not refs:
+        return scan, {}, False
+    ref_scan, cleaned, redactions = check_fields(refs)
+    if not ref_scan.findings:
+        return scan, cleaned, bool(redactions)
+    merged = verdict_for((*scan.findings, *ref_scan.findings), Channel.A2A)
+    families = tuple(dict.fromkeys((*scan.families, *merged.families)))
+    combined = ScanResult(
+        stricter(merged.verdict, scan.verdict),
+        max(merged.score_pct, scan.score_pct),
+        families,
+        merged.findings,
+    )
+    return combined, cleaned, bool(redactions)
+
+
+def _delivery_scan(content: Mapping[str, Any]) -> ScanResult:
+    """The current safety checks on a stored post: subject, body and attachment refs."""
+    current = recheck_for_delivery(content["subject"], content["body"])
+    return _with_refs(current, content.get("attachments"))[0]
 
 
 # -- posts on write ---------------------------------------------------------------------
@@ -280,7 +332,12 @@ def post_create(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
         body_limit=max_body_chars(policy.doc if policy is not None else None),
     )
     checked = check_post(post["subject"], post["body"])
-    scan = checked.scan
+    scan, clean_refs, refs_redacted = _with_refs(checked.scan, post["attachments"])
+    attachments = [
+        {**a, "ref": clean_refs.get(f"attachments.{i}.ref", a["ref"])}
+        for i, a in enumerate(post["attachments"])
+    ]
+    redacted = checked.redacted or refs_redacted
     actor = _agent(member)
     if scan.verdict is Verdict.REJECT:
         _record(
@@ -302,7 +359,7 @@ def post_create(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
     now = daemon.clock.now()
     post_id = new_id("post", now)
     thread_id = _thread_for(daemon, run, post.get("reply_to"), post_id)
-    content = {"subject": checked.subject, "body": checked.body, "attachments": post["attachments"]}
+    content = {"subject": checked.subject, "body": checked.body, "attachments": attachments}
     sha = content_hash(content)
     author: dict[str, Any] = {
         "agent_ref": member.agent_ref,
@@ -375,13 +432,13 @@ def post_create(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
             run_id=run.run_id,
             attrs=attrs,
         )
-    _after_write(daemon, run, member, stored=stored, link=link, redacted=checked.redacted)
+    _after_write(daemon, run, member, stored=stored, link=link, redacted=redacted)
     post_drift(daemon, run, stored, content)
     return {
         "post_id": post_id,
         "thread_id": thread_id,
         "scan": str(scan.verdict),
-        "redacted": checked.redacted,
+        "redacted": redacted,
     }
 
 
@@ -480,7 +537,7 @@ def _delivery_view(
     if withheld is None:
         found = daemon.store.get_content(item_id)
         content = json.loads(found.body) if found is not None else content
-        current = recheck_for_delivery(content["subject"], content["body"])
+        current = _delivery_scan(content)
         if current.withheld is not None:
             _withhold(daemon, run.run_id, item_id, attrs)
             withheld = "safety_check"
@@ -802,9 +859,23 @@ def lesson_promote(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
 
 
 def lesson_reject(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
-    """``lesson.reject``: refusing (or withdrawing an approval) never needs presence."""
+    """``lesson.reject``: refusing (or withdrawing an approval) never needs presence.
+
+    It writes a ``lesson.rejected`` record first, so a withdrawn approval is in the trail.
+    """
     item, _content = _lesson(daemon, params)
-    daemon.store.update_content_attrs(item.item_id, {**item.attrs, "status": "rejected"})
+    with daemon.store.lock:
+        _record(
+            daemon,
+            "lesson.rejected",
+            run_id=item.run_id,
+            attrs={
+                "krewkal.lesson.id": item.item_id,
+                "krewkal.content_sha256": str(item.attrs.get("content_sha256", "")),
+            },
+            actor=_person(ctx),
+        )
+        daemon.store.update_content_attrs(item.item_id, {**item.attrs, "status": "rejected"})
     return {"lesson_id": item.item_id, "status": "rejected"}
 
 
@@ -884,11 +955,7 @@ def board_read(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
         found = daemon.store.get_content(meta.item_id)
         content = json.loads(found.body) if found is not None else {}
         withheld = post.get("withheld")
-        if (
-            withheld is None
-            and content
-            and recheck_for_delivery(content["subject"], content["body"]).withheld
-        ):
+        if withheld is None and content and _delivery_scan(content).withheld:
             withheld = "safety_check"
         entry = {
             **post,

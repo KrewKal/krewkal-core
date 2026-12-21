@@ -9,8 +9,9 @@ listed in hook-events.md section 3. Rules every connector follows:
   Other entries and unknown keys in a tool's file are kept as they are.
 - A file that exists and is not valid JSON is never overwritten: the connect fails and
   says which file to fix.
-- Before the first change to a file that KrewKal did not create, a copy goes to
-  ``$KREWKAL_HOME/connectors/backups/``.
+- Before every change to a file that already exists, a copy goes to
+  ``$KREWKAL_HOME/connectors/backups/`` under a name no later copy reuses.
+- A settings file that is a symbolic link is written through the link.
 - The connector state (which tools are connected, at what scope, and anything a
   disconnect must restore) lives in ``$KREWKAL_HOME/connectors/state.json``.
 
@@ -181,20 +182,36 @@ def sha256_text(text: str) -> str:
     return "sha256:" + hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
-def backup(env: Env, tool: str, path: Path) -> None:
-    """Copy a file KrewKal is about to change, once per connect."""
+def backup(env: Env, tool: str, path: Path) -> Path | None:
+    """Copy a file KrewKal is about to change. Returns the copy.
+
+    Every copy gets its own name: a second change in the same second (a connect followed
+    at once by a disconnect, or two files with the same name) never replaces an earlier
+    copy, so the person's original file is always among the backups.
+    """
     if not path.is_file():
-        return
+        return None
     target_dir = env.state_dir / "backups" / tool
     target_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
     stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
     target = target_dir / f"{path.name}.{stamp}"
+    counter = 1
+    while target.exists():
+        target = target_dir / f"{path.name}.{stamp}.{counter}"
+        counter += 1
     shutil.copy2(path, target)
     os.chmod(target, 0o600)
+    return target
 
 
 def write_text(path: Path, text: str, *, mode: int = 0o644) -> None:
-    """Write a tool's settings file, keeping its current mode when it has one."""
+    """Write a tool's settings file, keeping its current mode when it has one.
+
+    A settings file that is a symbolic link (dotfile managers link them into a repo) is
+    written through the link, so the link and its target both stay in place.
+    """
+    if path.is_symlink():
+        path = Path(os.path.realpath(path))
     with contextlib.suppress(OSError):
         mode = path.stat().st_mode & 0o777
     path.parent.mkdir(parents=True, exist_ok=True)

@@ -35,7 +35,7 @@ With `--json`, errors print `{"error": {"code": "<name>", "message": "..."}}` wi
 | `krewkal run pause [<run_id>] [--reason <text>]` | pauses | no | no |
 | `krewkal run resume [<run_id>]` | resumes a paused run, unless the pause was `cap_reached` or the deadline passed | yes | yes |
 | `krewkal run kill [<run_id>\|--all] [--reason <text>]` | writes the kill file(s) and kills; works with the daemon down (file only) | no | no |
-| `krewkal run end [<run_id>]` | ends a run normally | no | no |
+| `krewkal run end [<run_id>]` | ends a run normally | no | only for a paused run (ADR 0020) |
 | `krewkal board [<run_id>] [--thread <post_id>] [--follow] [--show-withheld] [--lessons [proposed\|approved\|rejected]]` | shows posts as the person sees them, including withheld markers, their reasons and near-copy links; text is ASCII-escaped so hidden characters show; `--show-withheld` adds the text of withheld posts; `--lessons` lists lessons with their full text | no | no |
 | `krewkal policy status\|diff\|apply\|check <file>` | `check` validates a file offline; `apply` needs presence | apply: yes | apply: yes |
 | `krewkal approve <approval_id\|lesson_id>` | grants a Confirm approval or promotes a lesson; for a lesson, prints its full text and hash before the prompt | yes | yes |

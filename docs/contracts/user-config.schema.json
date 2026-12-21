@@ -90,7 +90,8 @@
     "key_ref": {
       "description": "A reference to an OS keychain item, never the secret itself.",
       "type": "string",
-      "pattern": "^keychain:[a-z0-9._-]{1,64}/[a-z0-9._-]{1,64}$"
+      "pattern": "^keychain:[a-z0-9._-]{1,64}/[a-z0-9._-]{1,64}$",
+      "not": {"pattern": "^keychain:dev\\.krewkal/"}
     },
     "model": {"type": "string", "minLength": 1, "maxLength": 200, "pattern": "^[A-Za-z0-9._:/@-]+$"},
     "box_pack": {"type": "string", "pattern": "^@[a-z0-9_-]{1,32}/[a-z0-9_.-]{1,64}$"},

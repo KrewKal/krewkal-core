@@ -181,6 +181,11 @@ def judge_add(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
     profile = params.get("profile")
     if not isinstance(profile, dict):
         raise ApiError("invalid_params", "profile must be an object", field="profile")
+    if "key_ref" in profile:
+        try:
+            parse_key_ref(str(profile["key_ref"]))
+        except JudgeError as exc:
+            raise ApiError("invalid_params", str(exc), field="profile.key_ref") from exc
     data = _current(daemon)
     data.setdefault("judge", {}).setdefault("profiles", {})[name] = profile
     shown = ", ".join(f"{k}={v}" for k, v in sorted(profile.items()))
@@ -216,7 +221,10 @@ def judge_set_key(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
     profile = (_current(daemon).get("judge", {}).get("profiles", {})).get(name)
     if not isinstance(profile, dict) or "key_ref" not in profile:
         raise ApiError("invalid_params", "the profile has no key_ref")
-    service, account = parse_key_ref(str(profile["key_ref"]))
+    try:
+        service, account = parse_key_ref(str(profile["key_ref"]))
+    except JudgeError as exc:
+        raise ApiError("invalid_params", str(exc), field="key_ref") from exc
     _presence(
         daemon,
         ctx,

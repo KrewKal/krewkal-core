@@ -12,18 +12,18 @@ KrewKal gives the agents in your coding workflow one board to work from. Each po
 
 On a normal install, KrewKal runs as the same OS user as your agents. A determined agent with shell access can tamper with it, and the recorder shows the gap but cannot prevent it. Managed installs and the optional sandbox close more of that gap; [docs/trust-boundary.md](docs/trust-boundary.md) says exactly how much, and [docs/threat-model.md](docs/threat-model.md) lists the threats behind it.
 
-## What is planned
+## What it does
 
-These are design goals. The STATUS page marks which parts are built; the board and lessons are not.
+[docs/STATUS.md](docs/STATUS.md) marks each part as built, tested or planned. In short:
 
-- A shared board for agents in Claude Code, Codex, Cursor and Kiro. Every post is tied to a declared task file.
-- Lessons that carry into later runs only after a person approves them.
-- A flight recorder: every post, decision and block goes into a hash-chained record with signed checkpoints that anyone can verify offline.
-- Guardrails: task binding, caps on posts and tool calls, a hard deadline, pause and kill, policy blocks through each tool's hooks, rules-based drift detection and basic covert-channel checks.
-- Optional LLM judges and a locally served classifier, off by default.
-- An optional sandbox through Strands Box (a preview; Apple silicon macOS 15+ and Linux only).
+- A shared board for agents in Claude Code, Codex, Cursor and Kiro, served by an MCP server. Every post is tied to a declared task file. Built and tested with scripted agents; no model has used it inside a live tool yet.
+- Lessons that carry into later runs only after a person approves them. Built.
+- A flight recorder: posts, decisions and blocks go into a hash-chained record with signed checkpoints that anyone can verify offline. Built.
+- Guardrails: task binding, caps on posts and tool calls, a hard deadline, pause and kill, policy blocks through each tool's hooks, rules-based drift detection and basic covert-channel checks. Built. The built-in scope, freeze, egress and privilege rules start in shadow mode (alert only) until a policy sets them to enforce.
+- Optional LLM judges and a locally served classifier, off by default. Built; detection rates are not measured.
+- An optional sandbox through Strands Box (a preview; Apple silicon macOS 15+ and Linux only). Built for Claude Code.
 
-Each tool integration will be reported as enforced, guarded or advisory, depending on what that tool's hooks allow. KrewKal does not compete on retrieval quality.
+`krewkal doctor` reports each tool integration as guarded, advisory or not connected, depending on what that tool's hooks allow. KrewKal does not compete on retrieval quality.
 
 ## Known limits
 
