@@ -28,7 +28,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from krewkal.board.run import Run, RunState, StateReason
-from krewkal.connectors.handlers import HANDLERS as CONNECTOR_HANDLERS
 from krewkal.connectors.shim.killfiles import kill_reason
 from krewkal.core.errors import ApiError
 from krewkal.core.ids import iso_ms
@@ -809,5 +808,4 @@ EXTRA_HANDLERS: Mapping[str, Handler] = {
     "policy.diff": policy_diff_handler,
     "policy.apply": policy_apply,
     "recorder.verify": recorder_verify,
-    **CONNECTOR_HANDLERS,
 }

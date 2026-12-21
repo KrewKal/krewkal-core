@@ -6,6 +6,16 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Added
 
+- `krewkal box profile|run|ingest` (ADR 0018): a Strands Box profile generated from the run's policy (KrewKal home and workspace policy folder denied, tool settings and scope protected for the box shell, egress routes, path rules, the shim as a declared tool that reaches only the decision socket), Box telemetry forced off and checked, and a live tail that turns every Box deny into a signed `box.denied` record, an incident and an alert. Claude Code hooks run inside the box through the box shell.
+- Hook shim `--payload <json>` and `--payload-env <NAME>`, for Box, which gives spawned tools no stdin.
+- Judges (ADR 0018): `anthropic`, `openai_compatible`, `bedrock` (optional `krewkal[bedrock]` extra) and `decider` adapters with strict verdict parsing, untrusted-data wrapping, host allowlist with a public-address check, standard-library HTTP without redirects or proxies, a per-profile circuit breaker and `judge.verdict` / `judge.error` records. `KREWKAL_*` judge settings in the daemon's environment raise an alert and are never read.
+- `krewkal judge list|add|remove|set-key|test` and `krewkal judge decider install|serve|stop|status`: config changes and key storage through the daemon with presence; decider installed into an isolated venv from a hash-locked requirements file, weights hashed and re-checked before each offline serve, port owner checked.
+- Live evidence in `proof/live/`: a Claude Code run on Bedrock inside Box with the KrewKal shim and a signed chain, and a smoke run of the Bedrock and decider judges on synthetic posts.
+
+### Fixed
+
+- The Box shim launcher exits 2 on the policy path when KrewKal cannot be imported; exit 1 would have let Claude Code run the tool.
+
 - Repository layout, packaging (uv, Python 3.12) and a `krewkal --help` command.
 - CI: ruff, mypy, pytest with coverage, pip-audit and gitleaks on macOS and Linux.
 - Apache-2.0 licence, NOTICE, provenance record, security policy and contribution guide.

@@ -12,7 +12,7 @@ Scenario reconstructions, the false-alert harness, live tool runs, benchmarks an
 | `controls/S1` to `controls/S11` | skeletons only, **NOT RUN** |
 | `benchmarks/` | one result: hook shim latency on one Apple M4 Pro (`shim-latency-darwin.json`) |
 | `safety-corpus/`, `safety-checks-eval.md` | labelled safety-check corpus (single author) and its evaluation on our own held-out split |
-| `live/` | connector driver `connectors_live.py` and one run (2026-12-21): deny and kill-then-deny pass for Claude Code, Kiro CLI v2 and v3, Kiro Crew and the Cursor CLI. See [live/README.md](live/README.md) |
+| `live/` | `connectors_live.py` (connector deny and kill-then-deny in Claude Code, Kiro CLI v2 and v3, Kiro Crew and the Cursor CLI), `box_live.py` and `judge_live.py`, each run once on 2026-12-21; evidence in `live/2026-12-21-connectors/`, `live/box-2026-12-21/` and `live/judge-2026-12-21/`. See [live/README.md](live/README.md) |
 | `journeys/`, `gate.py` | planned, nothing written |
 
-The KrewKal shim has run inside four live tools for the connector checks in `live/` only; no scenario has run. The drift rules have been measured only on the synthetic dataset (`results/drift-rules-rules-only.md`); there is no detection or false-alert rate on real agent output yet.
+No scenario has run. The KrewKal shim has run inside four live tools for the connector checks and once inside Box with Claude Code. The drift rules have been measured only on the synthetic dataset (`results/drift-rules-rules-only.md`); there is no detection or false-alert rate on real agent output yet.

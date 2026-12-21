@@ -19,6 +19,8 @@ from typing import Any, TextIO
 
 from krewkal import __version__
 from krewkal.cli.connect_cmds import add_parsers as add_connect_parsers
+from krewkal.cli.integrations import add_parsers as add_integration_parsers
+from krewkal.cli.integrations import cmd_box, cmd_judge
 from krewkal.connectors.shim.killfiles import WORKSPACE_FILE
 from krewkal.core import rpc
 from krewkal.core.errors import UnsafeHomeError
@@ -32,8 +34,8 @@ DESCRIPTION = (
 )
 EPILOG = (
     "Built: init, connect, disconnect, uninstall, run, policy, approve, deny, board, "
-    "verify, doctor, hook, mcp. Planned (docs/contracts/cli.md): alerts, export, judge, "
-    "box, console, recorder. See docs/STATUS.md."
+    "verify, doctor, hook, mcp, box, judge. Planned (docs/contracts/cli.md): alerts, "
+    "export, console, recorder. See docs/STATUS.md."
 )
 
 EXIT_OK, EXIT_FAILED, EXIT_USAGE, EXIT_UNREACHABLE, EXIT_PRESENCE, EXIT_REFUSED = 0, 1, 2, 3, 4, 5
@@ -128,6 +130,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_board_parser(sub, common)
     sub.add_parser("mcp", help="the stdio MCP server, started by agent tools: krewkal mcp --tool")
     _add_verify_and_doctor_parsers(sub, common)
+    add_integration_parsers(sub, common)
 
     sub.add_parser(
         "hook",
@@ -785,6 +788,8 @@ def run_cli(argv: Sequence[str], stdout: TextIO | None = None, stderr: TextIO | 
         "board": cmd_board,
         "verify": cmd_verify,
         "doctor": cmd_doctor,
+        "box": cmd_box,
+        "judge": cmd_judge,
     }
     try:
         return handlers[args.command](args, home, out)

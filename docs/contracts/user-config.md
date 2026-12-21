@@ -1,6 +1,6 @@
 # User config
 
-Contract: `krewkal.config/1`. Schema: [`user-config.schema.json`](user-config.schema.json). Owner: core. Status: built (load, validate, hand-edit detection).
+Contract: `krewkal.config/1`. Schema: [`user-config.schema.json`](user-config.schema.json). Owner: core. Status: built (load, validate, hand-edit detection; written by `judge.add`, `judge.remove` and `judge.allowed_hosts`).
 
 `$KREWKAL_HOME/config.toml` holds the settings that must not travel with a repository an agent can edit: judge providers and endpoints, the anchor remote, the Linux presence fallback and Box provider packs. The workspace policy ([policy.md](policy.md)) refers to judge profiles by name only.
 
@@ -36,7 +36,19 @@ credential_ref = "keychain:krewkal/anchor"
 
 [presence]
 linux_fallback = "none"
+
+[box]
+aws_profile = "default"
+
+[box.provider_packs]
+claude_code = "@box/bedrock"
+
+[box.options.claude_code]
+"claude.host" = "bedrock"
+"bedrock.region" = "us-east-1"
 ```
+
+`[box.options.<tool>]` sets Box profile options ([box.md](box.md) section 2); KrewKal's own hook and import options always win. `box.aws_profile` names the AWS profile for the Bedrock route; no AWS secret is stored. No daemon method writes the `[box]` keys yet, so they are written by hand. Because a hand edit cannot be trusted on its own, `box run` shows the provider pack and the options in its presence prompt, and the person approves them there for each run.
 
 The full example used by the tests is [`examples/user-config.valid.toml`](examples/user-config.valid.toml).
 

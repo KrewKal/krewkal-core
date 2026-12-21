@@ -16,10 +16,10 @@ connection passes a peer-uid check before a byte is read.
 
 Framing: JSON-RPC 2.0, one UTF-8 JSON object per line, at most 1 MiB per message.
 
-Handlers: the daemon, run and agent methods are here; hooks, approvals, policy, verify
-and doctor are in :mod:`krewkal.core.handlers`; posts, inbox, lessons and the person's
-board view are in :mod:`krewkal.board.service`. Other methods are registered with
-:meth:`Daemon.register` as they are built. Until then a
+Handlers: the daemon, run and agent methods are here; every other track keeps its own
+map (hooks, approvals and policy in :mod:`krewkal.core.handlers`, connectors, board, Box
+and judges in their packages). :mod:`krewkal.core.registry` is the one place that lists
+and merges them, refusing duplicates. Tests may add more with :meth:`Daemon.register`. Until then a
 listed method fails with ``method_not_found`` and ``planned: true``; callers on policy
 paths treat any error as deny.
 
@@ -52,16 +52,16 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
-from krewkal.board.service import BOARD_HANDLERS
 from krewkal.core.clock import Clock, SystemClock
 from krewkal.core.config import LoadedConfig, load_config
 from krewkal.core.errors import ApiError, ConfigError, KrewkalError
-from krewkal.core.handlers import EXTRA_HANDLERS, HookState, run_ended
+from krewkal.core.handlers import HookState, run_ended
 from krewkal.core.keychain import DEFAULT_SERVICE, SecretBackend, open_keychain
 from krewkal.core.paths import KrewkalHome, check_private
 from krewkal.core.peercred import PeerCred, peer_credentials
 from krewkal.core.presence_gate import PresenceGate
 from krewkal.core.recorder_sink import RecorderSink, open_recorder
+from krewkal.core.registry import build_handlers
 from krewkal.core.runs import Caller, RunManager
 from krewkal.core.seams import (
     DAEMON,
@@ -75,6 +75,7 @@ from krewkal.core.seams import (
 )
 from krewkal.core.store import Store, open_store
 from krewkal.core.task_loader import DefaultTaskLoader
+from krewkal.judge.envguard import refused_variables
 from krewkal.policy.approvals import ApprovalStore
 
 log = logging.getLogger("krewkald")
@@ -426,7 +427,9 @@ class Daemon:
         self._keychain_service = keychain_service
         self._warn = warn or (lambda text: log.warning("%s", text))
         self.uid = os.getuid()
-        self.handlers: dict[str, Handler] = {**CORE_HANDLERS, **EXTRA_HANDLERS, **BOARD_HANDLERS}
+        self.handlers: dict[str, Handler] = build_handlers(CORE_HANDLERS, METHODS)
+        #: State that integrations (Box tails, judges, the decider) keep in the daemon.
+        self.integrations: dict[str, Any] = {}
         self.started_monotonic = time.monotonic()
         self.config: LoadedConfig | None = None
         self._servers: list[_Server] = []
@@ -480,6 +483,13 @@ class Daemon:
             self._warn(self.config.notes[0])
             self._alert("config_hand_edited")
 
+    def _check_judge_env(self) -> None:
+        """judge.md section 3: KREWKAL_* judge settings in the environment are refused."""
+        refused = refused_variables(os.environ)
+        if refused:
+            self._warn("ignored judge settings in the environment: " + ", ".join(refused))
+            self._alert("judge_env_refused")
+
     def _alert(self, kind: str) -> None:
         with contextlib.suppress(Exception):
             self.records.append("alert", actor=DAEMON.to_dict(), attrs={"error.type": kind})
@@ -523,6 +533,7 @@ class Daemon:
                     attrs={"krewkal.daemon.pid": os.getpid()},
                 )
             self._load_config()
+            self._check_judge_env()
             self.runs.check_heartbeat_gap()
             self.runs.tick()
             for name, path in (
@@ -573,6 +584,11 @@ class Daemon:
         self._stop.set()
         for server in self._servers:
             server.shutdown()
+        for integration in list(self.integrations.values()):
+            closer = getattr(integration, "close", None)
+            if callable(closer):
+                with contextlib.suppress(Exception):
+                    closer()
         if self._recorder is None:  # the recorder writes daemon.stopped when it closes
             with contextlib.suppress(Exception):
                 self.records.append("daemon.stopped", actor=DAEMON.to_dict(), attrs={})

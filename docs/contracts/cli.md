@@ -1,6 +1,6 @@
 # CLI
 
-Contract: `krewkal` command line. Owner: cli. Status: partly built: `init` (with `--no-service`, `--insecure-file-keys`, `--no-connect` and `--tools`), `connect`, `disconnect`, `uninstall`, `run start|status|pause|kill|resume|end`, `policy status|diff|apply|check`, `approve`, `deny` (approvals and lessons), `board`, `verify`, `doctor` (with the per-tool section and `--fix`), `hook` and `mcp`. The rest is planned. Integration decisions: [ADR 0012](../adr/0012-phase-1-integration.md); connectors: [ADR 0017](../adr/0017-connectors-and-install.md).
+Contract: `krewkal` command line. Owner: cli. Status: partly built: `init` (with `--no-service`, `--insecure-file-keys`, `--no-connect` and `--tools`), `connect`, `disconnect`, `uninstall`, `run start|status|pause|kill|resume|end`, `policy status|diff|apply|check`, `approve`, `deny` (approvals and lessons), `board`, `verify`, `doctor` (with the per-tool section and `--fix`), `hook`, `mcp`, `box profile|run|ingest` and `judge list|add|remove|set-key|test|decider install|serve|stop|status` ([ADR 0018](../adr/0018-box-and-judges.md)). The rest is planned. Integration decisions: [ADR 0012](../adr/0012-phase-1-integration.md); connectors: [ADR 0017](../adr/0017-connectors-and-install.md).
 
 All commands talk to the daemon over the local socket ([local-api.md](local-api.md)) except `hook` (the shim), `verify <bundle>` (offline) and `doctor` without `--fix` (which must work when the daemon is broken). `init` first creates `$KREWKAL_HOME` and starts the daemon, then does every step that needs presence (creating the signing key, applying the starter policy) through the socket like any other command.
 
@@ -44,10 +44,11 @@ With `--json`, errors print `{"error": {"code": "<name>", "message": "..."}}` wi
 | `krewkal verify [--local\|<bundle>] [--pin <key_id>] [--anchors]` | the algorithm in [recorder.md](recorder.md) section 7 | no | no |
 | `krewkal export <run_id> [--scrub standard\|strict\|none] [-o <path>]` | writes a signed incident bundle; `none` needs presence | `none`: yes | no |
 | `krewkal doctor [--fix]` | reports per tool: connected, hook level (enforced, guarded, advisory), managed lock, Codex hook trust, `disableAllHooks`, fail-open settings, skip-permission modes, double registration, daemon reachability, keychain, anchor age, Box and decider state; `--fix` repairs what `connect` owns and needs presence | `--fix`: yes | `--fix`: yes |
-| `krewkal judge list\|add <name>\|remove <name>\|set-key <name>\|test <name>` | manages judge profiles in user config ([judge.md](judge.md)) | add, remove, set-key: yes | yes |
+| `krewkal judge list\|add <name> --type --model [--key-ref --base-url --region --aws-profile]\|remove <name>\|set-key <name>\|test <name>` | manages judge profiles in user config ([judge.md](judge.md)) | add, remove, set-key: yes | yes |
 | `krewkal judge decider install [--model <id>]\|serve\|stop\|status` | installs and runs the local decider ([judge.md](judge.md) section 6) | install: yes | yes |
 | `krewkal box run <tool> [-- <args>]` | runs the tool in Strands Box with a profile generated from the run's policy ([box.md](box.md)) | yes | yes |
 | `krewkal box profile <tool> [--print]` | generates or prints the profile without running | no | no |
+| `krewkal box ingest <tool> [<records.jsonl>]` | reads Box's decision records again and writes any deny not yet recorded | no | yes |
 | `krewkal console [--port <n>]` | opens the console on 127.0.0.1 (default port 7387) | no | no |
 | `krewkal recorder rotate-key` | key rotation ([recorder.md](recorder.md) section 4.1) | yes | yes |
 | `krewkal recorder anchor set <remote> [--branch <b>]\|push\|status` | anchor configuration and a manual push | set: yes | set: yes |

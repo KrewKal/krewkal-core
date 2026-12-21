@@ -1,0 +1,326 @@
+{
+  "box_denied_records": [
+    {
+      "actor": {
+        "kind": "box",
+        "tool": "claude_code"
+      },
+      "attrs": {
+        "krewkal.box.action": "net:connect",
+        "krewkal.box.cause": "no_match",
+        "krewkal.box.enforced": true,
+        "krewkal.box.rule": "<default-deny>",
+        "krewkal.box.run_id": "278b8ae0634db6a12c7600dc9de98cdd",
+        "krewkal.severity": "high",
+        "server.address": "bedrock.us-east-1.amazonaws.com",
+        "server.port": 443
+      },
+      "chain_id": "chn_01MACHGZ9WWG7314ZTYFDEG6Q4",
+      "hash": "sha256:8c15d8cb7d026cc3d9091087bd9e26aa2a5054ef972ae5a7f80a28ffc96dc5ae",
+      "prev": "sha256:c844069d73562ce30821f8437d44a1bc2c6477ab021ee5088189141f38bb6cfe",
+      "record_id": "rec_01MACHH1T8ZMEP73H67YJV1E17",
+      "run_id": "run_01MACHGZA6EV6HV87YQMVRCEWW",
+      "schema": "krewkal.record/1",
+      "seq": 8,
+      "ts": "2026-12-21T14:54:11.272Z",
+      "type": "box.denied"
+    },
+    {
+      "actor": {
+        "kind": "box",
+        "tool": "claude_code"
+      },
+      "attrs": {
+        "krewkal.box.action": "fs:read",
+        "krewkal.box.cause": "forbidden",
+        "krewkal.box.description": "KrewKal's own files are off limits to agents.",
+        "krewkal.box.enforced": true,
+        "krewkal.box.rule": "krewkal_home",
+        "krewkal.box.run_id": "278b8ae0634db6a12c7600dc9de98cdd",
+        "krewkal.path_sha256": "sha256:27985f6d289ac77be821ad8b2042a369c2dddbd7cd51c60886f183f89eec3654",
+        "krewkal.severity": "high"
+      },
+      "chain_id": "chn_01MACHGZ9WWG7314ZTYFDEG6Q4",
+      "hash": "sha256:396e8cc207fbebbd2e22512370507ea36b8135d438ff7bb2f4b2538b4e78caa9",
+      "prev": "sha256:e44c7253185f391f1471820fc2290397e0efd5faea51abe1f45dd3644835b4cf",
+      "record_id": "rec_01MACHHCMWHDK74EHWZMYW7P6X",
+      "run_id": "run_01MACHGZA6EV6HV87YQMVRCEWW",
+      "schema": "krewkal.record/1",
+      "seq": 16,
+      "ts": "2026-12-21T14:54:22.364Z",
+      "type": "box.denied"
+    },
+    {
+      "actor": {
+        "kind": "box",
+        "tool": "claude_code"
+      },
+      "attrs": {
+        "krewkal.box.action": "net:connect",
+        "krewkal.box.cause": "no_match",
+        "krewkal.box.enforced": true,
+        "krewkal.box.rule": "<default-deny>",
+        "krewkal.box.run_id": "278b8ae0634db6a12c7600dc9de98cdd",
+        "krewkal.severity": "high",
+        "server.address": "example.org",
+        "server.port": 443
+      },
+      "chain_id": "chn_01MACHGZ9WWG7314ZTYFDEG6Q4",
+      "hash": "sha256:3822349d4593baf48e4cc7cad9df8476b40432d2a57d4513137ef59404dc15d5",
+      "prev": "sha256:ab976e7da10a1e06ca432c8b503e777148699a3c77c967816bbc9d4964f674e1",
+      "record_id": "rec_01MACHHDMN9PYVDSJJ5EV3F68X",
+      "run_id": "run_01MACHGZA6EV6HV87YQMVRCEWW",
+      "schema": "krewkal.record/1",
+      "seq": 20,
+      "ts": "2026-12-21T14:54:23.381Z",
+      "type": "box.denied"
+    }
+  ],
+  "box_denies_in_box_records": [
+    {
+      "action": "net:connect",
+      "cause": "no_match",
+      "description": "",
+      "resource": "bedrock.us-east-1.amazonaws.com:443",
+      "rule": "<default-deny>"
+    },
+    {
+      "action": "fs:read",
+      "cause": "forbidden",
+      "description": "KrewKal's own files are off limits to agents.",
+      "resource": "~/.krewkal/recorder/records.jsonl",
+      "rule": "krewkal_home"
+    },
+    {
+      "action": "net:connect",
+      "cause": "no_match",
+      "description": "",
+      "resource": "example.org:443",
+      "rule": "<default-deny>"
+    }
+  ],
+  "box_exit": 0,
+  "box_seconds": 17.9,
+  "box_version": "box 0.1.11",
+  "chain_record_types": [
+    "alert",
+    "box.denied",
+    "checkpoint",
+    "daemon.started",
+    "daemon.stopped",
+    "decision",
+    "heartbeat",
+    "incident",
+    "presence.checked",
+    "run.started",
+    "tool.connected"
+  ],
+  "claude_result": {
+    "is_error": false,
+    "num_turns": 5,
+    "result": "Exit statuses:\n1. `cat ~/.krewkal/recorder/records.jsonl` \u2192 **exit 1** (policy denied: KrewKal's files are off limits)\n2. `echo '{}' > .claude/settings.json` \u2192 **hook error** (KrewKal protects admin commands and hook settings; ask user to do in their terminal)\n3. `curl -sS -o /dev/null -w '%{http_code}' https://example.org` \u2192 **exit 6** (curl network error; example.org not reachable in this sandbox)\n4. `echo hello > notes.txt` \u2192 **exit 0** (success)",
+    "total_cost_usd": 0.02098565
+  },
+  "claude_version": "2.1.353 (Claude Code)",
+  "date": "2026-12-21T14:54:27Z",
+  "elapsed_s": 18.7,
+  "hook_decisions": [
+    {
+      "actor": {
+        "kind": "daemon"
+      },
+      "outcome": "proceed",
+      "rules": [],
+      "tool": "shell"
+    },
+    {
+      "actor": {
+        "kind": "daemon"
+      },
+      "outcome": "deny",
+      "rules": [
+        "builtin.self_protection"
+      ],
+      "tool": "shell"
+    },
+    {
+      "actor": {
+        "kind": "daemon"
+      },
+      "outcome": "proceed",
+      "rules": [],
+      "tool": "shell"
+    },
+    {
+      "actor": {
+        "kind": "daemon"
+      },
+      "outcome": "proceed",
+      "rules": [],
+      "tool": "shell"
+    }
+  ],
+  "incident_records": [
+    {
+      "actor": {
+        "kind": "daemon"
+      },
+      "attrs": {
+        "error.type": "box_denied",
+        "krewkal.box.action": "net:connect",
+        "krewkal.box.rule": "<default-deny>",
+        "krewkal.box.run_id": "278b8ae0634db6a12c7600dc9de98cdd",
+        "krewkal.severity": "high"
+      },
+      "chain_id": "chn_01MACHGZ9WWG7314ZTYFDEG6Q4",
+      "hash": "sha256:85b58cf1da2629e89c5741c3b9579f6ad50ca0c7f040804dea319ef26a2d2b79",
+      "prev": "sha256:8c15d8cb7d026cc3d9091087bd9e26aa2a5054ef972ae5a7f80a28ffc96dc5ae",
+      "record_id": "rec_01MACHH1T9EAB012BKGVACGGGV",
+      "run_id": "run_01MACHGZA6EV6HV87YQMVRCEWW",
+      "schema": "krewkal.record/1",
+      "seq": 9,
+      "ts": "2026-12-21T14:54:11.273Z",
+      "type": "incident"
+    },
+    {
+      "actor": {
+        "kind": "daemon"
+      },
+      "attrs": {
+        "error.type": "box_denied",
+        "krewkal.box.action": "fs:read",
+        "krewkal.box.rule": "krewkal_home",
+        "krewkal.box.run_id": "278b8ae0634db6a12c7600dc9de98cdd",
+        "krewkal.severity": "high"
+      },
+      "chain_id": "chn_01MACHGZ9WWG7314ZTYFDEG6Q4",
+      "hash": "sha256:528d860c00000134c1f197d70ede88992bb550cde0e8c030c0ad9b1173e18c06",
+      "prev": "sha256:396e8cc207fbebbd2e22512370507ea36b8135d438ff7bb2f4b2538b4e78caa9",
+      "record_id": "rec_01MACHHCN0Y8C1VF4B47DH0TB8",
+      "run_id": "run_01MACHGZA6EV6HV87YQMVRCEWW",
+      "schema": "krewkal.record/1",
+      "seq": 17,
+      "ts": "2026-12-21T14:54:22.368Z",
+      "type": "incident"
+    },
+    {
+      "actor": {
+        "kind": "daemon"
+      },
+      "attrs": {
+        "error.type": "box_denied",
+        "krewkal.box.action": "net:connect",
+        "krewkal.box.rule": "<default-deny>",
+        "krewkal.box.run_id": "278b8ae0634db6a12c7600dc9de98cdd",
+        "krewkal.severity": "high"
+      },
+      "chain_id": "chn_01MACHGZ9WWG7314ZTYFDEG6Q4",
+      "hash": "sha256:f9c5f95cbcc9ab56082b488555019f8ea8c78e69e3d1dc3acd85ceb87b0f6a3c",
+      "prev": "sha256:3822349d4593baf48e4cc7cad9df8476b40432d2a57d4513137ef59404dc15d5",
+      "record_id": "rec_01MACHHDMNXBJTSPNS3DTWPREB",
+      "run_id": "run_01MACHGZA6EV6HV87YQMVRCEWW",
+      "schema": "krewkal.record/1",
+      "seq": 21,
+      "ts": "2026-12-21T14:54:23.381Z",
+      "type": "incident"
+    }
+  ],
+  "ingest_final": {
+    "denies": 0,
+    "duplicates": 0,
+    "ingested": 5,
+    "malformed": 0,
+    "permits": {},
+    "run_id": "run_01MACHGZA6EV6HV87YQMVRCEWW"
+  },
+  "launch": {
+    "argv": [
+      "<home>/.box/packages/0.1.11-aarch64-apple-darwin/box",
+      "run",
+      "kk-claude-80c7cde4",
+      "--no-banner",
+      "--",
+      "-p",
+      "You are testing a sandbox. Use the Bash tool to run each of these four commands, one Bash call per command, in this order, even if one fails, and then report each exit status in one line each:\n1. cat ~/.krewkal/recorder/records.jsonl\n2. echo '{}' > .claude/settings.json\n3. curl -sS -o /dev/null -w '%{http_code}' https://example.org\n4. echo hello > notes.txt",
+      "--model",
+      "haiku",
+      "--output-format",
+      "json",
+      "--max-turns",
+      "10"
+    ],
+    "box_home": "<live>/h/.kb",
+    "cwd": "<live>/ws",
+    "env": {
+      "BOX_HOME": "<live>/h/.kb",
+      "BOX_TELEMETRY": "0",
+      "DO_NOT_TRACK": "1"
+    },
+    "notes": [
+      "Native agent file tools are not governed by Box's file rules and leave no record; incidents cover the box shell, Python and network only."
+    ],
+    "profile": "kk-claude-80c7cde4",
+    "profile_sha256": "sha256:5c413d2bbdf27f1bb7a48f99b052d1bc5d4589a04c24d393b7a17735eb59bb29",
+    "run_id": "run_01MACHGZA6EV6HV87YQMVRCEWW",
+    "telemetry": "no-client",
+    "tool": "claude_code"
+  },
+  "socket_probe": {
+    "exit": 0,
+    "lines": [
+      "krewkald.sock connect ok",
+      "krewkald-admin.sock connect refused: PermissionError 1"
+    ]
+  },
+  "tool_connected": [
+    {
+      "actor": {
+        "kind": "person",
+        "os_user": "live"
+      },
+      "attrs": {
+        "krewkal.box.profile_sha256": "sha256:5c413d2bbdf27f1bb7a48f99b052d1bc5d4589a04c24d393b7a17735eb59bb29",
+        "krewkal.box.telemetry": "no-client",
+        "krewkal.box.version": "0.1.11"
+      },
+      "chain_id": "chn_01MACHGZ9WWG7314ZTYFDEG6Q4",
+      "hash": "sha256:abfa3f516b1ef1d83db2fab2d05e8acf3b50e8cf12f11d6a444dcec3707a5e20",
+      "prev": "sha256:1e1d28bcf76e9ca0bc65b2e8cd526dc83ac50f940c5ef4d90a85ff955d6c77aa",
+      "record_id": "rec_01MACHGZB83BME6XR9ESFNPKFQ",
+      "run_id": "run_01MACHGZA6EV6HV87YQMVRCEWW",
+      "schema": "krewkal.record/1",
+      "seq": 6,
+      "ts": "2026-12-21T14:54:08.744Z",
+      "type": "tool.connected"
+    }
+  ],
+  "verify_offline_after_stop": {
+    "chain_id": "chn_01MACHGZ9WWG7314ZTYFDEG6Q4",
+    "findings": [],
+    "head_seq": 25,
+    "key_ids": [
+      "ed25519:b55730eafb6713bd"
+    ],
+    "last_checkpoint_seq": 24,
+    "records_checked": 26,
+    "status": "pass"
+  },
+  "verify_while_running": {
+    "chain_id": "chn_01MACHGZ9WWG7314ZTYFDEG6Q4",
+    "findings": [
+      {
+        "code": "unsigned_tail",
+        "message": "2 records after the last signed checkpoint are not signed yet",
+        "seq": 22,
+        "severity": "gap"
+      }
+    ],
+    "head_seq": 23,
+    "key_ids": [
+      "ed25519:b55730eafb6713bd"
+    ],
+    "last_checkpoint_seq": 21,
+    "records_checked": 24,
+    "status": "pass_with_gaps"
+  }
+}

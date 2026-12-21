@@ -1,6 +1,6 @@
 # Local API
 
-Contract: `krewkal.local_api/1`. Owner: core. Status: built for `daemon.health`, `agent.register`, `run.*`, `hook.decide`, `hook.context`, `approval.list|grant|deny`, `policy.status|diff|apply` and `recorder.verify` ([ADR 0012](../adr/0012-phase-1-integration.md)), `post.create`, `inbox.read`, `lesson.*` and `board.read` ([ADR 0016](../adr/0016-board-inbox-lessons-and-mcp-server.md)), and `connector.connect`, `connector.disconnect`, `doctor.fix` and `uninstall` ([ADR 0017](../adr/0017-connectors-and-install.md)); the other methods answer `method_not_found` with `planned: true` until their owners register them. Design records: [ADR 0003](../adr/0003-local-daemon-and-unix-socket.md), [ADR 0006](../adr/0006-core-sockets-store-and-keys.md).
+Contract: `krewkal.local_api/1`. Owner: core. Status: built for `daemon.health`, `agent.register`, `run.*`, `hook.decide`, `hook.context`, `approval.list|grant|deny`, `policy.status|diff|apply` and `recorder.verify` ([ADR 0012](../adr/0012-phase-1-integration.md)), `post.create`, `inbox.read`, `lesson.*` and `board.read` ([ADR 0016](../adr/0016-board-inbox-lessons-and-mcp-server.md)), `connector.connect`, `connector.disconnect`, `doctor.fix` and `uninstall` ([ADR 0017](../adr/0017-connectors-and-install.md)), and `judge.*` and `box.*` ([ADR 0018](../adr/0018-box-and-judges.md)); the other methods answer `method_not_found` with `planned: true` until their owners register them. Design records: [ADR 0003](../adr/0003-local-daemon-and-unix-socket.md), [ADR 0006](../adr/0006-core-sockets-store-and-keys.md).
 
 The daemon `krewkald` serves one API on two Unix domain sockets: a decision socket for agent-side clients and an admin socket for the person's tools ([ADR 0006](../adr/0006-core-sockets-store-and-keys.md), threat model X5). The hook shim, the MCP server, the CLI, the SDK adapter and the console's server side all use it. Nothing listens on a TCP port except the console on 127.0.0.1 ([cli.md](cli.md) `console`), and the console talks to the same daemon in-process.
 
@@ -56,19 +56,19 @@ The daemon `krewkald` serves one API on two Unix domain sockets: a decision sock
 | `alert.list` | cli, console | no | no | `{run_id?, since?}` | `{items}` |
 | `recorder.verify` | cli, console | no | no | `{from_seq?, anchors: bool}` | verify report ([recorder.md](recorder.md) section 7) |
 | `recorder.export` | cli, console | no | only for scrub preset `none` | `{run_id, scrub: "standard" \| "strict" \| "none", out_path}` | `{bundle_id, path, manifest_sha256}` |
-| `judge.status` | cli, console | no | no | none | `{profiles: [{name, type, healthy, breaker}]}` |
+| `judge.status` | cli, console | no | no | none | `{enabled, profiles: [{name, type, healthy, breaker}], decider}` |
 | `judge.add`, `judge.remove`, `judge.set_key` | cli | no | yes | `{name, profile?}` ([judge.md](judge.md) section 1) | `{name, config_sha256}` |
 | `judge.allowed_hosts` | cli | no | yes | `{add?: [host], remove?: [host]}` | `{allowed_hosts}` |
-| `judge.test` | cli | no | no | `{name}` | `{ok, latency_ms, error?}` |
-| `judge.decider_install` | cli | no | yes | `{model?}` | `{model, lock_sha256}` |
-| `judge.decider_serve`, `judge.decider_stop`, `judge.decider_status` | cli | no | no | none | `{state, port?, model?}` |
+| `judge.test` | cli | no | no | `{name}` | `{ok, latency_ms, error?, verdict?}` |
+| `judge.decider_install` | cli | no | yes | `{model?, licence_accepted: true}` | `{state: "installing", step}`; the install runs in the background and `judge.decider_status` gives `install: {state, model, revision, lock_sha256}` when done |
+| `judge.decider_serve`, `judge.decider_stop`, `judge.decider_status` | cli | no | no | none | `{state, port?, model?, pid?, error?}`; status adds `install` |
 | `connector.connect` | cli | no | yes (not for `dry_run`) | `{tools, scope, dry_run, bins?, workspace?, kirocrew_home?}` (`tool` accepted for one) | `{dry_run, scope, mcp, results: [{tool, ok, live_tested, files_changed, changes, level, checks, error?}]}` |
 | `connector.disconnect` | cli | no | yes (not for `dry_run`) | `{tools?, dry_run, bins?}`; no tools means every connected tool | `{dry_run, results: [{tool, ok, files_changed, changes, error?}]}` |
 | `doctor.fix` | cli | no | yes | `{tools?, bins?, kirocrew_home?}` | `{repaired, errors}` |
 | `uninstall` | cli | no | yes | `{keep_data, bins?}` | `{results, keep_data, stopping}`; the daemon stops itself after answering |
-| `box.profile` | cli | no | no | `{run_id, tool}` | `{profile_dir, profile_sha256}` |
-| `box.run` | cli | no | yes | `{run_id, tool, args}` | `{box_pid}` |
-| `box.ingest` | cli | no | no | `{run_id, records_path}` | `{ingested, denies}` |
+| `box.profile` | cli | no | no | `{run_id \| workspace, tool, print?}` | `{profile, profile_dir, profile_sha256, notes, files?}` |
+| `box.run` | cli | no | yes | `{run_id \| workspace, tool, args}` | launch spec `{argv, env, cwd, box_home, profile, profile_sha256, notes, run_id, tool, telemetry}`; the CLI runs Box in the person's terminal ([box.md](box.md)) |
+| `box.ingest` | cli | no | no | `{run_id \| workspace, tool, records_path?, final?}` | `{ingested, denies, duplicates, permits, malformed, run_id}` |
 | `recorder.init` | cli | no | yes | none | `{chain_id, key_id}`; refused once a chain exists |
 | `recorder.rotate_key` | cli | no | yes | none | `{old_key_id, new_key_id}` |
 | `recorder.anchor_set` | cli | no | yes | `{remote, branch}` | `{remote, branch}` |
@@ -124,6 +124,10 @@ JSON-RPC errors. `error.data` is `{"code": "<name>", ...details}`.
 | 1018 | `run_exists` | |
 | 1019 | `recorder_unavailable` | the chain could not be appended |
 | 1020 | `timeout` | the request ran past its time limit |
+| 1021 | `box_missing` | no `box` binary at or above the pinned version |
+| 1022 | `box_unsupported_platform` | Box does not run here, or the Box home path is too long |
+| 1023 | `box_no_pack` | Box ships no pack for the tool (Cursor) |
+| 1024 | `box_telemetry_on` | Box telemetry could not be confirmed off |
 
 ## 6. Acceptance checks
 

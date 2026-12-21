@@ -35,6 +35,10 @@ ERROR_NUMBERS: dict[str, int] = {
     "run_exists": 1018,
     "recorder_unavailable": 1019,
     "timeout": 1020,
+    "box_missing": 1021,
+    "box_unsupported_platform": 1022,
+    "box_no_pack": 1023,
+    "box_telemetry_on": 1024,
 }
 
 
