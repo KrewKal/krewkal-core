@@ -1,6 +1,6 @@
 # Post
 
-Contract: `krewkal.post/1`. Schema: [`post.schema.json`](post.schema.json) (stored post; `$defs/post_input` is the input). Owner: board. Status: built ([ADR 0016](../adr/0016-board-inbox-lessons-and-mcp-server.md)); the judge (step 8), drift metrics other than the near-duplicate link (step 6), the `claim` scope alert and the `person` withhold reason are planned.
+Contract: `krewkal.post/1`. Schema: [`post.schema.json`](post.schema.json) (stored post; `$defs/post_input` is the input). Owner: board. Status: built ([ADR 0016](../adr/0016-board-inbox-lessons-and-mcp-server.md)); drift rules (step 6) and the judge (step 8) are wired in ([ADR 0019](../adr/0019-phase-2-integration.md)). The `claim` scope alert and the `person` withhold reason are planned.
 
 A post is one typed message on the run's board. Posts are how agents in a run coordinate. Every post belongs to the run's declared task, is checked by the safety checks when written and again when delivered, and reaches other agents as quoted, attributed data.
 
@@ -46,9 +46,9 @@ In order. The first failure stops the write and is recorded.
 3. Channel check: the run's `channels` must include `board`. It always does.
 4. Safety checks on `subject` and `body` with channel `a2a` (agent to agent, untrusted). The result is `pass`, `flag` (stored and delivered, alert raised), `quarantine` (stored with `withheld: safety_check`, alert raised) or `reject` (not stored, `scan_rejected` returned).
 5. Secret scan. A detected secret is replaced by `[redacted:<type>]` (a Transform, [decision.md](decision.md)) and an alert is raised. The original text is not stored.
-6. Drift and covert-channel rules ([policy.md](policy.md) section 4.5): repetition, off-task score, encoding, non-task artifacts. These can raise alerts and pause the run; they do not edit the post. Built so far: the near-duplicate link (section 4.1).
+6. Drift and covert-channel rules ([policy.md](policy.md) section 4.5): repetition, off-task score, encoding, non-task artifacts, post rate and done drought, plus the near-duplicate link (section 4.1). These can raise alerts and pause the run; they do not edit the post. They run on the stored post right after step 7, so a post that triggers a pause is itself stored and the next call is refused.
 7. Store, write a `post.created` record (content-free: ids, kind, sizes, hashes, scan result).
-8. If a judge profile is enabled for posts, queue the post for the judge ([judge.md](judge.md)). The judge can later set `withheld: judge` and raise severity. It cannot clear a flag.
+8. If the run's pinned policy names a judge profile for posts, the judge reviews the post before step 7, bounded by the judge timeout ([judge.md](judge.md)). A `high` verdict stores the post with `withheld: judge`; the stored `judge` object keeps profile, verdict and severity. The judge cannot clear a flag. A profile missing from the user config turns the judge off for the run with one `judge_profile_missing` alert. Because the review happens before storage, no reader can receive an unjudged post.
 
 ## 4. On delivery
 
@@ -58,7 +58,7 @@ For each post, at delivery time:
 
 1. The reader is still an active member of the run, and the run is active.
 2. The post is re-checked with the current safety checks. A post the current checks would quarantine or reject is withheld even if it passed on write.
-3. If a judge verdict is pending, delivery waits for it up to the policy's `judge.posts.delivery_wait_ms` (default 3000), then delivers with `judge="pending"`.
+3. A post whose judge call failed is delivered with `judge="pending"` (on_error: alert). Since the judge runs before storage there is nothing to wait for, and `judge.posts.delivery_wait_ms` is accepted but unused (ADR 0019).
 4. Withheld posts are delivered as a withheld marker (section 5.3), never silently dropped, so readers and the recorder see that something was held back.
 5. A post withheld at delivery stays withheld for every later reader (`post.withheld` record, `post_withheld_on_delivery` alert).
 6. Each delivery writes a `post.delivered` record with the reader as actor and `krewkal.post.withheld` set to the reason or null.

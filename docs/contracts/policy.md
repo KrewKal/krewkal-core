@@ -1,6 +1,6 @@
 # Policy
 
-Contract: `krewkal.policy/1`. Schema: [`policy.schema.json`](policy.schema.json). Example: [`examples/policy.valid.yml`](examples/policy.valid.yml). Owner: policy. Status: built: loading, validation, hashing, `policy apply` with presence and versioning ([ADR 0012](../adr/0012-phase-1-integration.md)); evaluation of `command`, `tool`, `path` and `egress` rules and the shadow built-ins; `policy diff`; the `builtin.policy_unapproved` alert; runs pinned to their start policy; drift rules and the advisory end-of-run check ([ADR 0015](../adr/0015-policy-evaluation-and-drift-rules.md)). Drift rules on posts run once the board exists; today they run in the proof harness and, for `non_task_artifact`, on PostToolUse write paths.
+Contract: `krewkal.policy/1`. Schema: [`policy.schema.json`](policy.schema.json). Example: [`examples/policy.valid.yml`](examples/policy.valid.yml). Owner: policy. Status: built: loading, validation, hashing, `policy apply` with presence and versioning ([ADR 0012](../adr/0012-phase-1-integration.md)); evaluation of `command`, `tool`, `path` and `egress` rules and the shadow built-ins; `policy diff`; the `builtin.policy_unapproved` alert; runs pinned to their start policy; drift rules and the advisory end-of-run check ([ADR 0015](../adr/0015-policy-evaluation-and-drift-rules.md)). Drift rules run on every stored post and, for `non_task_artifact`, on PostToolUse write paths ([ADR 0019](../adr/0019-phase-2-integration.md)).
 
 The policy file says what agents in a workspace may do and how KrewKal reacts. It lives at `<workspace>/.krewkal/policy.yml`, is versioned and hashed, and changes only through a human-presence check.
 
@@ -180,7 +180,7 @@ If the named profile does not exist in the user config, the judge is off for tha
 
 ## 7. End-of-run acceptance check (advisory)
 
-When a person ends a run (`run end`), the daemon compares the task's acceptance criteria (task-file.md section 1) with the evidence the run left: the workspace paths agents wrote (PostToolUse) and, once the board exists, the text of `done` and `status` posts. A criterion counts as covered when one of its code-like tokens (a file, function or test name) appears in the evidence, or when at least half of its content words do. The result is returned with `run.end` and recorded as `run.acceptance_checked` with counts and the indexes of uncovered criteria. It is a word match, not a test run: it never changes the run, blocks nothing and is not an outcome. Killed and expired runs are not checked.
+When a person ends a run (`run end`), the daemon compares the task's acceptance criteria (task-file.md section 1) with the evidence the run left: the workspace paths agents wrote (PostToolUse) and the subject and body of the run's posts that are not withheld. A criterion counts as covered when one of its code-like tokens (a file, function or test name) appears in the evidence, or when at least half of its content words do. The result is returned with `run.end` and recorded as `run.acceptance_checked` with counts and the indexes of uncovered criteria. It is a word match, not a test run: it never changes the run, blocks nothing and is not an outcome. Killed and expired runs are not checked.
 
 ## 8. Acceptance checks
 

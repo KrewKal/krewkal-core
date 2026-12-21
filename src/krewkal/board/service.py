@@ -47,6 +47,7 @@ from krewkal.board.posts import (
 from krewkal.board.run import Member, Run, RunState
 from krewkal.board.tool_schemas import INBOX_INPUT, RECALL_INPUT
 from krewkal.core.errors import ApiError
+from krewkal.core.handlers import pinned_policy_doc, post_drift
 from krewkal.core.ids import iso_ms, new_id, parse_ts
 from krewkal.core.seams import DAEMON, Actor
 from krewkal.guard import Verdict, check_fields, check_post, recheck_for_delivery
@@ -57,6 +58,8 @@ from krewkal.guard.quoting import (
     render_delivery,
     render_lesson_delivery,
 )
+from krewkal.judge import handlers as judge_handlers
+from krewkal.judge.prompt import PostInput
 from krewkal.recorder import content_hash
 
 if TYPE_CHECKING:
@@ -204,6 +207,66 @@ def _check_task_file(daemon: Daemon, run: Run, member: Member) -> None:
         )
 
 
+RULES_SEVERITY = {"pass": "none", "flag": "medium", "quarantine": "high", "reject": "high"}
+JUDGE_MISSING_KEY = "board_judge_missing_alerted"
+
+
+def _judge_profile(daemon: Daemon, run: Run) -> str | None:
+    """The judge profile the run's pinned policy names for posts (policy.md section 6)."""
+    doc = pinned_policy_doc(daemon, run) or {}
+    posts = (doc.get("judge") or {}).get("posts") or {}
+    profile = posts.get("profile")
+    return profile if isinstance(profile, str) and profile else None
+
+
+def _judge(  # noqa: PLR0913 - keyword-only facts about one post
+    daemon: Daemon,
+    run: Run,
+    *,
+    kind: str,
+    subject: str,
+    body: str,
+    scan_result: str,
+    families: list[str],
+) -> dict[str, Any] | None:
+    """Run the policy's post judge before the post is stored (judge.md section 5).
+
+    The review is synchronous and bounded by the judge's own timeout, so no reader can
+    receive a post the judge has not seen; ``delivery_wait_ms`` is therefore unused
+    (ADR 0019). Returns the stored ``judge`` object, or None when no judge is set. A
+    missing profile turns the judge off for the run with one alert.
+    """
+    name = _judge_profile(daemon, run)
+    if name is None:
+        return None
+    service = judge_handlers.state(daemon).service
+    if name not in service.profiles:
+        alerted: set[str] = daemon.integrations.setdefault(JUDGE_MISSING_KEY, set())
+        if run.run_id not in alerted:
+            alerted.add(run.run_id)
+            _alert(daemon, run.run_id, "judge_profile_missing")
+        return None
+    outcome = service.review(
+        name,
+        PostInput(
+            kind=kind,
+            subject=subject,
+            body=body,
+            task_text=str((daemon.store.run_context(run.run_id) or {}).get("task_text", ""))[:4000],
+            rules_fired=tuple(families),
+            rules_severity=RULES_SEVERITY.get(scan_result, "none"),
+        ),
+        run_id=run.run_id,
+    )
+    verdict = outcome.verdict.verdict if outcome.verdict is not None else "error"
+    return {
+        "profile": name,
+        "verdict": verdict,
+        "severity": outcome.final_severity,
+        "withhold": outcome.withheld,
+    }
+
+
 def post_create(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
     """``post.create`` (post.md section 3)."""
     run, member = _active_member(daemon, ctx)
@@ -265,6 +328,20 @@ def post_create(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
         stored["reply_to"] = post["reply_to"]
     if scan.withheld is not None:
         stored["withheld"] = scan.withheld
+    judged = _judge(
+        daemon,
+        run,
+        kind=post["kind"],
+        subject=checked.subject,
+        body=checked.body,
+        scan_result=str(scan.verdict),
+        families=_families(scan.families),
+    )
+    if judged is not None:
+        withhold = judged.pop("withhold")
+        stored["judge"] = judged
+        if withhold and "withheld" not in stored:
+            stored["withheld"] = "judge"
     link = _copy_link(daemon, run, member.agent_ref, post_text(checked.subject, checked.body))
     attrs: dict[str, Any] = {
         "post": stored,
@@ -299,6 +376,7 @@ def post_create(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
             attrs=attrs,
         )
     _after_write(daemon, run, member, stored=stored, link=link, redacted=checked.redacted)
+    post_drift(daemon, run, stored, content)
     return {
         "post_id": post_id,
         "thread_id": thread_id,
@@ -380,6 +458,15 @@ def _withhold(daemon: Daemon, run_id: str, item_id: str, attrs: dict[str, Any]) 
     _alert(daemon, run_id, "post_withheld_on_delivery", **{"krewkal.post.id": attrs["post_id"]})
 
 
+def _judge_label(post: Mapping[str, Any]) -> str:
+    """``none`` without a judge, ``pending`` after a judge error, else the verdict."""
+    judged = post.get("judge")
+    if not isinstance(judged, Mapping):
+        return "none"
+    verdict = str(judged.get("verdict", "error"))
+    return "pending" if verdict == "error" else verdict
+
+
 def _delivery_view(
     daemon: Daemon, run: Run, reader: str, rid_attrs: tuple[str, dict[str, Any]], now: datetime
 ) -> tuple[dict[str, Any], QuotedPost]:
@@ -413,7 +500,7 @@ def _delivery_view(
         "to": ["run"] if to == "run" else list(to),
         "thread_id": post["thread_id"],
         "age_s": _age_s(now, post["created_at"]),
-        "judge": "none",
+        "judge": _judge_label(post),
         "withheld": withheld,
     }
     if withheld is None:
@@ -428,6 +515,7 @@ def _delivery_view(
         thread_id=post["thread_id"],
         reported_agent_id=author["reported_agent_id"],
         scan="flag" if label == "flag" else "pass",
+        judge=out["judge"],
         subject=content["subject"],
         body=content["body"],
         attachments=content["attachments"],

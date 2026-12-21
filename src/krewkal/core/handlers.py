@@ -181,7 +181,7 @@ def _member_ref(run: Run, event: Mapping[str, Any]) -> str | None:
     return actor.agent_ref
 
 
-def _policy_doc(daemon: Daemon, run: Run) -> dict[str, Any] | None:
+def pinned_policy_doc(daemon: Daemon, run: Run) -> dict[str, Any] | None:
     """The policy the run started with (policy.md section 3: runs keep their policy)."""
     pinned = daemon.store.policy_version_doc(run.workspace_root_sha256, run.policy_sha256)
     if pinned is not None:
@@ -223,7 +223,7 @@ def _monitor(daemon: Daemon, run: Run) -> drift.DriftMonitor:
             max_posts_per_agent=caps.max_posts_per_agent,
             started_at=run.started_at,
         )
-        found = drift.DriftMonitor.from_policy(task, _policy_doc(daemon, run))
+        found = drift.DriftMonitor.from_policy(task, pinned_policy_doc(daemon, run))
         state.monitors[run.run_id] = found
     return found
 
@@ -256,12 +256,45 @@ def apply_drift_hits(daemon: Daemon, run: Run, hits: Sequence[drift.DriftHit]) -
                 },
                 required=False,
             )
-    effect = drift.run_effect(hits, _pause_on(_policy_doc(daemon, run)))
+    effect = drift.run_effect(hits, _pause_on(pinned_policy_doc(daemon, run)))
     if effect == "kill":
         daemon.runs.system_kill(run.run_id, StateReason.POLICY_RULE)
     elif effect == "pause":
         daemon.runs.system_pause(run.run_id, StateReason.DRIFT_THRESHOLD)
     return effect
+
+
+def post_drift(daemon: Daemon, run: Run, post: Mapping[str, Any], text: Mapping[str, Any]) -> str:
+    """Drift rules on one stored post (policy.md section 4.5), called by ``post.create``.
+
+    ``post`` is the stored post object and ``text`` its subject, body and attachments.
+    The board already enforced task binding and the post caps before storing, so a hard
+    refusal from the monitor is not applied twice. Returns the run effect.
+    """
+    check = _monitor(daemon, run).check_post({**post, **text})
+    if check.refused is not None:
+        return "none"
+    return apply_drift_hits(daemon, run, check.hits)
+
+
+MAX_EVIDENCE_POSTS = 500
+
+
+def _post_evidence(daemon: Daemon, run: Run) -> list[str]:
+    """Subject and body of the run's posts that are not withheld, for the end-of-run check."""
+    texts: list[str] = []
+    for meta in daemon.store.list_content_meta("post", run_id=run.run_id, limit=MAX_EVIDENCE_POSTS):
+        if "withheld" in meta.attrs.get("post", {}):
+            continue
+        item = daemon.store.get_content(meta.item_id)
+        if item is None:
+            continue
+        try:
+            body = json.loads(item.body)
+        except ValueError:
+            continue
+        texts.append(f"{body.get('subject', '')}\n{body.get('body', '')}")
+    return texts
 
 
 def _observe(daemon: Daemon, event: Mapping[str, Any]) -> None:
@@ -313,8 +346,8 @@ def _check_unapproved(daemon: Daemon, run: Run) -> None:
 def run_ended(daemon: Daemon, run: Run) -> dict[str, Any]:
     """The advisory end-of-run acceptance check (agent-sop criteria), recorded.
 
-    It never changes the run. Evidence today is the paths agents wrote (PostToolUse);
-    post text joins it when the board is built.
+    It never changes the run. Evidence is the paths agents wrote (PostToolUse) and the
+    text of the run's posts that are not withheld.
     """
     state = _state(daemon)
     stored = _run_context(daemon, run)
@@ -325,7 +358,9 @@ def run_ended(daemon: Daemon, run: Run) -> dict[str, Any]:
         for p in sorted(written)
         if targets.under(p, run.workspace_root)
     ]
-    result = acceptance.check(stored.get("acceptance_criteria") or [], [], rel)
+    result = acceptance.check(
+        stored.get("acceptance_criteria") or [], _post_evidence(daemon, run), rel
+    )
     _record(
         daemon,
         "run.acceptance_checked",
@@ -512,7 +547,9 @@ def hook_decide(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
     matches: tuple[Any, ...] = ()
     if run is not None:
         view = engine.RunView(run.run_id, run.state.value, run.deadline_at, run.workspace_root)
-        matches = tuple(evaluate_rules(_policy_doc(daemon, run), event, _rule_ctx(daemon, run)))
+        matches = tuple(
+            evaluate_rules(pinned_policy_doc(daemon, run), event, _rule_ctx(daemon, run))
+        )
         _check_unapproved(daemon, run)
     decision, evaluation = engine.decide(
         engine.EngineInput(
