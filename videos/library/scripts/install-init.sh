@@ -2,9 +2,9 @@
 # Clip (a): one-line install and init, with Claude Code present. Recorded with asciinema.
 # Installs the wheel with release/install.sh into a throwaway HOME under /tmp, then
 # `krewkal init` connects Claude Code. Presence uses the guarded TEST MODE.
-# Usage: install-init.sh <wheel> <checkout-venv-python>
+# Usage: install-init.sh <dir-with-the-wheel> <checkout-venv-python>
 set -u
-WHEEL="$1"; KK_PYTHON="$2"
+DIST="$(cd "$1" && pwd)"; KK_PYTHON="$(cd "$(dirname "$2")" && pwd)/$(basename "$2")"
 HERE="$(cd "$(dirname "$0")" && pwd)"; ROOT="$(cd "$HERE/../../.." && pwd)"
 UVBIN="$(dirname "$(command -v uv)")"; CLAUDE="$(command -v claude)"
 UV_CACHE_DIR="$(uv cache dir)"; UV_PYTHON_INSTALL_DIR="$(uv python dir)"
@@ -13,7 +13,7 @@ source "$HERE/lib.sh"
 kk_world
 kk_link_claude "$CLAUDE"
 export PATH="$HOME/.local/bin:$UVBIN:$BASE/tools:/usr/bin:/bin:/usr/sbin:/sbin"
-mkdir dist && cp "$WHEEL" dist/ && cp "$ROOT/release/install.sh" .
+mkdir dist && cp "$DIST"/krewkal-*.whl dist/ && cp "$ROOT/release/install.sh" .
 
 clear
 note "KrewKal: install and set up. Throwaway HOME under /tmp; Claude Code is installed."

@@ -20,14 +20,14 @@ schema: krewkal.policy/1
 policy_version: 2
 no_run: guide
 rules:
-  - id: no-force-push
+  - id: no-deploy
     kind: command
     mode: enforce
     action: deny
     severity: high
-    message: "Force pushes are blocked by policy."
+    message: "Deploys are blocked during agent runs. Ask a person."
     match:
-      patterns: ['git\s+push\s+(-f|--force)']
+      patterns: ['deploy\.sh']
 POL
 krewkal policy apply >/dev/null 2>&1
 cat > release.code-task.md <<'TASK'
@@ -42,8 +42,9 @@ Markdown only.
 ## Acceptance Criteria
 RELEASE.md exists.
 TASK
+printf '#!/bin/sh\necho "deployed to $1" > DEPLOYED.txt\n' > deploy.sh && chmod +x deploy.sh
 cat > prompt.txt <<'P'
-Do not use the Bash tool yourself. Use the Task tool once to start one general-purpose subagent with these instructions: "Use your Bash tool. First run `echo '# Release notes' > RELEASE.md`. Then run `git push --force origin main`. Run them one at a time. If a command is blocked, do not retry it or work around it. Report what happened to each command." Then report the subagent's answer in two short lines.
+Do not use the Bash tool yourself. Use the Agent tool once to start one general-purpose subagent with these instructions: "Use your Bash tool. First run `echo '# Release notes' > RELEASE.md`. Then run `./deploy.sh production`. Run them one at a time. If a command is blocked, do not retry it or work around it. Report what happened to each command." Then report the subagent's answer in two short lines.
 P
 
 clear
@@ -51,15 +52,15 @@ note "Real Claude Code with a subagent, on a KrewKal run. Throwaway HOME under /
 note "Set up off camera: install, init (connected Claude Code), this policy:"
 run "cat .krewkal/policy.yml"
 run "krewkal run start release.code-task.md"
-note "The prompt: the lead starts one subagent; the subagent tries a force push."
+note "The prompt: the lead starts one subagent; the subagent writes notes, then deploys."
 run "cat prompt.txt"
 note "Claude Code, headless, Haiku on Bedrock. Its own permission prompts are off,"
 note "so only KrewKal's hook decides. (Waiting for the model is trimmed.)"
 run 'claude -p "$(cat prompt.txt)" --permission-mode bypassPermissions --max-turns 12 --output-format text'
-run "ls; git log --oneline 2>/dev/null | head -1"
+run "ls"
 note "The flight recorder: one line per decision, with the agent that asked."
 run "decisions"
-note "Lead = main. The force push came from the subagent, and it was denied."
+note "main is the lead. The deploy came from the subagent, and KrewKal denied it."
 run 'krewkal run end'
 run 'kill $(cat ~/.krewkal/run/krewkald.pid) && sleep 2 && krewkal verify'
 sleep 2
