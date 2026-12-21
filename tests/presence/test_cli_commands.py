@@ -110,7 +110,7 @@ def test_approve_unknown_and_verify_without_chain(env: Env) -> None:
         assert run_cli(env, ["verify", "bundle.zip"]).returncode == 2
         fix = run_cli(env, ["--json", "doctor", "--fix"])
         assert fix.returncode == 0
-        assert json.loads(fix.stdout) == {"repaired": []}
+        assert json.loads(fix.stdout) == {"repaired": [], "errors": []}
 
 
 def test_doctor(env: Env) -> None:
@@ -207,7 +207,9 @@ def test_daemon_process_starts_serves_and_stops(env: Env) -> None:
         assert health["status"] == "ok"
         assert env.kk_home.pid_file.read_text().strip() == str(proc.pid)
         task = write_task(env)
-        assert run_cli(env, ["init", "--no-service"]).returncode == 0  # applies the policy
+        assert (
+            run_cli(env, ["init", "--no-service", "--no-connect"]).returncode == 0
+        )  # applies the policy
         assert run_cli(env, ["run", "start", task]).returncode == 0
     finally:
         proc.send_signal(signal.SIGTERM)

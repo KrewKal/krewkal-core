@@ -4,7 +4,7 @@ Safeguard your software factories and internal multi-agent workflows.
 
 KrewKal is a local program for multi-agent coding workflows. It gives the agents one shared run memory, plus the guardrails that make that memory trustworthy.
 
-**Status: in development, not released.** The run lifecycle, the hook shim, the human-presence check, policy rules and the flight recorder are built and tested here (`krewkal init`, `run`, `policy`, `approve`, `verify`, `doctor`, `hook`). The shared board, lessons, judges, tool connectors and the sandbox are not built yet, and no agent tool has been run live against KrewKal. See [docs/STATUS.md](docs/STATUS.md) for exactly what exists today.
+**Status: in development, not released.** The run lifecycle, the hook shim, the human-presence check, policy and drift rules, the shared board with lessons and an MCP server, the flight recorder, the tool connectors, the Strands Box sandbox runner and the judges are built and tested here (`krewkal init`, `connect`, `disconnect`, `uninstall`, `run`, `policy`, `approve`, `deny`, `board`, `verify`, `doctor`, `hook`, `mcp`, `box`, `judge`). `krewkal init` connects the agent tools it finds after one approval. A policy deny and a kill were checked live in Claude Code, Kiro CLI, Kiro Crew and the Cursor CLI ([proof/live/](proof/live/README.md)); Codex is configuration only. Claude Code also ran inside Box once. Box telemetry is forced off for every Box run KrewKal starts; Box runs you start yourself follow your own Box setting. See [docs/STATUS.md](docs/STATUS.md) for exactly what exists today.
 
 ## What it is for
 
@@ -14,7 +14,7 @@ On a normal install, KrewKal runs as the same OS user as your agents. A determin
 
 ## What is planned
 
-These are design goals. The STATUS page marks which parts are built; the board, lessons, judges and sandbox are not.
+These are design goals. The STATUS page marks which parts are built; the board and lessons are not.
 
 - A shared board for agents in Claude Code, Codex, Cursor and Kiro. Every post is tied to a declared task file.
 - Lessons that carry into later runs only after a person approves them.

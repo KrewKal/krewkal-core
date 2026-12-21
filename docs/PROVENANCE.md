@@ -40,7 +40,8 @@ Each row is one file or function adapted from a third-party source.
 
 | File in this repo | Source project and path | Source commit | Licence | Changes made |
 |---|---|---|---|---|
-| `src/krewkal/guard/quoting.py` | Idea only, no code copied: Strands Agents SDK, `strands/injection/_xml.py` (`_untrusted_json_block`): untrusted value as ASCII JSON between tags with `</` escaped | not pinned (idea, not code) | Apache-2.0 | Written fresh for the `<krewkal_post>` format in post.md section 5 |
+| `src/krewkal/guard/quoting.py` | Idea only, no code copied: Strands Agents SDK, `strands/injection/_xml.py` (`_untrusted_json_block`): untrusted value as ASCII JSON between tags with `</` escaped | not pinned (idea, not code) | Apache-2.0 | Written fresh for the `<krewkal_post>` and `<krewkal_lesson>` formats in post.md section 5 and mcp-tools.md section 5 |
+| `src/krewkal/board/lessons.py` | Idea only, no code copied: Strands Stash lesson layout (fixed sections for facts, workflows, decisions, diagnosis) | not pinned (idea, not code) | Apache-2.0 | Written fresh: KrewKal's own section keys, validation and refusal message (mcp-tools.md section 4) |
 
 ## 3b. KrewKal earlier code adapted
 
@@ -53,6 +54,8 @@ From the earlier KrewKal agent (`agent/src/krewkal_agent/`). None of it is from 
 | `src/krewkal/core/paths.py` (`atomic_write`) | `util.py` | fsync before rename, explicit mode, temp file cleanup on failure |
 
 Everything else in `src/krewkal/core/` and `src/krewkal/board/run*.py` was written for this repository from the contracts.
+
+The policy evaluation and drift modules (`src/krewkal/policy/shell.py`, `targets.py`, `rules.py`, `safe_regex.py`, `drift.py`, `lexical.py`, `acceptance.py`, `diff.py`) were written for this repository from policy.md and ADR 0015. MinHash follows Broder's published method (1997); no code was copied. The `regex` package (Apache-2.0 AND CNRI-Python) is a runtime dependency used for search timeouts, not copied.
 
 ## 3a. Ideas adopted in the contracts
 

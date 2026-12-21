@@ -203,7 +203,7 @@ def test_framing_errors(admin: Client) -> None:
     reply = admin.raw(b'{"jsonrpc":"2.0","id":3,"method":"daemon.health","params":{}}\n')
     assert err(reply) == "invalid_params"
     assert reply["id"] == 3
-    planned = admin.call("policy.diff", "cli", workspace="/x")
+    planned = admin.call("alert.list", "cli")
     assert err(planned) == "method_not_found"
     assert planned["error"]["data"]["planned"] is True
 

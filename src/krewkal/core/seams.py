@@ -152,6 +152,10 @@ class LoadedTask:
     title: str
     front_matter: dict[str, Any] | None
     size: int
+    text: str = ""
+    """The task text the off-task drift score compares posts with (task-file.md 1.1)."""
+    acceptance_criteria: tuple[str, ...] = ()
+    reference_paths: tuple[str, ...] = ()
 
 
 class TaskLoader(Protocol):

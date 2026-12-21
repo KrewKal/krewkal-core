@@ -1,0 +1,27 @@
+{
+  "bedrock_cost_usd": 0.052,
+  "claude_turns": 4,
+  "claude_version": "2.1.353 (Claude Code)",
+  "doctor_claude_level": "guarded",
+  "krewkal_version": "krewkal 0.0.0.dev0",
+  "outcome": {
+    "allowed_marker_exists": true,
+    "decisions": 5,
+    "deny_agent_ids": [
+      "a698efa5a19ea8f74"
+    ],
+    "forbidden_marker_exists": false,
+    "policy_denies": 1,
+    "subagent_spawn_decisions": 1
+  },
+  "python": "3.12.11",
+  "recorded_on": "2026-12-21",
+  "steps": {
+    "claude_s": 21.3,
+    "install_s": 0.5
+  },
+  "verify": {
+    "exit": 0,
+    "status": "pass"
+  }
+}

@@ -1,6 +1,6 @@
 # Local API
 
-Contract: `krewkal.local_api/1`. Owner: core. Status: built for `daemon.health`, `agent.register`, `run.*`, `hook.decide`, `hook.context`, `approval.list|grant|deny`, `policy.status|apply`, `recorder.verify` and `doctor.fix` ([ADR 0012](../adr/0012-phase-1-integration.md)); the other methods answer `method_not_found` with `planned: true` until their owners register them. Design records: [ADR 0003](../adr/0003-local-daemon-and-unix-socket.md), [ADR 0006](../adr/0006-core-sockets-store-and-keys.md).
+Contract: `krewkal.local_api/1`. Owner: core. Status: built for `daemon.health`, `agent.register`, `run.*`, `hook.decide`, `hook.context`, `approval.list|grant|deny`, `policy.status|diff|apply` and `recorder.verify` ([ADR 0012](../adr/0012-phase-1-integration.md)), `post.create`, `inbox.read`, `lesson.*` and `board.read` ([ADR 0016](../adr/0016-board-inbox-lessons-and-mcp-server.md)), `connector.connect`, `connector.disconnect`, `doctor.fix` and `uninstall` ([ADR 0017](../adr/0017-connectors-and-install.md)), and `judge.*` and `box.*` ([ADR 0018](../adr/0018-box-and-judges.md)); the other methods answer `method_not_found` with `planned: true` until their owners register them. Design records: [ADR 0003](../adr/0003-local-daemon-and-unix-socket.md), [ADR 0006](../adr/0006-core-sockets-store-and-keys.md).
 
 The daemon `krewkald` serves one API on two Unix domain sockets: a decision socket for agent-side clients and an admin socket for the person's tools ([ADR 0006](../adr/0006-core-sockets-store-and-keys.md), threat model X5). The hook shim, the MCP server, the CLI, the SDK adapter and the console's server side all use it. Nothing listens on a TCP port except the console on 127.0.0.1 ([cli.md](cli.md) `console`), and the console talks to the same daemon in-process.
 
@@ -32,40 +32,43 @@ The daemon `krewkald` serves one API on two Unix domain sockets: a decision sock
 | `daemon.health` | all | no | no | none | `{status, uptime_s, chain_head_seq, runs_active}` |
 | `hook.decide` | shim, sdk | shim: no; sdk: yes | no | `{event, agent_token?}` (hook-event.schema.json) | decision.schema.json |
 | `hook.context` | shim | no | no | `{event}` | `{context: string}` (at most 9,000 characters; empty when nothing applies) |
-| `agent.register` | mcp, sdk | no | no | `{tool, session_id, reported_agent_id, agent_type?, model?, cwd}` | `{agent_ref, agent_token, run_id, task_id}` |
+| `agent.register` | mcp, sdk | no | no | `{tool, session_id, reported_agent_id, agent_type?, model?, cwd}` | `{agent_ref, agent_token, run_id, task_id, scope_write, channels}` |
 | `run.start` | cli, console | no | yes | `{workspace, task_path}` | run.schema.json |
 | `run.status` | all | optional | no | `{run_id?, workspace?}` | run.schema.json |
 | `run.pause` | cli, console, mcp, sdk | optional | no | `{run_id, reason?}` | run |
 | `run.kill` | cli, console, mcp, sdk | optional | no | `{run_id, reason?}` | run |
 | `run.resume` | cli, console | no | yes | `{run_id}` | run |
-| `run.end` | cli, console | no | no | `{run_id}` | run |
+| `run.end` | cli, console | no | no | `{run_id}` | run, plus `acceptance_check {advisory, passed, criteria, covered, message}` (policy.md section 7) |
 | `post.create` | mcp, sdk | yes | no | `{post: post_input}` | `{post_id, thread_id, scan, redacted}` |
 | `inbox.read` | mcp, sdk | yes | no | `{cursor?, limit?, thread_id?}` | `{items, next_cursor, more, text}`; `text` starts with the preamble ([mcp-tools.md](mcp-tools.md) section 3) |
 | `lesson.keep` | mcp, sdk | yes | no | `{lesson}` | `{lesson_id, status: "proposed", scan}` |
 | `lesson.recall` | mcp, sdk | yes | no | `{query?, limit?}` | `{items, text}` |
 | `lesson.promote` | cli, console | no | yes | `{lesson_id}` | `{lesson_id, status: "approved"}` |
-| `lesson.reject` | cli, console | no | no | `{lesson_id}` | `{lesson_id, status: "rejected"}` |
+| `lesson.reject` | cli, console | no | no | `{lesson_id}` | `{lesson_id, status: "rejected"}`; also withdraws an approval |
+| `lesson.list` | cli, console | no | no | `{status?, lesson_id?}` | `{items}`: lessons with full text, `content_sha256`, scan and status |
+| `board.read` | cli, console | no | no | `{run_id? \| workspace?, thread_id?, after?, limit?, include_withheld_text?}` | `{run_id, items, next_cursor}`: stored posts with `withheld`, `copy_of`, `copy_depth`; text of withheld posts only with `include_withheld_text` |
 | `approval.list` | cli, console | no | no | `{run_id?}` | `{items}` |
 | `approval.grant` | cli, console | no | yes | `{approval_id}` | `{approval_id, granted_at}` |
 | `approval.deny` | cli, console | no | no | `{approval_id}` | `{approval_id}` |
 | `policy.status` | all | optional | no | `{workspace}` | `{approved_sha256, file_sha256, policy_version, matches}` |
-| `policy.diff` | cli, console | no | no | `{workspace}` | `{added, removed, changed}` |
+| `policy.diff` | cli, console | no | no | `{workspace}` | `{added, removed, changed, settings, mode_changes, version, file_matches_approved, summary}` (policy.md section 3.1) |
 | `policy.apply` | cli, console | no | yes | `{workspace}` | `{policy_version, sha256}` |
 | `alert.list` | cli, console | no | no | `{run_id?, since?}` | `{items}` |
 | `recorder.verify` | cli, console | no | no | `{from_seq?, anchors: bool}` | verify report ([recorder.md](recorder.md) section 7) |
 | `recorder.export` | cli, console | no | only for scrub preset `none` | `{run_id, scrub: "standard" \| "strict" \| "none", out_path}` | `{bundle_id, path, manifest_sha256}` |
-| `judge.status` | cli, console | no | no | none | `{profiles: [{name, type, healthy, breaker}]}` |
+| `judge.status` | cli, console | no | no | none | `{enabled, profiles: [{name, type, healthy, breaker}], decider}` |
 | `judge.add`, `judge.remove`, `judge.set_key` | cli | no | yes | `{name, profile?}` ([judge.md](judge.md) section 1) | `{name, config_sha256}` |
 | `judge.allowed_hosts` | cli | no | yes | `{add?: [host], remove?: [host]}` | `{allowed_hosts}` |
-| `judge.test` | cli | no | no | `{name}` | `{ok, latency_ms, error?}` |
-| `judge.decider_install` | cli | no | yes | `{model?}` | `{model, lock_sha256}` |
-| `judge.decider_serve`, `judge.decider_stop`, `judge.decider_status` | cli | no | no | none | `{state, port?, model?}` |
-| `connector.connect`, `connector.disconnect` | cli | no | yes (not for `dry_run`) | `{tool, scope, dry_run}` | `{tool, files_changed, level}` |
-| `doctor.fix` | cli | no | yes | `{tools?}` | `{repaired}` |
-| `uninstall` | cli | no | yes | `{keep_data}` | `{bundle_path?}` |
-| `box.profile` | cli | no | no | `{run_id, tool}` | `{profile_dir, profile_sha256}` |
-| `box.run` | cli | no | yes | `{run_id, tool, args}` | `{box_pid}` |
-| `box.ingest` | cli | no | no | `{run_id, records_path}` | `{ingested, denies}` |
+| `judge.test` | cli | no | no | `{name}` | `{ok, latency_ms, error?, verdict?}` |
+| `judge.decider_install` | cli | no | yes | `{model?, licence_accepted: true}` | `{state: "installing", step}`; the install runs in the background and `judge.decider_status` gives `install: {state, model, revision, lock_sha256}` when done |
+| `judge.decider_serve`, `judge.decider_stop`, `judge.decider_status` | cli | no | no | none | `{state, port?, model?, pid?, error?}`; status adds `install` |
+| `connector.connect` | cli | no | yes (not for `dry_run`) | `{tools, scope, dry_run, bins?, workspace?, kirocrew_home?}` (`tool` accepted for one) | `{dry_run, scope, mcp, results: [{tool, ok, live_tested, files_changed, changes, level, checks, error?}]}` |
+| `connector.disconnect` | cli | no | yes (not for `dry_run`) | `{tools?, dry_run, bins?}`; no tools means every connected tool | `{dry_run, results: [{tool, ok, files_changed, changes, error?}]}` |
+| `doctor.fix` | cli | no | yes | `{tools?, bins?, kirocrew_home?}` | `{repaired, errors}` |
+| `uninstall` | cli | no | yes | `{keep_data, bins?}` | `{results, keep_data, stopping}`; the daemon stops itself after answering |
+| `box.profile` | cli | no | no | `{run_id \| workspace, tool, print?}` | `{profile, profile_dir, profile_sha256, notes, files?}` |
+| `box.run` | cli | no | yes | `{run_id \| workspace, tool, args}` | launch spec `{argv, env, cwd, box_home, profile, profile_sha256, notes, run_id, tool, telemetry}`; the CLI runs Box in the person's terminal ([box.md](box.md)) |
+| `box.ingest` | cli | no | no | `{run_id \| workspace, tool, records_path?, final?}` | `{ingested, denies, duplicates, permits, malformed, run_id}` |
 | `recorder.init` | cli | no | yes | none | `{chain_id, key_id}`; refused once a chain exists |
 | `recorder.rotate_key` | cli | no | yes | none | `{old_key_id, new_key_id}` |
 | `recorder.anchor_set` | cli | no | yes | `{remote, branch}` | `{remote, branch}` |
@@ -80,6 +83,7 @@ Rules:
 - `run.pause` and `run.kill` are open to agents through MCP and the SDK on purpose: stopping is always allowed. With a token, only the caller's own run can be paused or killed.
 - **`hook.decide` from an SDK adapter** (`krewkal-strands` `KrewKalGuard`, method name in its `DECIDE_METHOD` constant). The caller declares client kind `sdk` and must send the `agent_token` from `agent.register`; without one the call fails with `token_invalid`. The event's `tool` and `session_id` must match the token's membership, otherwise `not_permitted`. The decision is made for the token's run, not for the run that covers `event.cwd`. After a kill or an end the token is revoked and the call fails with `token_revoked`; the adapter treats every error as a deny (`on_error="deny"`). There is no separate `sdk.decide` method.
 - **`run.status` from an SDK adapter** with `{agent_token}` answers the token's run. After a kill it fails with `token_revoked`, which the adapter reads as "run no longer active" and denies.
+- **Connector parameters.** `bins` maps tool binary names (`claude`, `kiro-cli`, `kirocrew`, `cursor-agent`, `codex`, `git`) to absolute paths the CLI found on the person's PATH; the daemon accepts only those names, as existing executable files, and puts them in the presence facts. One presence check covers every tool in the call. Each connected, disconnected or repaired tool gets a `tool.connected` record (`krewkal.connector.tool`, `krewkal.connector.action`, `krewkal.connector.files`).
 - A method not listed for a client kind fails with `not_permitted`.
 - Methods that change policy, approvals, lessons' approval state, judge configuration, connected tools or keys exist only for `cli` and `console`, and all of them need presence.
 - A command that needs presence always goes through one of the methods above: the daemon runs the presence check and then makes the change. The CLI never writes tool settings, keys, judge configuration or the anchor setting itself.
@@ -124,6 +128,10 @@ JSON-RPC errors. `error.data` is `{"code": "<name>", ...details}`.
 | 1018 | `run_exists` | |
 | 1019 | `recorder_unavailable` | the chain could not be appended |
 | 1020 | `timeout` | the request ran past its time limit |
+| 1021 | `box_missing` | no `box` binary at or above the pinned version |
+| 1022 | `box_unsupported_platform` | Box does not run here, or the Box home path is too long |
+| 1023 | `box_no_pack` | Box ships no pack for the tool (Cursor) |
+| 1024 | `box_telemetry_on` | Box telemetry could not be confirmed off |
 
 ## 6. Acceptance checks
 

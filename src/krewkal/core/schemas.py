@@ -66,3 +66,43 @@ def problems(stem: str, value: Any, definition: str | None = None) -> list[str]:
         message = error.message if len(error.message) <= 200 else error.message[:197] + "..."
         out.append(f"{where}: {message}".encode("ascii", "replace").decode("ascii"))
     return out
+
+
+def _resolve(stem: str, ref: str) -> tuple[str, Any]:
+    file_part, _, pointer = ref.partition("#")
+    target_stem = file_part.removesuffix(".schema.json") if file_part else stem
+    node: Any = _schemas()[target_stem]
+    for part in [p for p in pointer.split("/") if p]:
+        node = node[part.replace("~1", "/").replace("~0", "~")]
+    return target_stem, node
+
+
+def _inline(stem: str, node: Any, depth: int) -> Any:
+    if depth > 32:
+        raise ValueError("schema references nest too deeply")
+    if isinstance(node, list):
+        return [_inline(stem, item, depth) for item in node]
+    if not isinstance(node, dict):
+        return node
+    out: dict[str, Any] = {}
+    ref = node.get("$ref")
+    if isinstance(ref, str):
+        target_stem, target = _resolve(stem, ref)
+        resolved = _inline(target_stem, target, depth + 1)
+        if isinstance(resolved, dict):
+            out.update(resolved)
+    for key, value in node.items():
+        if key in ("$ref", "$schema", "$id"):
+            continue
+        out[key] = _inline(stem, value, depth + 1)
+    return out
+
+
+def inlined(stem: str, definition: str | None = None) -> dict[str, Any]:
+    """A self-contained copy of a contract schema with every ``$ref`` replaced by its
+    target, for clients (such as MCP tools) that cannot resolve references."""
+    schema = _schemas()[stem]
+    node = schema["$defs"][definition] if definition is not None else schema
+    result = _inline(stem, node, 0)
+    result.pop("$defs", None)
+    return dict(result)

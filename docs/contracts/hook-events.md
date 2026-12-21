@@ -1,6 +1,6 @@
 # Hook events
 
-Contract: `krewkal.hook_event/1`. Schema: [`hook-event.schema.json`](hook-event.schema.json). Owner: connectors. Status: built for Claude Code, Codex, Cursor, Kiro CLI and Kiro Crew. The vendor behaviour below was checked in live spike runs on 2026-12-21 for Claude Code 2.1.353, Kiro CLI 3.5.0, Kiro Crew 0.13.1 and the cursor-agent CLI 2026.11.22 ([ADR 0014](../adr/0014-contract-edits-from-live-spikes.md)). Those runs used test hooks, not the KrewKal shim; the shim itself has not run inside a live tool yet.
+Contract: `krewkal.hook_event/1`. Schema: [`hook-event.schema.json`](hook-event.schema.json). Owner: connectors. Status: built for Claude Code, Codex, Cursor, Kiro CLI and Kiro Crew. The vendor behaviour below was checked in live spike runs on 2026-12-21 for Claude Code 2.1.353, Kiro CLI 3.5.0, Kiro Crew 0.13.1 and the cursor-agent CLI 2026.11.22 ([ADR 0014](../adr/0014-contract-edits-from-live-spikes.md)). Those runs used test hooks. On the same day `krewkal connect` wrote the KrewKal shim into Claude Code, Kiro CLI (v2 and v3), Kiro Crew and the Cursor CLI, and a policy deny and a kill each blocked a real tool call in each of them (`proof/live/`, [ADR 0017](../adr/0017-connectors-and-install.md)).
 
 Each tool calls `krewkal hook <tool> <event>` (the hook shim) with its own JSON on stdin. The shim maps it to one normalized event, asks the daemon over the local socket ([local-api.md](local-api.md) `hook.decide` or `hook.context`), and writes the answer back in the tool's own format.
 
@@ -17,14 +17,14 @@ Vendor facts below were read from the official pages on 2026-12-21 and then chec
 ## 1. Shim command line
 
 ```text
-krewkal hook <tool> <raw-event> --home <abs path> [--path context|policy|observe]
+krewkal hook <tool> <raw-event> --home <abs path> [--path context|policy|observe] [--payload <json> | --payload-env <NAME>]
 ```
 
 - `<tool>` is one of `claude_code`, `codex`, `cursor`, `kiro_cli`, `kiro_crew`. `--path` is set by `krewkal connect` from the table in section 3 and never guessed by the shim.
 - The shim is stdlib-only Python. It reads at most 1 MiB from stdin, checks kill files ([run.md](run.md) section 4), connects to the socket, and answers.
 - The shim never prints anything to stdout except the tool's answer format. Diagnostics go to `$KREWKAL_HOME/logs/shim.log` (0600), not stderr, except where stderr is the tool's deny channel.
 - **Stdout rule (every tool).** Stdout is written once, after the answer is fully serialized, and never in part. Claude Code reads stdout that is not valid JSON at exit 0 as plain-text success and runs the tool, even with `onFailure: "block"` (observed on 2.1.353). So an answer the tool reads as JSON is checked to be a JSON object before it is written; if it is not, or if the write fails, the policy path answers with the fail-closed error instead: reason on stderr, exit 2. Plain stdout at exit 0 is used only for Codex and Kiro context answers.
-- **Inside Strands Box** spawned tools get no stdin (observed on Box 0.1.11), so the shim takes its payload from argv or an environment variable there ([box.md](box.md) section 2).
+- **Inside Strands Box** spawned tools get no stdin (observed on Box 0.1.11), so the shim takes its payload from argv (`--payload`) or a named environment variable (`--payload-env`, an upper-case name) there ([box.md](box.md) section 2). With either option stdin is not read; the 1 MiB limit still applies, and an unset variable is an empty payload, which fails closed on the policy path. Connectors outside Box keep stdin: a payload near 1 MiB in argv can fail to start the process, which Claude Code reads as a non-blocking error.
 
 ## 2. Normalized event
 
@@ -85,7 +85,7 @@ Common input: `session_id`, `transcript_path`, `cwd`, `permission_mode`, `hook_e
 
 Timeouts and failures, observed on 2.1.353: with `onFailure: "block"`, a missing command (exit 127), a crash (exit 1) and a timeout all block, and the timed-out hook process is killed. Without it, all three fail open. **Stdout that is not valid JSON at exit 0 is plain-text success and the tool runs, even with `onFailure: "block"`** (section 1, stdout rule). Claude Code's default command-hook timeout is 600 s; KrewKal sets `onFailure: "block"` and `timeout: 10` on its policy hooks. A trivial Python hook took 30 ms median in session (n=20); Pre plus Post adds about 60 ms per tool call.
 
-Plugin path: a `directory` marketplace runs the plugin's hooks and MCP server from the source directory, not the installed cache (observed), so that directory is a tamper surface. The KrewKal plugin ships from a source type that pins content (trust-boundary.md section 5, item 16).
+Plugin path: a `directory` marketplace runs the plugin's hooks and MCP server from the source directory, not the installed cache (observed), so that directory is a tamper surface. `krewkal connect claude` therefore commits the plugin to a local git repository and lists it in a local marketplace as a `url` source (`file://`) pinned to the full commit SHA; Claude Code clones that commit into its plugin cache and runs it from there (observed on 2.1.353: the deny held after the source `hooks.json` was emptied). The plugin has `PreToolUse` (policy), `PostToolUse`, `SubagentStop` and `Stop` (observe), `SessionStart` and `SubagentStart` (context), and a `krewkal` skill ([ADR 0017](../adr/0017-connectors-and-install.md)).
 
 ### 3.2 Codex CLI
 
@@ -117,6 +117,8 @@ Common input: `conversation_id`, `generation_id`, `session_id`, `model`, `cursor
 
 Subagents (observed in the CLI): a subagent's hooks arrive under a new `conversation_id` with no parent field. The only link is the parent's `postToolUse` for `Task`, whose `tool_output.agentId` equals the child's `conversation_id`, and it exists only after the child finishes. The daemon therefore treats an unlinked `conversation_id` in a workspace with a live run as a child of that run until the link arrives, and `agent_id` is `unknown` for its tool hooks.
 
+Connector (built): `preToolUse` and `beforeReadFile` with `failClosed: true` and a 10 s timeout, `postToolUse` to observe. `beforeShellExecution` and `beforeMCPExecution` are not used, because `preToolUse` already sees `Shell` and `MCP:<tool>` and a second policy hook would decide each call twice; reads are still decided at both `preToolUse` and `beforeReadFile`.
+
 Failure behaviour (observed in the CLI): a JSON `{"permission": "deny"}`, exit 2, and exit 1 **with** `failClosed: true` all block. Exit 1 **without** `failClosed` fails open. KrewKal writes `failClosed: true` on every policy hook. A `preToolUse` deny on `Write` blocks both creating and editing a file; `beforeReadFile` and `beforeMCPExecution` denies work. A file-path rule on `Write` does not stop a shell write to the same path, so path rules also need the shell. Dashboard-managed hooks do not take `failClosed`.
 
 Events (observed in the CLI): workspaceOpen, sessionStart, sessionEnd, afterAgentThought, preToolUse, postToolUse, postToolUseFailure, beforeShellExecution, afterShellExecution, beforeReadFile, afterFileEdit, beforeMCPExecution and afterMCPExecution fire in `-p` mode. beforeSubmitPrompt, afterAgentResponse and stop fire only in the interactive TUI. subagentStart, subagentStop and preCompact never fired.
@@ -135,7 +137,7 @@ Kiro CLI 3.5.0 has two engines (observed):
 | `--no-interactive` without `--trust-all-tools` | v2 | only the hooks in the agent file; `~/.kiro/hooks` is ignored |
 | `--no-interactive` with `--trust-all-tools` | v3 | as interactive |
 
-So the connector writes both: `~/.kiro/hooks/krewkal.json` for v3 (format `{version: v1, hooks: [{name, trigger, matcher, action: {type: command, command}, timeout}]}`), and a `krewkal` agent file set as the default agent for v2. Kiro rewrites an old-format agent file in place and adds a 10 s timeout to each hook (observed). The connector passes the v3 event name to the shim for both engines; the shim also accepts the v2 names (`preToolUse`, `postToolUse`, `userPromptSubmit`, `stop`, `agentSpawn`).
+So the connector writes both (built, live-tested on 3.13.0 with the shim): `~/.kiro/hooks/krewkal.json` for v3 (format `{version: v1, hooks: [{name, trigger, matcher, action: {type: command, command}, timeout}]}`), and a `krewkal` agent file set as the default agent for v2. Kiro rewrites an old-format agent file in place and adds a 10 s timeout to each hook (observed). The connector passes the v3 event name to the shim for both engines; the shim also accepts the v2 names (`preToolUse`, `postToolUse`, `userPromptSubmit`, `stop`, `agentSpawn`). The v3 engine also runs the default agent's hooks, so with the `krewkal` agent as default each v3 call is decided twice (observed; same outcome, counters count it twice). The previous default agent is restored on disconnect, and Kiro's `krewkal.json.bak` copy of the agent file is removed.
 
 | Raw event | Normalized | Path | Notes |
 |---|---|---|---|

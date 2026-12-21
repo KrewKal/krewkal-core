@@ -230,7 +230,7 @@ def test_cli_trial_enforce_edits_applies_and_ends(
     out, err = io.StringIO(), io.StringIO()
     assert run_cli(["trial", "start", "--days", "3", *home], out, err) == 0
     assert "Every rule in shadow mode" in out.getvalue()
-    _start_run(daemon, env)
+    first_run = _start_run(daemon, env)
     _hook(daemon, env, "git push --force")
     out = io.StringIO()
     assert run_cli(["trial", "report", *home], out, err) == 0
@@ -250,6 +250,10 @@ def test_cli_trial_enforce_edits_applies_and_ends(
     assert value["trial"]["end_reason"] == "enforced"
     text = (env.workspace / POLICY_REL_PATH).read_text()
     assert "# downloads piped into a shell" in text
+    # A run keeps the policy it started with (policy.md section 3); the next run enforces.
+    assert _hook(daemon, env, "git push --force")["outcome"] == "proceed"
+    _call(daemon, "run.end", run_id=first_run)
+    _start_run(daemon, env)
     assert _hook(daemon, env, "git push --force")["outcome"] == "deny"
     ended = _records(env, "trial.ended")[-1]
     assert ended["attrs"]["krewkal.trial.rules_enforced"] == ["no-force-push"]

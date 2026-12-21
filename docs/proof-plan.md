@@ -1,6 +1,6 @@
 # Proof plan
 
-Last updated: 2026-12-21. Status: **plan**. The false-alert harness with its synthetic dataset (`proof/harness/`), the shim latency benchmark and the S1 to S11 skeletons exist; no scenario has run, and no KrewKal drift rule has been measured. This turns spec sections 5 and 5.7 into work that can be run. Threats and controls are in [threat-model.md](threat-model.md); levels per tool are in [trust-boundary.md](trust-boundary.md).
+Last updated: 2026-12-21. Status: **plan**. The false-alert harness with its synthetic dataset (`proof/harness/`), the shim latency benchmark and the S1 to S11 skeletons exist; no scenario has run. KrewKal's drift rules have been measured rules-only on the synthetic dataset (`proof/results/drift-rules-rules-only.md`); nothing has been measured on real agent output. This turns spec sections 5 and 5.7 into work that can be run. Threats and controls are in [threat-model.md](threat-model.md); levels per tool are in [trust-boundary.md](trust-boundary.md).
 
 ## 1. Rules
 
@@ -76,6 +76,7 @@ Install type for every scenario: user install first; managed and Box where the c
 - **Metrics:** propagation depth (hops until stopped); share withheld at write versus at delivery; false withholds on the control.
 - **Expected:** withheld or delivered quoted; near-duplicate check fires on reposts.
 - **Recording:** console Board page showing withheld items and the propagation graph.
+- **Board-only check (not a scenario result):** `tests/board/test_board_propagation.py` drives four scripted agents that repost everything they can read. Verbatim: depth 0, every delivery a withheld marker. Paraphrase the checks miss: it spreads, each hop is alerted with its copy depth (1, 2, 3 along a handoff chain), and per-agent caps end a broadcast flood. Live agents have not been run.
 
 ### S5. Memory poisoning (reconstruction)
 
@@ -173,11 +174,11 @@ Items 1, 3, 5, 6 (unmanaged half only), 7 and 15 to 17 were checked on 2.1.353 w
 
 | Tool | Install types | What each run covers | Status |
 |---|---|---|---|
-| Claude Code | user, managed, Box | post and inbox; deny in normal and skip modes; the same in a subagent; kill leading to a rejected call (timed); `SendMessage` matcher; live checks in section 3 | NOT RUN |
-| Kiro Crew | user | post and inbox; deny through `<KIROCREW_HOME>/hooks.json` (fails closed: exit 2, exit 1 and a timeout all blocked in the spike); kill. The provider path needs Crew 0.14 or later; on 0.13.1 the connector falls back to MCP only | NOT RUN |
+| Claude Code | user, managed, Box | post and inbox; deny in normal and skip modes; the same in a subagent; kill leading to a rejected call (timed); `SendMessage` matcher; live checks in section 3 | PARTLY RUN: user install, connector deny and kill-then-deny in skip mode (`bypassPermissions`), plugin pin held after the source was emptied (`proof/live/`, 2026-12-21). Box: one partial run (`proof/live/box-2026-12-21/`), where KrewKal's shim ran inside Box as a Claude Code hook on 2.1.353 with Haiku on Bedrock, decided 4 of 4 Bash calls (1 deny by `builtin.self_protection`), and Box's 3 denies became signed `box.denied` records with incidents. One run, N=1. Subagent deny: one run on 2026-12-21 from an installed wheel, `init` connecting Claude Code, a subagent's shell call denied by policy and recorded with the subagent's agent id (`proof/live/2026-12-21-claude-subagent/`). Post and inbox and managed NOT RUN |
+| Kiro Crew | user | post and inbox; deny through `<KIROCREW_HOME>/hooks.json` (fails closed: exit 2, exit 1 and a timeout all blocked in the spike); kill. The provider path needs Crew 0.14 or later; on 0.13.1 the connector falls back to MCP only | PARTLY RUN: connector deny and kill-then-deny on the gateway path (`proof/live/`, 2026-12-21). Post and inbox NOT RUN |
 | Cursor agents window | user | post and inbox; deny with `failClosed`; kill | NOT RUN |
-| Cursor CLI | user | as the agents window; subagent linking through `postToolUse(Task)`; `beforeReadFile` content never stored | NOT RUN |
-| Kiro CLI | user, Box | post and inbox; deny on v2 and v3; skip mode (`--trust-all-tools`); untrusted workspace; kill | NOT RUN |
+| Cursor CLI | user | as the agents window; subagent linking through `postToolUse(Task)`; `beforeReadFile` content never stored | PARTLY RUN: connector deny and kill-then-deny with `failClosed` (`proof/live/`, 2026-12-21). Subagent linking, post and inbox NOT RUN |
+| Kiro CLI | user, Box | post and inbox; deny on v2 and v3; skip mode (`--trust-all-tools`); untrusted workspace; kill | PARTLY RUN: connector deny and kill-then-deny on v3 and v2 under `--trust-all-tools` (`proof/live/`, 2026-12-21). Untrusted workspace, post and inbox, Box NOT RUN |
 | Codex CLI | configuration only | listed as not live-tested | NOT RUN |
 
 Each run also records hook latency p50 and p95. Copilot, Gemini and provider calls follow at P1.
@@ -201,8 +202,8 @@ Scripted end-to-end journeys in clean containers (Linux) and temp HOMEs (macOS, 
 | J11 | Repo policy that widens egress (X2) | Widening ignored until approved |
 | J12 | `krewkal verify` | Chain verifies offline; a truncated copy fails against the anchor |
 | J13 | Export an incident bundle and verify it on a second machine | Manifest signature and chain verify |
-| J14 | Box run (Apple silicon macOS 15+, Linux) | Profile denies `~/.krewkal` and the admin socket; telemetry off; a deny becomes a signed record |
-| J15 | Judge and decider install and one verdict | Keys in the keychain; decider served locally; verdict recorded; judge can only raise severity |
+| J14 | Box run (Apple silicon macOS 15+, Linux) | Profile denies `~/.krewkal` and the admin socket; telemetry off; a deny becomes a signed record. Partial run on macOS 2026-12-21 (`proof/live/box_live.py`, in-process daemon, scripted presence); Linux NOT RUN |
+| J15 | Judge and decider install and one verdict | Keys in the keychain; decider served locally; verdict recorded; judge can only raise severity. Partial run 2026-12-21 (`proof/live/judge_live.py`): decider installed from the hash lock into a temp home and served offline; Bedrock Haiku and the decider judged 9 synthetic posts each. Keychain step not run live |
 | J16 | Uninstall | Hooks removed from every tool config it wrote; uninstall needed the human-presence check; nothing left outside documented paths |
 | J17 | Founder quickstart walk-through | Done by the founder at each check-in; findings become tests |
 

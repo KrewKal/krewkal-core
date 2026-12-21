@@ -18,6 +18,9 @@ from pathlib import Path
 from typing import Any, TextIO
 
 from krewkal import __version__
+from krewkal.cli.connect_cmds import add_parsers as add_connect_parsers
+from krewkal.cli.integrations import add_parsers as add_integration_parsers
+from krewkal.cli.integrations import cmd_box, cmd_judge
 from krewkal.connectors.shim.killfiles import WORKSPACE_FILE
 from krewkal.core import rpc
 from krewkal.core.errors import UnsafeHomeError
@@ -31,9 +34,9 @@ DESCRIPTION = (
     "Shared run memory, guardrails and a signed flight recorder for multi-agent coding workflows."
 )
 EPILOG = (
-    "Built: init, run, policy, approve, deny, verify, report, trial, doctor, hook. Planned "
-    "(docs/contracts/cli.md): connect, disconnect, board, alerts, export, judge, box, "
-    "console, recorder, uninstall, mcp. See docs/STATUS.md."
+    "Built: init, connect, disconnect, uninstall, run, policy, approve, deny, board, "
+    "verify, report, trial, doctor, hook, mcp, box, judge. Planned (docs/contracts/cli.md): "
+    "alerts, export, console, recorder. See docs/STATUS.md."
 )
 
 EXIT_OK, EXIT_FAILED, EXIT_USAGE, EXIT_UNREACHABLE, EXIT_PRESENCE, EXIT_REFUSED = 0, 1, 2, 3, 4, 5
@@ -112,6 +115,35 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="version", version=f"krewkal {__version__}")
     sub = parser.add_subparsers(dest="command", metavar="<command>")
 
+    _add_init_parser(sub, common)
+    add_connect_parsers(sub, common)
+    _add_policy_and_run_parsers(sub, common)
+
+    approve = sub.add_parser(
+        "approve",
+        parents=[common],
+        help="grant a Confirm approval or promote a lesson (needs presence)",
+    )
+    approve.add_argument("approval_id", metavar="approval_id|lesson_id")
+    deny = sub.add_parser("deny", parents=[common], help="refuse an approval or a lesson")
+    deny.add_argument("approval_id", metavar="approval_id|lesson_id")
+
+    _add_board_parser(sub, common)
+    sub.add_parser("mcp", help="the stdio MCP server, started by agent tools: krewkal mcp --tool")
+    _add_verify_and_doctor_parsers(sub, common)
+    add_integration_parsers(sub, common)
+    roi_cli.add_parsers(sub, common)
+
+    sub.add_parser(
+        "hook",
+        help="the hook shim, called by agent tools: krewkal hook <tool> <event> --home --path",
+    )
+    return parser
+
+
+def _add_init_parser(
+    sub: argparse._SubParsersAction[argparse.ArgumentParser], common: argparse.ArgumentParser
+) -> None:
     init = sub.add_parser(
         "init",
         parents=[common],
@@ -128,11 +160,24 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="with --no-service: keep keys in 0600 files when no OS keychain exists (weaker)",
     )
+    init.add_argument(
+        "--no-connect", action="store_true", help="do not add hooks to the agent tools found"
+    )
+    init.add_argument(
+        "--tools", help="comma-separated tools to connect instead of every tool found"
+    )
 
+
+def _add_policy_and_run_parsers(
+    sub: argparse._SubParsersAction[argparse.ArgumentParser], common: argparse.ArgumentParser
+) -> None:
     policy = sub.add_parser("policy", help="show, check or apply the workspace policy")
     policy_sub = policy.add_subparsers(dest="policy_command", metavar="<policy command>")
     policy_sub.required = True
     policy_sub.add_parser("status", parents=[common], help="the approved policy for this workspace")
+    policy_sub.add_parser(
+        "diff", parents=[common], help="rule-level change from the applied policy to the file"
+    )
     policy_sub.add_parser(
         "apply", parents=[common], help="apply .krewkal/policy.yml (needs presence)"
     )
@@ -162,13 +207,31 @@ def build_parser() -> argparse.ArgumentParser:
     kill.add_argument("--all", action="store_true", help="write the global kill file")
     kill.add_argument("--reason")
 
-    approve = sub.add_parser(
-        "approve", parents=[common], help="grant a Confirm approval (needs presence)"
-    )
-    approve.add_argument("approval_id")
-    deny = sub.add_parser("deny", parents=[common], help="refuse a Confirm approval")
-    deny.add_argument("approval_id")
 
+def _add_board_parser(
+    sub: argparse._SubParsersAction[argparse.ArgumentParser], common: argparse.ArgumentParser
+) -> None:
+    board = sub.add_parser(
+        "board", parents=[common], help="show a run's posts, withheld ones marked, or lessons"
+    )
+    board.add_argument("run_id", nargs="?")
+    board.add_argument("--thread", metavar="POST_ID", help="only this thread")
+    board.add_argument("--follow", action="store_true", help="keep showing new posts")
+    board.add_argument(
+        "--show-withheld", action="store_true", help="also print the text of withheld posts"
+    )
+    board.add_argument(
+        "--lessons",
+        nargs="?",
+        const="all",
+        choices=["all", "proposed", "approved", "rejected"],
+        help="list lessons instead of posts",
+    )
+
+
+def _add_verify_and_doctor_parsers(
+    sub: argparse._SubParsersAction[argparse.ArgumentParser], common: argparse.ArgumentParser
+) -> None:
     verify = sub.add_parser("verify", parents=[common], help="verify the flight recorder")
     target = verify.add_mutually_exclusive_group()
     target.add_argument("--local", action="store_true", help="verify the local chain")
@@ -184,14 +247,6 @@ def build_parser() -> argparse.ArgumentParser:
 
     doctor = sub.add_parser("doctor", parents=[common], help="check this install")
     doctor.add_argument("--fix", action="store_true", help="repair hooks (needs presence)")
-
-    roi_cli.add_parsers(sub, common)
-
-    sub.add_parser(
-        "hook",
-        help="the hook shim, called by agent tools: krewkal hook <tool> <event> --home --path",
-    )
-    return parser
 
 
 def _client() -> dict[str, str]:
@@ -262,7 +317,11 @@ def cmd_run(args: argparse.Namespace, home: KrewkalHome, out: Out) -> int:
         params["reason"] = args.reason
     run = call(home, method, params, presence=sub == "resume")
     verb = {"pause": "Paused", "resume": "Resumed", "end": "Ended"}[sub]
-    out.result(run, f"{verb} {run['run_id']} ({run['state_reason']}).")
+    text = f"{verb} {run['run_id']} ({run['state_reason']})."
+    check = run.get("acceptance_check")
+    if isinstance(check, dict) and check.get("message"):
+        text += "\n" + str(check["message"])
+    out.result(run, text)
     return EXIT_OK
 
 
@@ -321,25 +380,111 @@ def cmd_kill(args: argparse.Namespace, home: KrewkalHome, out: Out) -> int:
 
 
 def cmd_approve(args: argparse.Namespace, home: KrewkalHome, out: Out) -> int:
-    """``krewkal approve <approval_id>``."""
+    """``krewkal approve <approval_id|lesson_id>``. For a lesson, the full text and its
+    hash are printed before the presence prompt, which is bound to that hash."""
+    if args.approval_id.startswith("les_"):
+        listed = call(home, "lesson.list", {"lesson_id": args.approval_id})
+        for item in listed["items"]:
+            if not (out.as_json or out.quiet):
+                out.stderr.write(
+                    f"{item['text']}\n\nLesson {item['lesson_id']} ({item['content_sha256']}), "
+                    f"safety checks: {item['scan']['result']}.\n"
+                    "Waiting for your approval in the system prompt...\n"
+                )
+        result = call(home, "lesson.promote", {"lesson_id": args.approval_id}, presence=True)
+        out.result(result, f"Promoted {result['lesson_id']}. Later runs can recall it.")
+        return EXIT_OK
     result = call(home, "approval.grant", {"approval_id": args.approval_id}, presence=True)
     out.result(result, f"Approved {result['approval_id']} at {result['granted_at']}.")
     return EXIT_OK
 
 
 def cmd_deny(args: argparse.Namespace, home: KrewkalHome, out: Out) -> int:
-    """``krewkal deny <approval_id>``: refusing never needs presence."""
+    """``krewkal deny <approval_id|lesson_id>``: refusing never needs presence."""
+    if args.approval_id.startswith("les_"):
+        rejected = call(home, "lesson.reject", {"lesson_id": args.approval_id})
+        out.result(rejected, f"Rejected {rejected['lesson_id']}. No run will see it.")
+        return EXIT_OK
     result = call(home, "approval.deny", {"approval_id": args.approval_id})
     out.result(result, f"Denied {result['approval_id']}.")
     return EXIT_OK
+
+
+def _ascii(value: Any) -> str:
+    """A value as ASCII JSON, so hidden or look-alike characters show as escapes."""
+    return json.dumps(value, ensure_ascii=True)
+
+
+def describe_post(post: dict[str, Any]) -> str:
+    """One post as the person sees it on the board."""
+    to = post["to"] if post["to"] == "run" else ",".join(post["to"])
+    head = (
+        f"{post['post_id']} {post['kind']} from {post['author']['agent_ref']} "
+        f"({post['author']['tool']}) to {to}, thread {post['thread_id']}, {post['created_at']}, "
+        f"scan {post['scan']['result']}"
+    )
+    if post["scan"].get("families"):
+        head += f" [{', '.join(post['scan']['families'])}]"
+    if post.get("copy_of"):
+        head += f", near-copy of {post['copy_of']} (depth {post['copy_depth']})"
+    lines = [head]
+    if post.get("withheld"):
+        lines.append(f"  WITHHELD ({post['withheld']})")
+    if "subject" in post:
+        lines.append(f"  subject: {_ascii(post['subject'])}")
+        if post.get("body"):
+            lines.append(f"  body: {_ascii(post['body'])}")
+        for item in post.get("attachments", []):
+            lines.append(f"  attachment: {item['type']} {_ascii(item['ref'])}")
+    return "\n".join(lines)
+
+
+def describe_lesson(item: dict[str, Any]) -> str:
+    """One lesson for the person, with its status and hash."""
+    return (
+        f"{item['lesson_id']} {item['status']} from run {item['source_run_id']}, "
+        f"scan {item['scan']['result']}, {item['content_sha256'][:23]}\n"
+        + "\n".join(
+            f"  {line}"
+            for line in item["text"]
+            .encode("ascii", "backslashreplace")
+            .decode("ascii")
+            .splitlines()
+        )
+    )
+
+
+def cmd_board(args: argparse.Namespace, home: KrewkalHome, out: Out) -> int:
+    """``krewkal board``: posts as the person sees them, or ``--lessons``."""
+    if args.lessons:
+        filters = {} if args.lessons == "all" else {"status": args.lessons}
+        listed = call(home, "lesson.list", filters)
+        text = "\n\n".join(describe_lesson(i) for i in listed["items"]) or "No lessons."
+        out.result(listed, text)
+        return EXIT_OK
+    params: dict[str, Any] = _target(args)
+    if args.thread:
+        params["thread_id"] = args.thread
+    if args.show_withheld:
+        params["include_withheld_text"] = True
+    while True:
+        page = call(home, "board.read", params)
+        text = "\n".join(describe_post(p) for p in page["items"])
+        if page["items"] or not args.follow:
+            out.result(page, text or f"No posts in {page['run_id']}.")
+        if not args.follow:
+            return EXIT_OK
+        params = {**params, "run_id": page["run_id"], "after": page["next_cursor"]}
+        params.pop("workspace", None)
+        time.sleep(1.0)
 
 
 def _workspace_arg(value: str | None) -> Path:
     return Path(os.path.realpath(value or os.getcwd()))
 
 
-def cmd_policy(args: argparse.Namespace, home: KrewkalHome, out: Out) -> int:
-    """``krewkal policy status|apply|check``."""
+def cmd_policy(args: argparse.Namespace, home: KrewkalHome, out: Out) -> int:  # noqa: PLR0911
+    """``krewkal policy status|diff|apply|check``."""
     from krewkal.policy.policy_file import (  # noqa: PLC0415
         POLICY_REL_PATH,
         PolicyError,
@@ -381,6 +526,12 @@ def cmd_policy(args: argparse.Namespace, home: KrewkalHome, out: Out) -> int:
         if not status["file_matches_approved"]:
             text += " The file on disk differs from the applied copy."
         out.result(status, text)
+        return EXIT_OK
+    if sub == "diff":
+        change = call(home, "policy.diff", {"workspace": str(workspace)})
+        text = f"Policy file version {change['version']['file']}"
+        text += f" against applied version {change['version']['approved']}: {change['summary']}."
+        out.result(change, text)
         return EXIT_OK
     if not (out.as_json or out.quiet):
         out.stderr.write("Waiting for your approval in the system prompt...\n")
@@ -489,8 +640,12 @@ def cmd_init(args: argparse.Namespace, home: KrewkalHome, out: Out) -> int:
         if not (out.as_json or out.quiet):
             out.stderr.write("Waiting for your approval in the system prompt...\n")
         applied = call(home, "policy.apply", {"workspace": str(workspace)}, presence=True)
+    from krewkal.cli.connect_cmds import init_connect  # noqa: PLC0415
+
+    connect_code, connected, tools_text = init_connect(home, out, args, workspace)
     value = {
         "home": str(home.root),
+        "connected": connected,
         "daemon": started,
         "workspace": str(workspace),
         "policy_written": wrote,
@@ -504,11 +659,12 @@ def cmd_init(args: argparse.Namespace, home: KrewkalHome, out: Out) -> int:
             f"Policy:    {policy_path} version {applied['policy_version']} "
             + ("(starter, written now)" if wrote else "(existing)"),
             "Recorder:  chain and signing key ready; check with 'krewkal verify'",
+            *([tools_text] if tools_text else []),
             "Next:      'krewkal run start <taskfile>' in this workspace.",
         ]
     )
     out.result(value, text)
-    return EXIT_OK
+    return connect_code
 
 
 def cmd_verify(args: argparse.Namespace, home: KrewkalHome, out: Out) -> int:
@@ -580,14 +736,28 @@ def doctor_checks(home: KrewkalHome) -> list[dict[str, str]]:
 
 def cmd_doctor(args: argparse.Namespace, home: KrewkalHome, out: Out) -> int:
     """``krewkal doctor [--fix]``."""
+    from krewkal.cli import connect_cmds  # noqa: PLC0415
+
+    workspace = Path(os.path.realpath(os.getcwd()))
     if args.fix:
-        result = call(home, "doctor.fix", {}, presence=True)
-        out.result(result, f"Repaired: {', '.join(result.get('repaired', [])) or 'nothing'}.")
-        return EXIT_OK
+        env = connect_cmds.local_env(home, workspace)
+        if not (out.as_json or out.quiet):
+            out.stderr.write("Waiting for your approval in the system prompt...\n")
+        result = call(home, "doctor.fix", connect_cmds.request_params(env), presence=True)
+        text = f"Repaired: {', '.join(result.get('repaired', [])) or 'nothing'}."
+        for err in result.get("errors", []):
+            text += f"\nNot repaired: {err['tool']}: {err['error']}"
+        out.result(result, text)
+        return EXIT_FAILED if result.get("errors") else EXIT_OK
     checks = doctor_checks(home)
+    tools = connect_cmds.doctor_tools(home, workspace)
     text = "\n".join(f"{c['status']:<5} {c['check']}: {c['detail']}" for c in checks)
-    out.result({"checks": checks}, text)
-    return EXIT_FAILED if any(c["status"] == "fail" for c in checks) else EXIT_OK
+    text += "\n" + connect_cmds.describe_doctor_tools(tools)
+    out.result({"checks": checks, "tools": tools}, text)
+    failed = any(c["status"] == "fail" for c in checks) or any(
+        c["status"] == "fail" for t in tools for c in t["checks"]
+    )
+    return EXIT_FAILED if failed else EXIT_OK
 
 
 def run_cli(argv: Sequence[str], stdout: TextIO | None = None, stderr: TextIO | None = None) -> int:
@@ -606,14 +776,22 @@ def run_cli(argv: Sequence[str], stdout: TextIO | None = None, stderr: TextIO | 
         return EXIT_OK
     out = Out(getattr(args, "json", False), getattr(args, "quiet", False), stdout, stderr)
     home = KrewkalHome.resolve(getattr(args, "home", None))
+    from krewkal.cli import connect_cmds  # noqa: PLC0415
+
     handlers = {
         "init": cmd_init,
+        "connect": connect_cmds.cmd_connect,
+        "disconnect": connect_cmds.cmd_disconnect,
+        "uninstall": connect_cmds.cmd_uninstall,
         "policy": cmd_policy,
         "run": cmd_run,
         "approve": cmd_approve,
         "deny": cmd_deny,
+        "board": cmd_board,
         "verify": cmd_verify,
         "doctor": cmd_doctor,
+        "box": cmd_box,
+        "judge": cmd_judge,
         "report": roi_cli.cmd_report,
         "trial": roi_cli.cmd_trial,
     }

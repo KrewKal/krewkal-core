@@ -62,6 +62,7 @@ RECORD_TYPES: Final = frozenset(
         "chain.gap",
         "run.started",
         "run.state_changed",
+        "run.acceptance_checked",
         "agent.registered",
         "agent.revoked",
         "decision",

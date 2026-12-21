@@ -415,6 +415,18 @@ class RunManager:
                 required=True,
             )
             self.store.put_run(run)
+            self.store.put_run_context(
+                run.run_id,
+                {
+                    "scope_write": list(limits.scope_write),
+                    "egress": list(limits.egress),
+                    "freeze": limits.freeze,
+                    "channels": list(limits.channels),
+                    "task_text": getattr(task, "text", ""),
+                    "acceptance_criteria": list(getattr(task, "acceptance_criteria", ())),
+                    "reference_paths": list(getattr(task, "reference_paths", ())),
+                },
+            )
         run_dir = self.home.run_kill_file(run.run_id).parent
         run_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
         atomic_write(self.home.run_workspace_file(run.run_id), root + "\n", mode=0o600)
@@ -702,6 +714,14 @@ class RunManager:
         if len(matches) != 1:
             raise ApiError("run_not_found", "no single live run covers this directory")
         return matches[0]
+
+    def run_scope(self, run_id: str) -> dict[str, list[str]]:
+        """The write scope and channels a run started with (empty when not recorded)."""
+        data = self.store.run_context(run_id) or {}
+        return {
+            "scope_write": [str(x) for x in data.get("scope_write", [])],
+            "channels": [str(x) for x in data.get("channels", ["board"])],
+        }
 
     def authenticate(self, token: str) -> tuple[Run, Member]:
         """The run and membership a token belongs to. Raises ``token_invalid`` or

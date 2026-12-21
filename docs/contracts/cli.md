@@ -1,6 +1,6 @@
 # CLI
 
-Contract: `krewkal` command line. Owner: cli. Status: partly built: `init` (with `--no-service` and `--insecure-file-keys`), `run start|status|pause|kill|resume|end`, `policy status|apply|check`, `approve`, `deny`, `verify`, `report`, `trial` (branch `value/roi`), `doctor` (first slice) and `hook`. The rest is planned. Integration decisions: [ADR 0012](../adr/0012-phase-1-integration.md).
+Contract: `krewkal` command line. Owner: cli. Status: partly built: `init` (with `--no-service`, `--insecure-file-keys`, `--no-connect` and `--tools`), `connect`, `disconnect`, `uninstall`, `run start|status|pause|kill|resume|end`, `policy status|diff|apply|check`, `approve`, `deny` (approvals and lessons), `board`, `verify`, `report`, `trial`, `doctor` (with the per-tool section and `--fix`), `hook`, `mcp`, `box profile|run|ingest` and `judge list|add|remove|set-key|test|decider install|serve|stop|status` ([ADR 0018](../adr/0018-box-and-judges.md)). The rest is planned. Integration decisions: [ADR 0012](../adr/0012-phase-1-integration.md); connectors: [ADR 0017](../adr/0017-connectors-and-install.md).
 
 All commands talk to the daemon over the local socket ([local-api.md](local-api.md)) except `hook` (the shim), `verify <bundle>` (offline) and `doctor` without `--fix` (which must work when the daemon is broken). `init` first creates `$KREWKAL_HOME` and starts the daemon, then does every step that needs presence (creating the signing key, applying the starter policy) through the socket like any other command.
 
@@ -27,18 +27,18 @@ With `--json`, errors print `{"error": {"code": "<name>", "message": "..."}}` wi
 
 | Command | What it does | P | S |
 |---|---|---|---|
-| `krewkal init [<workspace>]` | creates `$KREWKAL_HOME` (0700), the chain and signing key, and a starter `.krewkal/policy.yml` (all rules shadow); starts the daemon as a user service; applies the starter policy | yes | yes |
-| `krewkal connect <tool> [--scope user\|project] [--dry-run]` | writes MCP config and hooks for `claude_code`, `codex`, `cursor`, `kiro_cli`, `kiro_crew`; prints the enforcement level `doctor` will report; `--dry-run` prints the edits | yes | yes |
-| `krewkal disconnect <tool>` | removes only what `connect` wrote | yes | yes |
+| `krewkal init [<workspace>] [--no-connect] [--tools <list>]` | creates `$KREWKAL_HOME` (0700), the chain and signing key, and a starter `.krewkal/policy.yml` (all rules shadow); starts the daemon as a user service; applies the starter policy; then connects every agent tool it finds (or `--tools`) in one `connect` call with one presence check | yes | yes |
+| `krewkal connect [<tool>...] [--scope user\|project] [--dry-run]` | writes hooks (and MCP config once the MCP server exists) for `claude_code`, `codex`, `cursor`, `kiro_cli`, `kiro_crew` (also `claude`, `kiro`, `kirocrew`); with no tool, every tool found; prints the level `doctor` will report; `--dry-run` prints the edits and needs no presence. Project scope: Cursor, Kiro CLI (v3 only) and Codex | yes | yes |
+| `krewkal disconnect [<tool>...] [--dry-run]` | removes only what `connect` wrote and restores what it replaced (the Kiro default agent); with no tool, every connected tool | yes | yes |
 | `krewkal run start <taskfile>` | validates the task file, shows the resolved summary in the presence prompt, starts the run, prints `run_id`, deadline and caps | yes | yes |
 | `krewkal run status [<run_id>]` | state, deadline, counters, members, open approvals and alerts | no | no |
 | `krewkal run pause [<run_id>] [--reason <text>]` | pauses | no | no |
 | `krewkal run resume [<run_id>]` | resumes a paused run, unless the pause was `cap_reached` or the deadline passed | yes | yes |
 | `krewkal run kill [<run_id>\|--all] [--reason <text>]` | writes the kill file(s) and kills; works with the daemon down (file only) | no | no |
 | `krewkal run end [<run_id>]` | ends a run normally | no | no |
-| `krewkal board [<run_id>] [--thread <post_id>] [--follow]` | shows posts as the person sees them, including withheld markers and their reasons | no | no |
+| `krewkal board [<run_id>] [--thread <post_id>] [--follow] [--show-withheld] [--lessons [proposed\|approved\|rejected]]` | shows posts as the person sees them, including withheld markers, their reasons and near-copy links; text is ASCII-escaped so hidden characters show; `--show-withheld` adds the text of withheld posts; `--lessons` lists lessons with their full text | no | no |
 | `krewkal policy status\|diff\|apply\|check <file>` | `check` validates a file offline; `apply` needs presence | apply: yes | apply: yes |
-| `krewkal approve <approval_id\|lesson_id>` | grants a Confirm approval or promotes a lesson | yes | yes |
+| `krewkal approve <approval_id\|lesson_id>` | grants a Confirm approval or promotes a lesson; for a lesson, prints its full text and hash before the prompt | yes | yes |
 | `krewkal deny <approval_id\|lesson_id>` | refuses it | no | no |
 | `krewkal alerts [<run_id>] [--follow]` | lists alerts, shadow alerts marked | no | no |
 | `krewkal verify [--local\|<bundle>] [--pin <key_id>] [--anchors]` | the algorithm in [recorder.md](recorder.md) section 7 | no | no |
@@ -47,14 +47,15 @@ With `--json`, errors print `{"error": {"code": "<name>", "message": "..."}}` wi
 | `krewkal trial enforce <rule_id>... [--fired]` | sets the chosen rules to enforce in `policy.yml`, applies it, ends the trial | yes | yes |
 | `krewkal export <run_id> [--scrub standard\|strict\|none] [-o <path>]` | writes a signed incident bundle; `none` needs presence | `none`: yes | no |
 | `krewkal doctor [--fix]` | reports per tool: connected, hook level (enforced, guarded, advisory), managed lock, Codex hook trust, `disableAllHooks`, fail-open settings, skip-permission modes, double registration, daemon reachability, keychain, anchor age, Box and decider state; `--fix` repairs what `connect` owns and needs presence | `--fix`: yes | `--fix`: yes |
-| `krewkal judge list\|add <name>\|remove <name>\|set-key <name>\|test <name>` | manages judge profiles in user config ([judge.md](judge.md)) | add, remove, set-key: yes | yes |
+| `krewkal judge list\|add <name> --type --model [--key-ref --base-url --region --aws-profile]\|remove <name>\|set-key <name>\|test <name>` | manages judge profiles in user config ([judge.md](judge.md)) | add, remove, set-key: yes | yes |
 | `krewkal judge decider install [--model <id>]\|serve\|stop\|status` | installs and runs the local decider ([judge.md](judge.md) section 6) | install: yes | yes |
 | `krewkal box run <tool> [-- <args>]` | runs the tool in Strands Box with a profile generated from the run's policy ([box.md](box.md)) | yes | yes |
 | `krewkal box profile <tool> [--print]` | generates or prints the profile without running | no | no |
+| `krewkal box ingest <tool> [<records.jsonl>]` | reads Box's decision records again and writes any deny not yet recorded | no | yes |
 | `krewkal console [--port <n>]` | opens the console on 127.0.0.1 (default port 7387) | no | no |
 | `krewkal recorder rotate-key` | key rotation ([recorder.md](recorder.md) section 4.1) | yes | yes |
 | `krewkal recorder anchor set <remote> [--branch <b>]\|push\|status` | anchor configuration and a manual push | set: yes | set: yes |
-| `krewkal uninstall [--keep-data]` | disconnects every tool, stops the daemon, removes the service; keeps the chain unless told otherwise, and exports a final bundle first | yes | yes |
+| `krewkal uninstall [--keep-data] [--purge]` | disconnects every tool, stops the daemon, removes the service; then, unless `--keep-data`, copies the recorder chain to `~/krewkal-record-<time>` (not with `--purge`) and deletes `$KREWKAL_HOME`. A signed export bundle replaces the plain copy once `export` is built. Workspace policy files, OS keychain items and the package are left and listed | yes | yes |
 | `krewkal mcp --tool <tool>` | the stdio MCP server; started by the agent tool, not by people | no | no |
 | `krewkal hook <tool> <event> --home <path> --path <p>` | the hook shim ([hook-events.md](hook-events.md)) | no | no |
 

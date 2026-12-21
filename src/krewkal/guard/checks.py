@@ -18,6 +18,7 @@ starting values until the false-alert harness sets them.
 from __future__ import annotations
 
 from bisect import bisect_left
+from collections.abc import Mapping
 
 from krewkal.guard.encoding import EncodingHit, check_encoding
 from krewkal.guard.patterns import match_families, rules_sha256
@@ -223,6 +224,32 @@ def check_post(subject: str, body: str, channel: Channel = Channel.A2A) -> Check
         new_fields[name] = clean
         redactions.extend(Redaction(name, h.secret_type, h.start, h.end) for h in hits)
     return CheckedPost(result, new_fields["subject"], new_fields["body"], tuple(redactions))
+
+
+def check_fields(
+    fields: Mapping[str, str], channel: Channel = Channel.A2A
+) -> tuple[ScanResult, dict[str, str], tuple[Redaction, ...]]:
+    """Check several named fields as one item, then redact secrets in each.
+
+    Lessons use this: the title and every section entry are separate fields,
+    and the verdict covers all of them together, as ``check_post`` does for a
+    subject and a body. Returns the verdict, the redacted fields (same keys) and
+    the redactions.
+    """
+    findings: list[Finding] = []
+    for name, value in fields.items():
+        findings += find_issues(value, name)
+    result = verdict_for(findings, channel)
+    cleaned: dict[str, str] = {}
+    redactions: list[Redaction] = []
+    for name, value in fields.items():
+        if len(value) > MAX_SCAN_CHARS:
+            cleaned[name] = value
+            continue
+        clean, hits = redact(value)
+        cleaned[name] = clean
+        redactions.extend(Redaction(name, h.secret_type, h.start, h.end) for h in hits)
+    return result, cleaned, tuple(redactions)
 
 
 RULES_SHA256 = rules_sha256()

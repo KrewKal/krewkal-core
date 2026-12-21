@@ -86,16 +86,17 @@ def _start(daemon: Daemon, env: Env, task: str | None = None) -> dict[str, Any]:
     return run
 
 
-def _hook(
+def _hook(  # noqa: PLR0913 - keyword-only event fields for the tests
     daemon: Daemon,
     env: Env,
     command: str = "ls",
     *,
     cwd: Path | None = None,
     session: str = "s1",
+    agent: dict[str, str] | None = None,
     **tool_input: Any,
 ) -> dict[str, Any]:
-    event = {
+    event: dict[str, Any] = {
         "schema": "krewkal.hook_event/1",
         "event": "pre_tool",
         "path": "policy",
@@ -109,6 +110,7 @@ def _hook(
         "received_at": "2026-12-21T10:00:00.000Z",
         "raw_sha256": "sha256:" + "0" * 64,
         "truncated": False,
+        **(agent or {}),
     }
     result: dict[str, Any] = dispatch(
         daemon, "hook.decide", {"event": event, "client": client("shim")}, "decision", 9
@@ -141,6 +143,16 @@ def test_run_start_needs_presence_and_validates(daemon: Daemon, env: Env) -> Non
     assert checked[-1]["attrs"]["krewkal.presence.method"] == "test"
     assert _records(daemon, "run.started")[0]["attrs"]["process.pid"] == 123
     assert daemon.runs.get(run["run_id"]).to_dict() == run
+
+
+def test_decision_records_name_the_agent_that_made_the_call(daemon: Daemon, env: Env) -> None:
+    _start(daemon, env)
+    _hook(daemon, env, "ls")
+    _hook(daemon, env, "ls", agent={"agent_id": "a1b2c3", "agent_type": "general-purpose"})
+    lead, sub = (r["attrs"] for r in _records(daemon, "decision")[-2:])
+    assert lead["gen_ai.agent.id"] == "main"
+    assert "gen_ai.agent.name" not in lead
+    assert (sub["gen_ai.agent.id"], sub["gen_ai.agent.name"]) == ("a1b2c3", "general-purpose")
 
 
 @pytest.mark.parametrize(

@@ -1,7 +1,9 @@
 """Entry point for the ``krewkal`` command (docs/contracts/cli.md).
 
-Built so far: ``run start|status|pause|kill|resume|end``, ``approve``, ``verify``,
-``doctor`` (first slice) and ``hook`` (the shim). Commands talk to the daemon over the
+Built so far: ``init``, ``connect``, ``disconnect``, ``uninstall``,
+``run start|status|pause|kill|resume|end``, ``policy``, ``approve``, ``deny``, ``board``,
+``verify``, ``doctor``, ``hook`` (the shim) and ``mcp`` (the stdio MCP server). Commands
+talk to the daemon over the
 admin socket, except ``hook`` (decision socket, its own fast path), ``doctor`` without
 ``--fix`` and ``run kill`` with the daemon down (kill file only).
 
@@ -15,6 +17,7 @@ import sys
 from collections.abc import Sequence
 
 HOOK_COMMAND = "hook"
+MCP_COMMAND = "mcp"
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -25,6 +28,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         from krewkal.connectors.shim.main import main as shim_main  # noqa: PLC0415
 
         return shim_main(args[1:])
+    if args[:1] == [MCP_COMMAND] and not {"-h", "--help"} & set(args[1:2]):
+        # The MCP server owns stdin and stdout; nothing else may print there.
+        from krewkal.mcp.server import main as mcp_main  # noqa: PLC0415
+
+        return mcp_main(args[1:])
     from krewkal.cli.commands import run_cli  # noqa: PLC0415  (keeps the hook path fast)
 
     return run_cli(args)

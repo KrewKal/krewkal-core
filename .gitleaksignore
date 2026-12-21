@@ -2,3 +2,7 @@
 # recorder scrub test, committed before the test built it at run time. The fingerprint
 # names that one commit, file, rule and line only; any other finding still fails CI.
 63943d45ad68c85af3116173e83e79340ab97e5c:tests/recorder/test_recorder_bundle.py:aws-access-token:29
+# Made-up judge API keys ("sk-test-0123456789") used as test data in the judge tests,
+# from the p2/box-judges merge. Same scope: one commit, file, rule and line each.
+8e0f7b6bd64798b63ad9eed0afb33d2717579e75:tests/judge/test_judge_handlers.py:generic-api-key:108
+8e0f7b6bd64798b63ad9eed0afb33d2717579e75:tests/judge/test_adapters_service.py:generic-api-key:36

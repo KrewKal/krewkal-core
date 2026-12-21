@@ -6,6 +6,11 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Added
 
+- `krewkal box profile|run|ingest` (ADR 0018): a Strands Box profile generated from the run's policy (KrewKal home and workspace policy folder denied, tool settings and scope protected for the box shell, egress routes, path rules, the shim as a declared tool that reaches only the decision socket), Box telemetry forced off and checked, and a live tail that turns every Box deny into a signed `box.denied` record, an incident and an alert. Claude Code hooks run inside the box through the box shell.
+- Hook shim `--payload <json>` and `--payload-env <NAME>`, for Box, which gives spawned tools no stdin.
+- Judges (ADR 0018): `anthropic`, `openai_compatible`, `bedrock` (optional `krewkal[bedrock]` extra) and `decider` adapters with strict verdict parsing, untrusted-data wrapping, host allowlist with a public-address check, standard-library HTTP without redirects or proxies, a per-profile circuit breaker and `judge.verdict` / `judge.error` records. `KREWKAL_*` judge settings in the daemon's environment raise an alert and are never read.
+- `krewkal judge list|add|remove|set-key|test` and `krewkal judge decider install|serve|stop|status`: config changes and key storage through the daemon with presence; decider installed into an isolated venv from a hash-locked requirements file, weights hashed and re-checked before each offline serve, port owner checked.
+- Live evidence in `proof/live/`: a Claude Code run on Bedrock inside Box with the KrewKal shim and a signed chain, and a smoke run of the Bedrock and decider judges on synthetic posts.
 - `krewkal report`: a near-miss digest read from the signed recorder (runs paused or stopped by KrewKal, caps hit, calls blocked by category, what shadow rules would have blocked, approvals, withheld posts, secrets kept out, lessons approved and used, Box blocks), every item linked to its record ids, with `--json` (`krewkal.report/1`). Records after a verify failure are not counted (`docs/contracts/report.md`).
 - Run cost: the hook shim reads token usage (numbers only) from Claude Code transcripts on `Stop`, `SubagentStop` and `SessionEnd`; the daemon prices it at Claude API list prices and writes content-free `usage.recorded` records; the report shows spend per run and per agent and what was spent in runs KrewKal later paused or that hit a cap, without claiming a saving.
 - `krewkal trial start|status|report|end|enforce`: every rule in shadow mode for N days (presence to start), evaluated inside and outside runs; a report of what KrewKal would have blocked or paused; one command to enforce chosen rules through `policy apply`.
@@ -40,14 +45,41 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - Tool calls under a run are counted against its caps from the hook path.
 - End-to-end test of the phase 1 demo (`tests/e2e/test_phase1_demo.py`) and a new-user journey that installs the built wheel into a fresh virtual environment (`tests/journeys/test_new_user_phase1.py`).
 - Recording of the phase 1 demo in `videos/library/` (asciinema cast and MP4, presence in test mode), with the script that drives it and an offline cast-to-MP4 renderer; listed in `videos/library/MANIFEST.md`.
+- Policy evaluation (ADR 0015): `path` and `egress` rules; the shadow built-ins `builtin.scope`, `builtin.freeze`, `builtin.egress_default`, `builtin.privilege_escalation` and `builtin.delete_outside_workspace`, each shadow or enforce through `builtin_modes`; shadow matches recorded as `shadow_alert` alerts; best-effort shell parsing for paths and hosts (`krewkal.policy.shell`, `krewkal.policy.targets`).
+- Command patterns run at decision time on the `regex` package with a 20 ms timeout per search; a timeout counts as a match. `policy apply` checks patterns with both `re` and `regex` and the 5 ms probe now uses the `regex` timeout instead of a child interpreter. New dependency: `regex` (Apache-2.0 AND CNRI-Python).
+- Runs are pinned to the policy version and resolved scope, egress and freeze they started with (new store tables `policy_versions` and `run_contexts`).
+- `krewkal policy diff` and the `policy.diff` method; `policy apply` shows the diff summary in its presence prompt; the daemon raises `builtin.policy_unapproved` once per new differing policy file hash.
+- Drift and covert-channel rules on posts (`krewkal.policy.drift`, `krewkal.policy.lexical`): task binding, post caps, lexical off-task score, repetition with MinHash, done drought, non-task artifacts (also on PostToolUse write paths), encoding and hidden characters, post rate, and alert to pause or kill.
+- Advisory end-of-run acceptance check on `run end` from the task's agent-sop acceptance criteria, recorded as the new record type `run.acceptance_checked`; the task loader now extracts the task text, criteria and reference paths.
+- Harness adapter `proof/harness/krewkal_rules.py` and the first rules-only measurement on the synthetic dataset: `proof/results/drift-rules-rules-only.md` (held-out: 12.1 false alerts per 1,000 benign posts, synthetic data).
 - Hook shim target `kiro_crew` for the Kiro Crew `PreToolUse` hook, which fails closed; shell calls are classified by `tool_input.command` because Crew puts the command text in `tool_name` (ADR 0014).
+- Board (ADR 0016): `post.create`, `inbox.read`, `lesson.keep`, `lesson.recall`, `lesson.promote` (presence), `lesson.reject`, and the person views `lesson.list` and `board.read`. Typed posts with caps and no author or hidden-recipient fields; safety checks and secret redaction on write and on every delivery; quoted, attributed delivery with withheld markers; a per-agent inbox cursor with re-authorisation on every read; a near-duplicate link with copy depth and a `post_near_duplicate` alert per hop; fixed-section lessons recalled through the blind FTS5 index.
+- `guard.check_fields` for multi-field items (lessons) and the `<krewkal_lesson>` quoted format.
+- `krewkal mcp --tool <tool>`: stdio MCP server with the `post`, `inbox`, `keep`, `recall` and `run_status` tools.
+- `krewkal board [--thread] [--follow] [--show-withheld] [--lessons]`, and `krewkal approve|deny <lesson_id>`.
+- `agent.register` returns the run's write scope and channels.
 - `hook.decide` is open to `sdk` clients with an agent token, for the Strands SDK adapter; the decision is made for the token's run and a revoked token fails with `token_revoked`.
 - Normalized tool name `board` for KrewKal's own board tools as sent by the SDK adapter.
 - False-alert harness in `proof/harness/`: a fixed-seed synthetic drift dataset (60 runs, dev and held-out splits, labels pending human review), a runner that reports false alerts per 1,000 benign posts, recall per class and detection latency, and reference detectors; S1 to S11 scenario and control skeletons, all NOT RUN.
 - ADR 0014 (contract edits from the live tool spikes). Hook payload fixtures shaped from live Claude Code, Kiro CLI, Kiro Crew and Cursor CLI payloads.
+- Tool connectors (ADR 0017): `krewkal connect [<tool>...] [--scope] [--dry-run]`, `krewkal disconnect` and `krewkal uninstall [--keep-data] [--purge]`, served by the daemon methods `connector.connect`, `connector.disconnect` and `uninstall` behind one presence check per call. Claude Code gets a plugin (PreToolUse with `onFailure: "block"`, observe and context hooks, a `krewkal` skill) from a local git source pinned by commit SHA; Kiro CLI gets a v3 hook file and a v2 default agent; Kiro Crew one `hooks.json` entry; Cursor `failClosed` policy hooks; Codex a `hooks.json` labelled not live-tested.
+- `krewkal init` connects every agent tool it finds in the same step (`--no-connect`, `--tools`).
+- `krewkal doctor` reports each tool's level and findings (`disableAllHooks`, plugin pin, double registration, missing `failClosed`, Kiro default agent and untrusted workspace, Codex trust); `doctor --fix` re-runs connect for the connected tools.
+- Live connector run in `proof/live/`: a policy deny and a kill each blocked a real tool call in Claude Code, Kiro CLI (v2 and v3), Kiro Crew and the Cursor CLI.
+- Phase 2 integration (ADR 0019): policy, board, connectors, Box and judges merged; ADRs renumbered 0015 to 0018 in merge order.
+- Drift rules run on every board post, so an enforce drift rule can pause or kill a run from posts (`post.create`), not only from PostToolUse writes.
+- The post judge: when the run's policy names `judge.posts.profile`, the judge reviews each post before it is stored; a `high` verdict stores it withheld (`withheld: judge`), a judge error delivers it with `judge="pending"`, and a missing profile turns the judge off for the run with one `judge_profile_missing` alert.
+- The end-of-run acceptance check reads the text of the run's posts that are not withheld, besides written paths.
+- `krewkal connect` writes the KrewKal MCP server entry for each tool, now that `krewkal mcp` exists.
+- `release/install.sh`: installs KrewKal into its own environment with `uv tool install`.
+- `tests/e2e/test_multiagent_run.py`: three agents through real `krewkal mcp` processes, an injected post withheld for every reader, a drift seed that pauses the run, resume with presence, verify and tamper detection.
+- `tests/journeys/test_new_user_claude_code.py` (opt-in, `KREWKAL_LIVE=1`): install from the wheel with the script, `init` with Claude Code, a run, real headless Claude Code on Bedrock whose subagent's blocked command is denied, then verify. One run's evidence in `proof/live/2026-12-21-claude-subagent/`.
+- Recorded clips in `videos/library/` with manifest rows: install and init, Claude Code subagents with a denied command, a drift seed paused and resumed, verify and tamper detection.
 
 ### Changed
 
+- Daemon methods are registered in one place, `krewkal.core.registry`, which refuses a method name defined twice or one missing from the local API contract.
+- A run's start limits are kept only in the encrypted run context; the board's separate `run_scope:` key is gone.
 - Contracts, trust boundary, threat model and proof plan updated from the live tool spikes (ADR 0014): per-tool failure behaviour, Kiro Crew moves from advisory to guarded, Kiro CLI v2 and v3 engines with exit 2 as the only deny that works on both, Cursor `failClosed` and CLI events, Box native-tool gap, stdin-less shim transport and OTLP deny records, decider licence (Apache-2.0), measured Mac latency and verdict tie-break order.
 - Shim tool names: Claude Code MCP calls are classified by the `mcp_server` field; Kiro v3 names (`read_file`, `str_replace`, `web_fetch`, `invoke_sub_agent`, `mcp_<server>_<tool>`) and v2 event names; Cursor `Task` and `MCP:<tool>`.
 
@@ -68,6 +100,10 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Fixed
 
+- The Box shim launcher exits 2 on the policy path when KrewKal cannot be imported; exit 1 would have let Claude Code run the tool.
+- Decision records carry `gen_ai.agent.id` and, where reported, `gen_ai.agent.name`, so the recorder tells a subagent's call from the lead's.
+- The decider serve tests' stand-in server no longer does a reverse name lookup before listening, which timed them out on the hosted macOS runner.
+- Two made-up judge test keys in history are listed in `.gitleaksignore` by fingerprint.
 - The hook shim never writes stdout that is not a JSON object with exit 0 where the tool reads JSON, and a failed stdout write on the policy path becomes stderr plus exit 2. Claude Code runs the tool on non-JSON stdout at exit 0 even with `onFailure: "block"` (ADR 0014).
 
 - Hook calls from a session that joined a run stay with that run when the session's working directory leaves the workspace, so `cd /tmp` no longer escapes a kill, a pause, the caps or the policy rules (ADR 0013).

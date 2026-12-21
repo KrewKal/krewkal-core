@@ -223,7 +223,7 @@ def run_phase1_journey(j: Journey) -> dict[str, Any]:  # noqa: PLR0915 - one sto
     world = j.world
 
     # 1. init, no connect.
-    init = j.cli("init", "--no-service", "--insecure-file-keys")
+    init = j.cli("init", "--no-service", "--insecure-file-keys", "--no-connect")
     _expect(init, 0, "init")
     assert "Policy:" in init.stdout
     assert (world.workspace / ".krewkal" / "policy.yml").is_file()

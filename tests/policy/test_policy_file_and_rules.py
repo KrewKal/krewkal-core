@@ -53,7 +53,7 @@ def test_starter_policy_is_valid_and_has_no_rules() -> None:
 def test_example_policy_is_valid() -> None:
     loaded = parse_policy((EXAMPLES / "policy.valid.yml").read_bytes())
     assert loaded.version == 3
-    assert "path" in unevaluated_kinds(loaded.doc)
+    assert unevaluated_kinds(loaded.doc) == ["drift"]
 
 
 @pytest.mark.parametrize("path", sorted(EXAMPLES.glob("policy.invalid.*.yml")))
@@ -161,5 +161,9 @@ def test_unevaluated_kinds_are_named() -> None:
         _rule("e", "egress", "deny", {"hosts": ["example.com"]}),
         _rule("c", "command", "deny", {"patterns": ["x"]}),
     )
-    assert unevaluated_kinds(doc) == ["egress", "path"]
+    assert unevaluated_kinds(doc) == []
+    artifact = _rule("a", "drift", "alert", {"metric": "non_task_artifact"})
+    assert unevaluated_kinds(_doc(artifact)) == []
+    off_task = _rule("o", "drift", "alert", {"metric": "off_task"})
+    assert unevaluated_kinds(_doc(artifact, off_task)) == ["drift"]
     assert evaluate_rules(doc, {"event": "pre_tool", "tool_name": "file_read"}) == []
