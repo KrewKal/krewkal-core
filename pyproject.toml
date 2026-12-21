@@ -55,17 +55,23 @@ src = ["src", "tests"]
 select = ["E", "F", "W", "I", "B", "UP", "S", "N", "SIM", "RUF", "PL", "PT"]
 ignore = ["PLR2004"]
 
+[tool.ruff.lint.isort]
+known-first-party = ["krewkal", "proof"]
+
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "S603", "PLC0415"]
+# Synthetic data generation, not cryptography.
+"proof/harness/generate.py" = ["S311"]
 
 [tool.mypy]
 python_version = "3.12"
 strict = true
-files = ["src", "tests"]
-mypy_path = "src"
+files = ["src", "tests", "proof"]
+mypy_path = ["src", "."]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]
 addopts = "-q --strict-markers --cov=krewkal --cov-report=term-missing"
 
 [tool.coverage.run]

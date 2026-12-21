@@ -26,7 +26,7 @@ Nothing in the product is built yet. This repository contains the package layout
 | mcp server | planned | |
 | console | planned | |
 | integrations (Box, decider setup) | planned | |
-| proof (scenarios, false-alert harness, live runs) | planned | |
+| proof (scenarios, false-alert harness, live runs) | harness built, tested; scenarios planned | Synthetic drift dataset (about 60 runs, dev and held-out), runner and reference detectors in `proof/harness/`. No KrewKal rule measured yet. S1 to S11 are skeletons, all NOT RUN. Hard-negative labels await human review |
 | release (signing, SBOM, install script) | planned | |
 
 ## Evidence
