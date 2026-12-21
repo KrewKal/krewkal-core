@@ -40,6 +40,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - Hook shim target `kiro_crew` for the Kiro Crew `PreToolUse` hook, which fails closed; shell calls are classified by `tool_input.command` because Crew puts the command text in `tool_name` (ADR 0014).
 - `hook.decide` is open to `sdk` clients with an agent token, for the Strands SDK adapter; the decision is made for the token's run and a revoked token fails with `token_revoked`.
 - Normalized tool name `board` for KrewKal's own board tools as sent by the SDK adapter.
+- False-alert harness in `proof/harness/`: a fixed-seed synthetic drift dataset (60 runs, dev and held-out splits, labels pending human review), a runner that reports false alerts per 1,000 benign posts, recall per class and detection latency, and reference detectors; S1 to S11 scenario and control skeletons, all NOT RUN.
 - ADR 0014 (contract edits from the live tool spikes). Hook payload fixtures shaped from live Claude Code, Kiro CLI, Kiro Crew and Cursor CLI payloads.
 
 ### Changed
