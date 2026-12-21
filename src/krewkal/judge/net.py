@@ -4,10 +4,10 @@
   loopback and the hosts a person added to ``[judge] allowed_hosts``.
 - TLS with certificate verification for every host except loopback. Plain ``http`` only for
   loopback.
-- The client resolves a non-loopback host once, refuses a private, loopback, link-local,
-  reserved or multicast address, then connects to that address while checking the
-  certificate against the host name. A DNS answer that changes between the check and the
-  connection cannot move the call.
+- The client resolves a non-loopback host once, refuses any address that is not globally
+  reachable (private, loopback, link-local, shared, reserved or multicast), then connects
+  to that address while checking the certificate against the host name. A DNS answer that
+  changes between the check and the connection cannot move the call.
 - No redirects (``http.client`` never follows them; a 3xx is an error), no proxy and no other
   setting from the environment, a 5 s timeout, and a 1 MiB response limit.
 """
@@ -113,6 +113,7 @@ def public_address(host: str, port: int, resolver: Resolver = system_resolver) -
             or ip.is_reserved
             or ip.is_multicast
             or ip.is_unspecified
+            or not ip.is_global
         ):
             raise JudgeError("host_not_allowed", f"{host} resolves to a non-public address")
     return addresses[0]

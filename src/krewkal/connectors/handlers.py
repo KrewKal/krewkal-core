@@ -143,6 +143,36 @@ def _presence(  # noqa: PLR0913, PLR0917 - one prompt description
     )
 
 
+def _same_place(
+    tool: str, before: dict[str, Any] | None, scope: str, workspace: str | None
+) -> None:
+    """Refuse to connect a tool somewhere other than where it is already connected.
+
+    The state holds one entry per tool. Connecting a tool at a second scope (or a second
+    workspace) would replace the entry, and a later disconnect or uninstall would leave the
+    first scope's fail-closed hooks behind, pointing at a KrewKal that is gone.
+    """
+    if before is None:
+        return
+    old_scope = str(before.get("scope", "user"))
+    old_workspace = before.get("workspace") if old_scope == "project" else None
+    if old_scope != scope or old_workspace != workspace:
+        where = f"{old_scope} scope" + (f" in {old_workspace}" if old_workspace else "")
+        raise ConnectorError(
+            f"{LABELS[tool]} is already connected at {where}; run krewkal disconnect {tool} first"
+        )
+
+
+def _keep_restore_facts(before: dict[str, Any] | None, extra: dict[str, Any]) -> None:
+    """Carry what a disconnect must restore across a reconnect.
+
+    A second connect sees KrewKal's own value in place (for example Kiro's default agent is
+    already ``krewkal``), so only the first connect knows the person's value.
+    """
+    if before is not None and "previous_default_agent" in before:
+        extra.setdefault("previous_default_agent", before["previous_default_agent"])
+
+
 def connector_connect(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
     """``connector.connect``: write every listed tool's hooks after one presence check."""
     tools = _tools(params)
@@ -160,10 +190,14 @@ def connector_connect(daemon: Daemon, params: dict[str, Any], ctx: Context) -> A
             f"Let KrewKal add its hooks to the settings of: {names} ({scope} scope)",
         )
     results = []
+    known = state.load(env.kk_home)
+    workspace = str(env.workspace) if scope == "project" and env.workspace else None
     for tool in tools:
         connector = registry.CONNECTORS[tool]
         item: dict[str, Any] = {"tool": tool, "live_tested": connector.live_tested}
+        before = known.get(tool)
         try:
+            _same_place(tool, before, scope, workspace)
             changes, extra = connector.connect(env, scope=scope, dry_run=dry_run)
         except ConnectorError as exc:
             item.update(ok=False, error=str(exc), files_changed=[], level="not connected")
@@ -172,9 +206,10 @@ def connector_connect(daemon: Daemon, params: dict[str, Any], ctx: Context) -> A
         files = [c.path for c in changes if c.action != "run"]
         item.update(ok=True, changes=[c.to_json() for c in changes], files_changed=files)
         if not dry_run:
+            _keep_restore_facts(before, extra)
             entry = {
                 "scope": scope,
-                "workspace": str(env.workspace) if scope == "project" and env.workspace else None,
+                "workspace": workspace,
                 "connected_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                 "live_tested": connector.live_tested,
                 "files": files,
@@ -299,8 +334,7 @@ def doctor_fix(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
         except ConnectorError as exc:
             errors.append({"tool": tool, "error": str(exc)})
             continue
-        if "previous_default_agent" in entry and "previous_default_agent" not in extra:
-            extra["previous_default_agent"] = entry["previous_default_agent"]
+        _keep_restore_facts(entry, extra)
         files = [c.path for c in changes if c.action != "run"]
         state.put(env.kk_home, tool, {**entry, **extra, "files": files or entry.get("files", [])})
         _record(daemon, ctx, tool, "repair", files)

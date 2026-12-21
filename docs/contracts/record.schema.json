@@ -21,7 +21,7 @@
         "agent.registered", "agent.revoked",
         "decision", "alert", "incident",
         "post.created", "post.withheld", "post.delivered",
-        "lesson.kept", "lesson.promoted", "lesson.recalled",
+        "lesson.kept", "lesson.promoted", "lesson.rejected", "lesson.recalled",
         "policy.applied", "approval.requested", "approval.granted", "approval.denied",
         "presence.checked", "key.rotated", "checkpoint", "anchor.pushed", "anchor.failed",
         "judge.verdict", "judge.error", "box.denied", "export.created", "tool.connected"

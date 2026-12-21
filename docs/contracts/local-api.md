@@ -38,7 +38,7 @@ The daemon `krewkald` serves one API on two Unix domain sockets: a decision sock
 | `run.pause` | cli, console, mcp, sdk | optional | no | `{run_id, reason?}` | run |
 | `run.kill` | cli, console, mcp, sdk | optional | no | `{run_id, reason?}` | run |
 | `run.resume` | cli, console | no | yes | `{run_id}` | run |
-| `run.end` | cli, console | no | no | `{run_id}` | run, plus `acceptance_check {advisory, passed, criteria, covered, message}` (policy.md section 7) |
+| `run.end` | cli, console | no | only for a paused run | `{run_id}` | run, plus `acceptance_check {advisory, passed, criteria, covered, message}` (policy.md section 7) |
 | `post.create` | mcp, sdk | yes | no | `{post: post_input}` | `{post_id, thread_id, scan, redacted}` |
 | `inbox.read` | mcp, sdk | yes | no | `{cursor?, limit?, thread_id?}` | `{items, next_cursor, more, text}`; `text` starts with the preamble ([mcp-tools.md](mcp-tools.md) section 3) |
 | `lesson.keep` | mcp, sdk | yes | no | `{lesson}` | `{lesson_id, status: "proposed", scan}` |

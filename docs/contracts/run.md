@@ -43,7 +43,7 @@ States: `active`, `paused`, `killed`, `expired`, `ended`. The last three are ter
 | active, paused | killed | a kill-switch file is seen (section 4) | `kill_file` | no |
 | active, paused | killed | a policy rule with action `kill` | `policy_rule` or `high_severity_detection` | no |
 | active, paused | expired | the clock passes `deadline.at` | `deadline` | no |
-| active, paused | ended | `krewkal run end` | `person_end` | no |
+| active, paused | ended | `krewkal run end` | `person_end` | only from paused (ADR 0020) |
 
 Rules:
 

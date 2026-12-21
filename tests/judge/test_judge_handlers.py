@@ -112,6 +112,33 @@ def test_set_key_goes_to_the_keychain_only(
     assert "sk-test" not in json.dumps(_records(daemon).records)
 
 
+def test_key_ref_may_not_name_krewkals_own_keychain_service(
+    daemon: Daemon, world: Env, keys: MemoryKeyStore
+) -> None:
+    """Review fix: ``dev.krewkal`` holds the store, device and recorder keys.
+
+    Before the fix a profile could name ``keychain:dev.krewkal/<account>``: a judge call
+    then sent that secret to the endpoint as its API key, and ``judge set-key`` overwrote
+    it (the store could no longer be decrypted).
+    """
+    keys.set("dev.krewkal", "store-key", "original-secret")
+    profile = {"type": "anthropic", "model": "m", "key_ref": "keychain:dev.krewkal/store-key"}
+    with pytest.raises(ApiError) as caught:
+        dispatch(daemon, "judge.add", {"name": "claude", "profile": profile, "client": client()})
+    assert caught.value.code == "invalid_params"
+    assert not world.kk_home.config.exists()
+    assert keys.get("dev.krewkal", "store-key") == "original-secret"
+
+
+def test_reserved_key_ref_is_refused_at_call_time() -> None:
+    from krewkal.judge.keys import parse_key_ref
+    from krewkal.judge.verdict import JudgeError
+
+    with pytest.raises(JudgeError):
+        parse_key_ref("keychain:dev.krewkal/anything")
+    assert parse_key_ref("keychain:krewkal/judge") == ("krewkal", "judge")
+
+
 def test_test_runs_a_profile_end_to_end(daemon: Daemon, chat_port: int) -> None:
     profile = {
         "type": "openai_compatible",

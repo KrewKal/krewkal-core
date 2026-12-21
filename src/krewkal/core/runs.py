@@ -455,12 +455,37 @@ class RunManager:
             atomic_write(kill_path, b"", mode=0o600)
             return self._move(run, RunState.KILLED, StateReason.PERSON_KILL, actor)
 
-    def end(self, run_id: str, actor: Actor) -> Run:
-        """End a live run."""
+    def end(self, run_id: str, actor: Actor, caller: Caller | None = None) -> Run:
+        """End a live run. Ending a paused run needs presence (human-presence.md section 1).
+
+        After a normal end the workspace has no run, so its calls go to the ``no_run``
+        setting. For a paused run that lifts the pause, the same effect as ``run resume``;
+        without the check an agent could call ``run.end`` on the admin socket and carry on.
+        """
         with self.store.lock:
             run = self.get(run_id)
             self._require_live(run)
-            return self._move(run, RunState.ENDED, StateReason.PERSON_END, actor)
+            if run.state is not RunState.PAUSED:
+                return self._move(run, RunState.ENDED, StateReason.PERSON_END, actor)
+        self.presence.require(
+            action="run_end_paused",
+            target=run_id,
+            summary=(
+                f"End KrewKal run {run_id} ({run.task.title}), paused for "
+                f"{run.state_reason.value}. Its limits stop applying in this workspace."
+            ),
+            facts={"run_id": run_id, "state_changed_at": iso_ms(run.state_changed_at)},
+            client_kind=caller.client_kind if caller else "cli",
+            peer_pid=caller.peer_pid if caller else None,
+            run_id=run_id,
+        )
+        with self.store.lock:
+            again = self.get(run_id)
+            if again.state_changed_at != run.state_changed_at:
+                raise ApiError(
+                    "run_not_active", "the run changed during the prompt", state=again.state.value
+                )
+            return self._move(again, RunState.ENDED, StateReason.PERSON_END, actor)
 
     def resume(self, run_id: str, caller: Caller) -> Run:
         """Resume a paused run (presence required)."""

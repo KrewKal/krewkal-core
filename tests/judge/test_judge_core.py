@@ -145,7 +145,20 @@ def test_host_allowlist(
 
 
 @pytest.mark.parametrize(
-    "address", ["10.1.2.3", "127.0.0.1", "169.254.169.254", "::1", "fe80::1", "192.168.1.1"]
+    "address",
+    [
+        "10.1.2.3",
+        "127.0.0.1",
+        "169.254.169.254",
+        "::1",
+        "fe80::1",
+        "192.168.1.1",
+        # Review fix: shared address space (RFC 6598) is neither private nor global in
+        # Python's tables. It holds Tailscale and carrier-grade NAT hosts and one cloud
+        # metadata service (100.100.100.200).
+        "100.100.100.200",
+        "100.64.0.1",
+    ],
 )
 def test_non_public_addresses_are_refused(address: str) -> None:
     with pytest.raises(JudgeError) as caught:

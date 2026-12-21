@@ -73,6 +73,7 @@ RECORD_TYPES: Final = frozenset(
         "post.delivered",
         "lesson.kept",
         "lesson.promoted",
+        "lesson.rejected",
         "lesson.recalled",
         "policy.applied",
         "approval.requested",

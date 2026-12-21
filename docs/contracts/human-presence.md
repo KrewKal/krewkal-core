@@ -12,6 +12,7 @@ On a local install the person approving is usually the person who started the ru
 |---|---|
 | `run start` | a new run brings a new deadline and fresh caps |
 | `run resume` | lifts a pause |
+| `run end` of a paused run | lifts a pause: after a normal end the workspace has no run (ADR 0020) |
 | `approve <approval_id>` (Confirm) | lets a blocked call through |
 | `approve <lesson_id>` (promote) | a lesson reaches every later run |
 | `policy apply` | changes rules |

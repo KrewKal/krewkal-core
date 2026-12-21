@@ -130,6 +130,20 @@ def test_rejected_lessons_are_never_recalled(board: Board) -> None:
     assert listed[0]["text"].startswith("# Notes\n\n## Key facts\n- ")
 
 
+def test_withdrawing_an_approval_is_recorded(board: Board) -> None:
+    """Review fix: before, ``lesson.reject`` changed the status with no record, so a
+    withdrawn approval (or an agent rejecting lessons over the admin socket) left no trace."""
+    board.start()
+    alice = board.register("alice")
+    kept = _keep(board, alice, "Notes")
+    board.admin("lesson.promote", lesson_id=kept["lesson_id"])
+    board.admin("lesson.reject", lesson_id=kept["lesson_id"])
+    [record] = board.records("lesson.rejected")
+    assert record["attrs"]["krewkal.lesson.id"] == kept["lesson_id"]
+    assert record["actor"]["kind"] == "person"
+    assert _recall(board, alice)["items"] == []
+
+
 def test_search_uses_keyed_hashes_and_ranks(board: Board) -> None:
     board.start()
     alice = board.register("alice")

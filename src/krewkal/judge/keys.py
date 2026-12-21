@@ -16,6 +16,10 @@ import keyring.errors
 from krewkal.judge.verdict import JudgeError
 
 KEY_REF = re.compile(r"^keychain:([a-z0-9._-]{1,64})/([a-z0-9._-]{1,64})$")
+#: KrewKal's own keychain service (store key, device key, recorder signing key). A judge
+#: profile may never name it: reading would send KrewKal's secrets to a judge endpoint as an
+#: API key, and ``judge set-key`` would overwrite them.
+RESERVED_SERVICES = frozenset({"dev.krewkal"})
 
 
 class KeyStore(Protocol):
@@ -68,6 +72,8 @@ def parse_key_ref(ref: str) -> tuple[str, str]:
     match = KEY_REF.match(ref)
     if not match:
         raise JudgeError("no_key", "the key reference is not keychain:<service>/<account>")
+    if match.group(1) in RESERVED_SERVICES:
+        raise JudgeError("no_key", "the key reference names KrewKal's own keychain service")
     return match.group(1), match.group(2)
 
 

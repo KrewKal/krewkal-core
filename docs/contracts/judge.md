@@ -30,6 +30,8 @@ model = "<model id>"
 aws_profile = "default"
 ```
 
+A `key_ref` may not name KrewKal's own keychain service `dev.krewkal`, which holds the store, device and recorder keys. `judge add` refuses it, the config schema refuses it, and the adapters refuse it at call time (ADR 0020).
+
 - Profiles are added and changed only with `krewkal judge add|remove|set-key`, which need presence. The daemon re-reads the file only after those commands and writes a `tool.connected` record with the file hash in `krewkal.judge.config_sha256`. A hand edit is detected by hash on the next daemon start and turns all judges off until `krewkal judge list` is confirmed with presence.
 - Profile names match `^[a-z][a-z0-9_-]{0,31}$`.
 
@@ -59,7 +61,7 @@ aws_profile = "default"
 | `bedrock` | `bedrock-runtime.<region>.amazonaws.com` for the configured region |
 | `decider` | loopback only |
 
-- TLS with certificate verification is required for every host except loopback. Redirects are not followed (a 3xx is a judge error). A non-loopback host is resolved once; if any address is private, loopback, link-local, reserved, multicast or unspecified, the call is refused with `host_not_allowed`. The connection then goes to the checked address with the certificate verified against the host name, so a second DNS answer cannot move it.
+- TLS with certificate verification is required for every host except loopback. Redirects are not followed (a 3xx is a judge error). A non-loopback host is resolved once; if any address is not globally reachable (private, loopback, link-local, shared address space such as `100.64.0.0/10`, reserved, multicast or unspecified), the call is refused with `host_not_allowed`. The connection then goes to the checked address with the certificate verified against the host name, so a second DNS answer cannot move it.
 
 ## 4. What the judge sees and returns
 
