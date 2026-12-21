@@ -36,6 +36,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - `krewkal deny <approval_id>`; Confirm approvals write `approval.requested`, `approval.granted` and `approval.denied` records; the `recorder.verify` method.
 - Tool calls under a run are counted against its caps from the hook path.
 - End-to-end test of the phase 1 demo (`tests/e2e/test_phase1_demo.py`) and a new-user journey that installs the built wheel into a fresh virtual environment (`tests/journeys/test_new_user_phase1.py`).
+- Recording of the phase 1 demo in `videos/library/` (asciinema cast and MP4, presence in test mode), with the script that drives it and an offline cast-to-MP4 renderer; listed in `videos/library/MANIFEST.md`.
 
 ### Changed
 
