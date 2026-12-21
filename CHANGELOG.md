@@ -6,6 +6,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Added
 
+- `videos/library/MANIFEST.md`: a "Derived cuts" table that lists the teaser cut made from `phase1-demo.mp4`, with its source ranges and on-screen disclosure.
 - Repository layout, packaging (uv, Python 3.12) and a `krewkal --help` command.
 - CI: ruff, mypy, pytest with coverage, pip-audit and gitleaks on macOS and Linux.
 - Apache-2.0 licence, NOTICE, provenance record, security policy and contribution guide.
