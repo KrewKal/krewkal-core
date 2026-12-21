@@ -6,8 +6,8 @@ The file is ``<workspace>/.krewkal/policy.yml``. This module:
   (section 2), at most 256 KiB;
 - validates the parsed object against ``policy.schema.json``;
 - compiles every ``command`` pattern and refuses one that does not compile or that takes
-  longer than 5 ms on a 4 KiB test string (section 4.1); the timing runs in a child
-  interpreter with a hard timeout, so a runaway pattern cannot hang the daemon;
+  longer than 5 ms on a 4 KiB test string (section 4.1); the timing uses the ``regex``
+  engine's timeout, so a runaway pattern cannot hang the daemon;
 - hashes it: ``sha256:<hex>`` over the canonical JSON of the parsed document, so comments
   and formatting do not change the hash (section 3).
 
@@ -18,10 +18,6 @@ file during a run.
 from __future__ import annotations
 
 import hashlib
-import json
-import re
-import subprocess
-import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -29,11 +25,12 @@ from typing import Any
 import yaml
 
 from krewkal.core.schemas import problems
+from krewkal.policy.safe_regex import APPLY_BUDGET_S, PROBE, check_pattern
 from krewkal.recorder.canonical import canonical
 
 MAX_POLICY_BYTES = 256 * 1024
-PATTERN_BUDGET_S = 0.005
-PATTERN_PROBE = ("a" * 64 + " -" + "x" * 30 + " | ") * 43  # about 4 KiB, shell-like
+PATTERN_BUDGET_S = APPLY_BUDGET_S
+PATTERN_PROBE = PROBE  # about 4 KiB, shell-like
 POLICY_REL_PATH = ".krewkal/policy.yml"
 
 #: Written by ``krewkal init``. No rules yet; every built-in that has a mode stays shadow.
@@ -88,68 +85,27 @@ def _refuse_yaml_features(text: str) -> None:
         raise PolicyError([f"not valid YAML: {type(exc).__name__}"]) from exc
 
 
-# Runs in a separate interpreter so a pattern with catastrophic backtracking can be
-# stopped: Python's ``re`` cannot be interrupted inside one process.
-_PROBE_SCRIPT = """
-import json, re, sys, time
-job = json.load(sys.stdin)
-for pattern, flags in job["patterns"]:
-    started = time.perf_counter()
-    re.compile(pattern, flags).search(job["probe"])
-    print(json.dumps([pattern, time.perf_counter() - started]), flush=True)
-"""
-PROBE_TIMEOUT_S = 2.0
-
-
-def _probe_times(patterns: list[tuple[str, int]]) -> dict[tuple[str, int], float | None]:
-    """Seconds each pattern takes on :data:`PATTERN_PROBE`; None if it did not finish."""
-    times: dict[tuple[str, int], float | None] = dict.fromkeys(patterns)
-    if not patterns:
-        return times
-    job = json.dumps({"patterns": patterns, "probe": PATTERN_PROBE})
-    try:
-        proc = subprocess.run(  # noqa: S603  (this interpreter, fixed script)
-            [sys.executable, "-I", "-c", _PROBE_SCRIPT],
-            input=job,
-            capture_output=True,
-            text=True,
-            timeout=PROBE_TIMEOUT_S,
-            check=False,
-        )
-        output = proc.stdout
-    except subprocess.TimeoutExpired as exc:
-        raw = exc.stdout or ""
-        output = raw.decode("utf-8", "replace") if isinstance(raw, bytes) else raw
-    done = [json.loads(line) for line in output.splitlines() if line.strip()]
-    for (pattern, flags), (_, seconds) in zip(patterns, done, strict=False):
-        times[(pattern, flags)] = float(seconds)
-    return times
-
-
 def compile_patterns(doc: dict[str, Any]) -> list[str]:
     """Problems with ``command`` patterns: compile errors and slow patterns.
 
-    A pattern is slow when it takes longer than 5 ms on a 4 KiB test string, or does not
-    finish within :data:`PROBE_TIMEOUT_S` (policy.md section 4.1).
+    A pattern must compile with ``re`` and with the ``regex`` engine the decision engine
+    uses, and finish within 5 ms on a 4 KiB probe string (policy.md section 4.1). The
+    timing uses the ``regex`` timeout, so a runaway pattern is stopped rather than waited
+    for. See :mod:`krewkal.policy.safe_regex`.
     """
     found: list[str] = []
-    to_time: list[tuple[str, int]] = []
-    owner: dict[tuple[str, int], str] = {}
+    seen: set[tuple[str, bool]] = set()
     for rule in doc.get("rules", []):
         if rule.get("kind") != "command":
             continue
-        flags = int(re.IGNORECASE) if rule["match"].get("ignore_case") else 0
+        ignore_case = bool(rule["match"].get("ignore_case"))
         for pattern in rule["match"]["patterns"]:
-            try:
-                re.compile(pattern, flags)
-            except re.error as exc:
-                found.append(f"rule {rule['id']}: pattern does not compile: {exc}")
+            if (pattern, ignore_case) in seen:
                 continue
-            to_time.append((pattern, flags))
-            owner.setdefault((pattern, flags), str(rule["id"]))
-    for key, seconds in _probe_times(to_time).items():
-        if seconds is None or seconds > PATTERN_BUDGET_S:
-            found.append(f"rule {owner[key]}: pattern takes longer than 5 ms")
+            seen.add((pattern, ignore_case))
+            problem = check_pattern(pattern, ignore_case)
+            if problem:
+                found.append(f"rule {rule['id']}: {problem}")
     return found
 
 

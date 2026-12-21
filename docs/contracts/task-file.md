@@ -1,6 +1,6 @@
 # Task file
 
-Contract: task file format `code_task` and `sop`, front matter `krewkal` version 1. Schema: [`task-frontmatter.schema.json`](task-frontmatter.schema.json). Owner: policy. Status: built in `krewkal.core.task_loader` (format, required sections, front matter, size and control-character checks); used by `run start`.
+Contract: task file format `code_task` and `sop`, front matter `krewkal` version 1. Schema: [`task-frontmatter.schema.json`](task-frontmatter.schema.json). Owner: policy. Status: built in `krewkal.core.task_loader` (format, required sections, front matter, size and control-character checks, task text, acceptance criteria and reference paths in `krewkal.policy.acceptance`); used by `run start`. The task text, criteria and reference paths are stored with the run's start context.
 
 Every run is bound to one task file. The task file says what the agents are meant to do, and the optional front matter says what they may touch. KrewKal reads two formats from the Strands agent-sop project (Apache-2.0) and adds one front-matter block for the fields agent-sop does not have.
 
@@ -15,7 +15,7 @@ The layout defined by agent-sop's `code-task-generator.sop.md` ("Code Task Forma
 | `# Task: <name>` (first level-1 heading) | yes | `task.title` |
 | `## Description` | yes | task text for the off-task drift score |
 | `## Technical Requirements` | yes | task text |
-| `## Acceptance Criteria` | yes | task text; parsed into a list of criteria for the end-of-run check (P1) |
+| `## Acceptance Criteria` | yes | task text; each list item is a criterion for the advisory end-of-run check ([policy.md](policy.md) section 7) |
 | `## Background` | no | task text |
 | `## Dependencies` | no | ignored |
 | `## Implementation Approach` | no | task text |
@@ -30,7 +30,7 @@ Any file whose name ends in `.sop.md`, using the sections in agent-sop's `spec/a
 |---|---|---|
 | `# <title>` (first level-1 heading) | yes | `task.title` |
 | `## Overview` | yes | task text |
-| `## Steps` | yes | task text |
+| `## Steps` | yes | task text; each `###` step heading is a criterion for the advisory end-of-run check |
 | `## Parameters` | no | task text |
 | `## Examples`, `## Troubleshooting` | no | ignored |
 

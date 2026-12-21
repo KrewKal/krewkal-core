@@ -54,7 +54,7 @@ from typing import Any, Literal
 from krewkal.core.clock import Clock, SystemClock
 from krewkal.core.config import LoadedConfig, load_config
 from krewkal.core.errors import ApiError, ConfigError, KrewkalError
-from krewkal.core.handlers import EXTRA_HANDLERS, HookState
+from krewkal.core.handlers import EXTRA_HANDLERS, HookState, run_ended
 from krewkal.core.keychain import DEFAULT_SERVICE, SecretBackend, open_keychain
 from krewkal.core.paths import KrewkalHome, check_private
 from krewkal.core.peercred import PeerCred, peer_credentials
@@ -301,7 +301,10 @@ def _h_resume(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
 
 def _h_end(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
     run_id = str(_str_param(params, "run_id"))
-    return daemon.runs.end(run_id, _actor(daemon, ctx)).to_dict()
+    run = daemon.runs.end(run_id, _actor(daemon, ctx))
+    out = run.to_dict()
+    out["acceptance_check"] = run_ended(daemon, run)
+    return out
 
 
 CORE_HANDLERS: Mapping[str, Handler] = {

@@ -94,6 +94,8 @@ class Match:
     action: Action
     severity: Severity
     mode: Mode = "enforce"
+    detail: str = ""
+    """Content-free note on why it matched (for the record and the console)."""
 
 
 def rank(action: Action) -> int:

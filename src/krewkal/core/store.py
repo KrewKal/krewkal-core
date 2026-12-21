@@ -70,6 +70,18 @@ CREATE TABLE IF NOT EXISTS approved_policies (
     applied_at TEXT NOT NULL,
     doc BLOB NOT NULL
 );
+CREATE TABLE IF NOT EXISTS policy_versions (
+    root_sha256 TEXT NOT NULL,
+    sha256 TEXT NOT NULL,
+    policy_version INTEGER NOT NULL,
+    applied_at TEXT NOT NULL,
+    doc BLOB NOT NULL,
+    PRIMARY KEY (root_sha256, sha256)
+);
+CREATE TABLE IF NOT EXISTS run_contexts (
+    run_id TEXT PRIMARY KEY,
+    doc BLOB NOT NULL
+);
 CREATE TABLE IF NOT EXISTS content (
     rid INTEGER PRIMARY KEY,
     item_id TEXT NOT NULL UNIQUE,
@@ -329,6 +341,54 @@ class Store:
             " doc = excluded.doc",
             (policy.root_sha256, policy.sha256, policy.policy_version, policy.applied_at, doc),
         )
+        row_id = f"{policy.root_sha256}|{policy.sha256}"
+        self._db.execute(
+            "INSERT OR IGNORE INTO policy_versions(root_sha256, sha256, policy_version,"
+            " applied_at, doc) VALUES (?,?,?,?,?)",
+            (
+                policy.root_sha256,
+                policy.sha256,
+                policy.policy_version,
+                policy.applied_at,
+                self._seal("policy_versions", "doc", row_id, policy.doc),
+            ),
+        )
+
+    @_locked
+    def policy_version_doc(self, root_sha256: str, sha256: str) -> dict[str, Any] | None:
+        """A policy this workspace applied at some time, by its hash (run pinning)."""
+        row = self._db.execute(
+            "SELECT doc FROM policy_versions WHERE root_sha256 = ? AND sha256 = ?",
+            (root_sha256, sha256),
+        ).fetchone()
+        if row is None:
+            return None
+        doc: dict[str, Any] = self._open(
+            "policy_versions", "doc", f"{root_sha256}|{sha256}", bytes(row["doc"])
+        )
+        return doc
+
+    @_locked
+    def put_run_context(self, run_id: str, doc: dict[str, Any]) -> None:
+        """What a run started with besides the run object: resolved scope, egress,
+        freeze, channels and the task text, criteria and reference paths."""
+        blob = self._seal("run_contexts", "doc", run_id, doc)
+        self._db.execute(
+            "INSERT INTO run_contexts(run_id, doc) VALUES (?, ?)"
+            " ON CONFLICT(run_id) DO UPDATE SET doc = excluded.doc",
+            (run_id, blob),
+        )
+
+    @_locked
+    def run_context(self, run_id: str) -> dict[str, Any] | None:
+        """The stored start context of a run, or None."""
+        row = self._db.execute(
+            "SELECT doc FROM run_contexts WHERE run_id = ?", (run_id,)
+        ).fetchone()
+        if row is None:
+            return None
+        doc: dict[str, Any] = self._open("run_contexts", "doc", run_id, bytes(row["doc"]))
+        return doc
 
     @_locked
     def approved_policy(self, root_sha256: str) -> ApprovedPolicy | None:
@@ -454,6 +514,26 @@ class Store:
                     (
                         reseal("approved_policies", "doc", row["root_sha256"], bytes(row["doc"])),
                         row["root_sha256"],
+                    ),
+                )
+            for row in db.execute(
+                "SELECT root_sha256, sha256, doc FROM policy_versions"
+            ).fetchall():
+                row_id = f"{row['root_sha256']}|{row['sha256']}"
+                db.execute(
+                    "UPDATE policy_versions SET doc = ? WHERE root_sha256 = ? AND sha256 = ?",
+                    (
+                        reseal("policy_versions", "doc", row_id, bytes(row["doc"])),
+                        row["root_sha256"],
+                        row["sha256"],
+                    ),
+                )
+            for row in db.execute("SELECT run_id, doc FROM run_contexts").fetchall():
+                db.execute(
+                    "UPDATE run_contexts SET doc = ? WHERE run_id = ?",
+                    (
+                        reseal("run_contexts", "doc", row["run_id"], bytes(row["doc"])),
+                        row["run_id"],
                     ),
                 )
             db.execute("DELETE FROM content_fts")

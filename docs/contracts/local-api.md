@@ -1,6 +1,6 @@
 # Local API
 
-Contract: `krewkal.local_api/1`. Owner: core. Status: built for `daemon.health`, `agent.register`, `run.*`, `hook.decide`, `hook.context`, `approval.list|grant|deny`, `policy.status|apply`, `recorder.verify` and `doctor.fix` ([ADR 0012](../adr/0012-phase-1-integration.md)); the other methods answer `method_not_found` with `planned: true` until their owners register them. Design records: [ADR 0003](../adr/0003-local-daemon-and-unix-socket.md), [ADR 0006](../adr/0006-core-sockets-store-and-keys.md).
+Contract: `krewkal.local_api/1`. Owner: core. Status: built for `daemon.health`, `agent.register`, `run.*`, `hook.decide`, `hook.context`, `approval.list|grant|deny`, `policy.status|diff|apply`, `recorder.verify` and `doctor.fix` ([ADR 0012](../adr/0012-phase-1-integration.md)); the other methods answer `method_not_found` with `planned: true` until their owners register them. Design records: [ADR 0003](../adr/0003-local-daemon-and-unix-socket.md), [ADR 0006](../adr/0006-core-sockets-store-and-keys.md).
 
 The daemon `krewkald` serves one API on two Unix domain sockets: a decision socket for agent-side clients and an admin socket for the person's tools ([ADR 0006](../adr/0006-core-sockets-store-and-keys.md), threat model X5). The hook shim, the MCP server, the CLI, the SDK adapter and the console's server side all use it. Nothing listens on a TCP port except the console on 127.0.0.1 ([cli.md](cli.md) `console`), and the console talks to the same daemon in-process.
 
@@ -38,7 +38,7 @@ The daemon `krewkald` serves one API on two Unix domain sockets: a decision sock
 | `run.pause` | cli, console, mcp, sdk | optional | no | `{run_id, reason?}` | run |
 | `run.kill` | cli, console, mcp, sdk | optional | no | `{run_id, reason?}` | run |
 | `run.resume` | cli, console | no | yes | `{run_id}` | run |
-| `run.end` | cli, console | no | no | `{run_id}` | run |
+| `run.end` | cli, console | no | no | `{run_id}` | run, plus `acceptance_check {advisory, passed, criteria, covered, message}` (policy.md section 7) |
 | `post.create` | mcp, sdk | yes | no | `{post: post_input}` | `{post_id, thread_id, scan, redacted}` |
 | `inbox.read` | mcp, sdk | yes | no | `{cursor?, limit?, thread_id?}` | `{items, next_cursor, more, text}`; `text` starts with the preamble ([mcp-tools.md](mcp-tools.md) section 3) |
 | `lesson.keep` | mcp, sdk | yes | no | `{lesson}` | `{lesson_id, status: "proposed", scan}` |
@@ -49,7 +49,7 @@ The daemon `krewkald` serves one API on two Unix domain sockets: a decision sock
 | `approval.grant` | cli, console | no | yes | `{approval_id}` | `{approval_id, granted_at}` |
 | `approval.deny` | cli, console | no | no | `{approval_id}` | `{approval_id}` |
 | `policy.status` | all | optional | no | `{workspace}` | `{approved_sha256, file_sha256, policy_version, matches}` |
-| `policy.diff` | cli, console | no | no | `{workspace}` | `{added, removed, changed}` |
+| `policy.diff` | cli, console | no | no | `{workspace}` | `{added, removed, changed, settings, mode_changes, version, file_matches_approved, summary}` (policy.md section 3.1) |
 | `policy.apply` | cli, console | no | yes | `{workspace}` | `{policy_version, sha256}` |
 | `alert.list` | cli, console | no | no | `{run_id?, since?}` | `{items}` |
 | `recorder.verify` | cli, console | no | no | `{from_seq?, anchors: bool}` | verify report ([recorder.md](recorder.md) section 7) |

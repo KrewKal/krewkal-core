@@ -1,6 +1,6 @@
 # CLI
 
-Contract: `krewkal` command line. Owner: cli. Status: partly built: `init` (with `--no-service` and `--insecure-file-keys`), `run start|status|pause|kill|resume|end`, `policy status|apply|check`, `approve`, `deny`, `verify`, `doctor` (first slice) and `hook`. The rest is planned. Integration decisions: [ADR 0012](../adr/0012-phase-1-integration.md).
+Contract: `krewkal` command line. Owner: cli. Status: partly built: `init` (with `--no-service` and `--insecure-file-keys`), `run start|status|pause|kill|resume|end`, `policy status|diff|apply|check`, `approve`, `deny`, `verify`, `doctor` (first slice) and `hook`. The rest is planned. Integration decisions: [ADR 0012](../adr/0012-phase-1-integration.md).
 
 All commands talk to the daemon over the local socket ([local-api.md](local-api.md)) except `hook` (the shim), `verify <bundle>` (offline) and `doctor` without `--fix` (which must work when the daemon is broken). `init` first creates `$KREWKAL_HOME` and starts the daemon, then does every step that needs presence (creating the signing key, applying the starter policy) through the socket like any other command.
 
