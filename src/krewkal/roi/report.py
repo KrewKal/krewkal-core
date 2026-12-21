@@ -354,9 +354,9 @@ def headline(doc: dict[str, Any]) -> list[str]:  # noqa: PLR0912 - one sentence 
     drift = sum(i["count"] for i in runs["items"] if i["key"].endswith("drift_threshold"))
     if drift:
         lines.append(f"{_plural(drift, 'run')} paused because agents drifted off task.")
-    other_runs = runs["count"] - drift
-    if other_runs:
-        lines.append(f"{_plural(other_runs, 'run')} paused or stopped for other reasons.")
+    for item in runs["items"]:
+        if not item["key"].endswith("drift_threshold"):
+            lines.append(f"{_plural(item['count'], 'run')} {item['label']}.")
     caps = _section(doc, "caps")["count"]
     if caps:
         lines.append(f"Caps were hit {_plural(caps, 'time')}.")

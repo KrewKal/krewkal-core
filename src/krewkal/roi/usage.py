@@ -83,8 +83,10 @@ def agent_label(record: dict[str, Any]) -> str:
     """``<tool>/<agent id>`` for a usage record; the main agent is ``main``."""
     actor = record.get("actor", {})
     attrs = record.get("attrs", {})
-    tool = str(actor.get("tool") or "unknown")
-    return f"{tool}/{attrs.get('gen_ai.agent.id', 'unknown')}"
+    tool = str(actor.get("tool") or "")
+    if not tool and attrs.get("krewkal.usage.source") == "claude_code_transcript":
+        tool = "claude_code"
+    return f"{tool or 'unknown'}/{attrs.get('gen_ai.agent.id', 'unknown')}"
 
 
 def cost_section(
