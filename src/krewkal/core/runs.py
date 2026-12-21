@@ -132,6 +132,17 @@ def _is_within(path: str, root: str) -> bool:
     return p == r or p.startswith(r + os.sep)
 
 
+SESSION_META_PREFIX = "hook_session:"
+
+
+def _session_key(tool: str, session_id: str | None) -> str | None:
+    """Store key of a hook session's run binding; None for an unnamed session."""
+    if not session_id or session_id == "unknown":
+        return None
+    digest = hashlib.sha256(f"{tool}\x00{session_id}".encode()).hexdigest()
+    return SESSION_META_PREFIX + digest
+
+
 def root_sha256(root: str) -> str:
     """SHA-256 of the workspace root path bytes (run.schema.json ``root_sha256``)."""
     return "sha256:" + hashlib.sha256(os.fsencode(root)).hexdigest()
@@ -656,6 +667,31 @@ class RunManager:
             latest = max(covering, key=rank)
             stopped = latest.state in (RunState.KILLED, RunState.EXPIRED)
             return latest if stopped else None
+
+    def run_for_hook(self, cwd: str, tool: str, session_id: str | None) -> Run | None:
+        """The run that governs a hook call (run.md section 3, step 3), refreshed, or None.
+
+        A session joins a run when it calls in from the run's workspace, and the binding
+        is kept in the store. Later calls from that session stay with the run wherever the
+        session's working directory moves, so an agent cannot leave a paused or killed run
+        (or its caps) with ``cd /tmp``. A live run covering ``cwd`` wins and rebinds the
+        session; a run that ended normally releases it. Sessions the tool does not name
+        (``unknown``) are never bound, so unrelated sessions are never mixed up.
+        """
+        key = _session_key(tool, session_id)
+        with self.store.lock:
+            here = self.run_at(cwd)
+            if here is not None and here.state in LIVE:
+                if key is not None and self.store.meta_get(key) != here.run_id:
+                    self.store.meta_set(key, here.run_id)
+                return here
+            bound_id = self.store.meta_get(key) if key is not None else None
+            bound = self.store.get_run(bound_id) if bound_id else None
+            if bound is not None:
+                bound = self.refresh(bound)
+                if bound.state is not RunState.ENDED:
+                    return bound
+            return here
 
     def _run_for_cwd(self, cwd: str) -> Run:
         matches = [

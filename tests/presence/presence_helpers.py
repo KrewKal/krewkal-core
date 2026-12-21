@@ -118,18 +118,21 @@ class StepClock:
         self.value += delta
 
 
-def make_daemon(env: Env, clock: StepClock | None = None) -> Daemon:
+def make_daemon(
+    env: Env, clock: StepClock | None = None, secrets: MemorySecrets | None = None
+) -> Daemon:
     """A core daemon (not started) using test-mode presence (rules in ``testmode``).
 
     Records go to an in-memory sink and secrets to an in-memory backend, so the OS
-    keychain is never touched. Use :func:`serving` to start and stop it.
+    keychain is never touched. Pass the same ``secrets`` to reopen a home after a stop.
+    Use :func:`serving` to start and stop it.
     """
     return Daemon(
         env.kk_home,
         presence=SeamChecker(env.kk_home.root, provider=None, result_type=PresenceResult),
         records=MemoryRecordSink(),
         clock=clock,
-        secret_backend=MemorySecrets(),
+        secret_backend=secrets if secrets is not None else MemorySecrets(),
         user_home=str(env.home),
     )
 

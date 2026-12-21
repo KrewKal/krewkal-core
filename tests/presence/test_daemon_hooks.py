@@ -24,6 +24,7 @@ from krewkal.core.daemon import Daemon
 from krewkal.core.errors import ApiError
 from krewkal.core.seams import MemoryRecordSink
 from krewkal.policy.policy_file import POLICY_REL_PATH
+from tests.core.core_helpers import MemorySecrets
 from tests.presence.presence_helpers import (
     Env,
     StepClock,
@@ -85,15 +86,23 @@ def _start(daemon: Daemon, env: Env, task: str | None = None) -> dict[str, Any]:
     return run
 
 
-def _hook(daemon: Daemon, env: Env, command: str = "ls", **tool_input: Any) -> dict[str, Any]:
+def _hook(
+    daemon: Daemon,
+    env: Env,
+    command: str = "ls",
+    *,
+    cwd: Path | None = None,
+    session: str = "s1",
+    **tool_input: Any,
+) -> dict[str, Any]:
     event = {
         "schema": "krewkal.hook_event/1",
         "event": "pre_tool",
         "path": "policy",
         "tool": "claude_code",
-        "session_id": "s1",
+        "session_id": session,
         "agent_id": "main",
-        "cwd": str(env.workspace),
+        "cwd": str(cwd or env.workspace),
         "tool_name": "shell",
         "tool_name_raw": "Bash",
         "tool_input": {"command": command, **tool_input},
@@ -267,6 +276,42 @@ def test_kill_file_seen_by_daemon_latches_run(daemon: Daemon, env: Env) -> None:
     after = daemon.runs.get(run["run_id"])
     assert (after.state.value, after.state_reason.value) == ("killed", "kill_file")
     assert _hook(daemon, env)["outcome"] == "deny"
+
+
+def test_session_that_leaves_the_workspace_stays_in_its_run(daemon: Daemon, env: Env) -> None:
+    """run.md section 3 step 3: a session maps to its run, wherever its cwd moves."""
+    elsewhere = env.base / "elsewhere"
+    elsewhere.mkdir()
+    run = _start(daemon, env)
+    assert _hook(daemon, env)["outcome"] == "proceed"
+    _call(daemon, "run.pause", run_id=run["run_id"])
+    assert _hook(daemon, env, cwd=elsewhere)["outcome"] == "deny"
+    _call(daemon, "run.kill", run_id=run["run_id"])
+    assert _hook(daemon, env, cwd=elsewhere)["outcome"] == "deny"
+    # A session that never called from the workspace is not part of the run.
+    assert _hook(daemon, env, cwd=elsewhere, session="other")["outcome"] == "proceed"
+
+
+def test_session_binding_survives_a_daemon_restart(env: Env) -> None:
+    elsewhere = env.base / "elsewhere"
+    elsewhere.mkdir()
+    secrets = MemorySecrets()
+    with serving(make_daemon(env, secrets=secrets), env.workspace) as first:
+        run = _start(first, env)
+        assert _hook(first, env)["outcome"] == "proceed"
+        _call(first, "run.kill", run_id=run["run_id"])
+    with serving(make_daemon(env, secrets=secrets)) as second:
+        assert _hook(second, env, cwd=elsewhere)["outcome"] == "deny"
+
+
+def test_session_counts_against_caps_outside_the_workspace(daemon: Daemon, env: Env) -> None:
+    elsewhere = env.base / "elsewhere"
+    elsewhere.mkdir()
+    run = _start(daemon, env)
+    assert _hook(daemon, env)["outcome"] == "proceed"
+    before = daemon.runs.get(run["run_id"]).counters.tool_calls
+    assert _hook(daemon, env, cwd=elsewhere)["outcome"] == "proceed"
+    assert daemon.runs.get(run["run_id"]).counters.tool_calls == before + 1
 
 
 def test_end_then_no_run(daemon: Daemon, env: Env) -> None:

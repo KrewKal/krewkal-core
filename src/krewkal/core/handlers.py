@@ -278,8 +278,14 @@ def hook_decide(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
         )
         return decision
     cwd = os.path.normpath(event["cwd"])
-    killed = kill_reason(str(daemon.home.root), cwd) is not None
-    run = daemon.runs.run_at(cwd)
+    home = str(daemon.home.root)
+    session = event.get("session_id")
+    run = daemon.runs.run_for_hook(
+        cwd, str(event.get("tool")), session if isinstance(session, str) else None
+    )
+    killed = kill_reason(home, cwd) is not None or (
+        run is not None and kill_reason(home, run.workspace_root) is not None
+    )
     view = None
     matches: tuple[Any, ...] = ()
     if run is not None:
