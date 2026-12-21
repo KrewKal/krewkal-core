@@ -28,6 +28,9 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - Decision engine first slice: run-state checks, `builtin.self_protection` and `builtin.team_inbox_write`, Strands-aligned composition, Confirm approvals bound to the request hash.
 - Daemon slice with separate decision and admin sockets (ADR 0008), and CLI commands `run start|status|pause|kill|resume|end`, `approve`, `verify` and `doctor`.
 - Shim latency benchmark with results in `proof/benchmarks/`.
+- Safety checks design (`docs/contracts/safety-checks.md`) and ADR 0011, written from public sources only.
+- Safety checks in `src/krewkal/guard/`: injection-pattern families, encoded-text and high-entropy detection with re-scanning of decoded payloads, invisible, bidi, tag and look-alike character checks, a secret scanner with redaction, the post `scan` result shape and the quoted delivery format.
+- Labelled safety-check corpus in `proof/safety-corpus/` with development and held-out splits, and an evaluation report on our own test set in `proof/safety-checks-eval.md`.
 
 ### Changed
 

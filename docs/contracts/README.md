@@ -19,11 +19,12 @@ These files define the formats and interfaces that the phase 1 to 4 work builds 
 | [Judge](judge.md): adapters, refusals, verdict, decider | `krewkal.judge/1` | [judge-verdict.schema.json](judge-verdict.schema.json) | judge |
 | [Box](box.md): profile generation, telemetry off, deny ingest | `krewkal.box/1` | | integrations |
 | [Human presence](human-presence.md): which actions, macOS and Linux | `krewkal.presence/1` | | core |
+| [Safety checks](safety-checks.md): families, encoding and Unicode checks, secret scan, verdicts, quoted delivery | (no data format) | | guard |
 | [User config](user-config.md): `config.toml` judge profiles, anchor remote, presence fallback, Box packs | `krewkal.config/1` | [user-config.schema.json](user-config.schema.json) | core |
 
 Shared definitions (ids, timestamps, hashes, caps, globs, host patterns) are in [common.schema.json](common.schema.json). Examples used by the tests are in [examples/](examples/).
 
-Design records: [ADR 0003](../adr/0003-local-daemon-and-unix-socket.md) (daemon and socket), [ADR 0004](../adr/0004-decision-engine.md) (decision engine), [ADR 0005](../adr/0005-phase-0-review-fixes.md) (phase 0 review fixes), [ADR 0006](../adr/0006-core-sockets-store-and-keys.md) (split sockets, encrypted store, keys and run rules).
+Design records: [ADR 0003](../adr/0003-local-daemon-and-unix-socket.md) (daemon and socket), [ADR 0004](../adr/0004-decision-engine.md) (decision engine), [ADR 0005](../adr/0005-phase-0-review-fixes.md) (phase 0 review fixes), [ADR 0006](../adr/0006-core-sockets-store-and-keys.md) (split sockets, encrypted store, keys and run rules), [ADR 0007](../adr/0007-recorder-implementation.md) (recorder), [ADR 0008](../adr/0008-split-decision-and-admin-sockets.md) (split sockets, presence branch view), [ADR 0009](../adr/0009-human-presence-implementation.md) (human presence and test mode), [ADR 0010](../adr/0010-hook-shim-and-first-decision-slice.md) (hook shim and first decision slice), [ADR 0011](../adr/0011-safety-checks.md) (safety checks).
 
 ## Conventions
 
@@ -43,4 +44,4 @@ Design records: [ADR 0003](../adr/0003-local-daemon-and-unix-socket.md) (daemon 
 3. Update the schema, the examples and `tests/test_contract_schemas.py` in the same pull request.
 4. The recorder formats (`krewkal.record`, `krewkal.checkpoint`, `krewkal.key`, `krewkal.bundle`) are never changed in place: old chains must keep verifying.
 
-Clean-room parts ([ADR 0002](../adr/0002-clean-room-and-licence.md)) are designed here before any code is written. The recorder format and signing in [recorder.md](recorder.md) are such a design. The safety-check pattern families and the encoding detector get their own design file before phase 2 code starts.
+Clean-room parts ([ADR 0002](../adr/0002-clean-room-and-licence.md)) are designed here before any code is written. The recorder format and signing in [recorder.md](recorder.md) are such a design. The safety-check pattern families and the encoding detector are designed in [safety-checks.md](safety-checks.md).

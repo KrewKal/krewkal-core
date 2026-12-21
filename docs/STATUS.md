@@ -30,6 +30,8 @@ The core package (daemon, run object, store, keys) is built and tested. This rep
 | board (posts, inbox, lessons) | planned | |
 | recorder (chain, checkpoints, anchor, verify, bundles) | built, tested | Clean-room implementation of `recorder.md`. Tamper and property-based tests; anchor tested against a local bare repository only, no hosted remote yet. Not built: new chain segment after corruption, anchor credential from the keychain, bundle encryption (P1). Not yet wired into a daemon |
 | guard (safety checks) | planned | Injection families and base64 detector are clean-room rewrites |
+| recorder (chain, checkpoints, anchor, verify, bundles) | planned | Chain format and signer are clean-room rewrites |
+| guard (safety checks) | built, tested | Clean-room design in `docs/contracts/safety-checks.md`. Held-out results on our own single-author test set are in `proof/safety-checks-eval.md`. Thresholds unmeasured; not yet wired to the board |
 | judge (anthropic, openai_compatible, bedrock, decider) | planned | Off by default |
 | connectors (Claude Code, Codex, Cursor, Kiro, Kiro Crew) | planned | No tool is live-tested in this repository yet |
 | mcp server | planned | |

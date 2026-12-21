@@ -31,3 +31,6 @@ videos/scratch/
 
 # Test tools
 .hypothesis/
+
+# Generated corpus files (built by proof/safety-corpus/build.py; values would trip secret scanners)
+proof/safety-corpus/*.jsonl
