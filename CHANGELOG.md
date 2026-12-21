@@ -12,10 +12,6 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - `krewkal judge list|add|remove|set-key|test` and `krewkal judge decider install|serve|stop|status`: config changes and key storage through the daemon with presence; decider installed into an isolated venv from a hash-locked requirements file, weights hashed and re-checked before each offline serve, port owner checked.
 - Live evidence in `proof/live/`: a Claude Code run on Bedrock inside Box with the KrewKal shim and a signed chain, and a smoke run of the Bedrock and decider judges on synthetic posts.
 
-### Fixed
-
-- The Box shim launcher exits 2 on the policy path when KrewKal cannot be imported; exit 1 would have let Claude Code run the tool.
-
 - Repository layout, packaging (uv, Python 3.12) and a `krewkal --help` command.
 - CI: ruff, mypy, pytest with coverage, pip-audit and gitleaks on macOS and Linux.
 - Apache-2.0 licence, NOTICE, provenance record, security policy and contribution guide.
@@ -68,9 +64,20 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - `krewkal init` connects every agent tool it finds in the same step (`--no-connect`, `--tools`).
 - `krewkal doctor` reports each tool's level and findings (`disableAllHooks`, plugin pin, double registration, missing `failClosed`, Kiro default agent and untrusted workspace, Codex trust); `doctor --fix` re-runs connect for the connected tools.
 - Live connector run in `proof/live/`: a policy deny and a kill each blocked a real tool call in Claude Code, Kiro CLI (v2 and v3), Kiro Crew and the Cursor CLI.
+- Phase 2 integration (ADR 0019): policy, board, connectors, Box and judges merged; ADRs renumbered 0015 to 0018 in merge order.
+- Drift rules run on every board post, so an enforce drift rule can pause or kill a run from posts (`post.create`), not only from PostToolUse writes.
+- The post judge: when the run's policy names `judge.posts.profile`, the judge reviews each post before it is stored; a `high` verdict stores it withheld (`withheld: judge`), a judge error delivers it with `judge="pending"`, and a missing profile turns the judge off for the run with one `judge_profile_missing` alert.
+- The end-of-run acceptance check reads the text of the run's posts that are not withheld, besides written paths.
+- `krewkal connect` writes the KrewKal MCP server entry for each tool, now that `krewkal mcp` exists.
+- `release/install.sh`: installs KrewKal into its own environment with `uv tool install`.
+- `tests/e2e/test_multiagent_run.py`: three agents through real `krewkal mcp` processes, an injected post withheld for every reader, a drift seed that pauses the run, resume with presence, verify and tamper detection.
+- `tests/journeys/test_new_user_claude_code.py` (opt-in, `KREWKAL_LIVE=1`): install from the wheel with the script, `init` with Claude Code, a run, real headless Claude Code on Bedrock whose subagent's blocked command is denied, then verify. One run's evidence in `proof/live/2026-12-21-claude-subagent/`.
+- Recorded clips in `videos/library/` with manifest rows: install and init, Claude Code subagents with a denied command, a drift seed paused and resumed, verify and tamper detection.
 
 ### Changed
 
+- Daemon methods are registered in one place, `krewkal.core.registry`, which refuses a method name defined twice or one missing from the local API contract.
+- A run's start limits are kept only in the encrypted run context; the board's separate `run_scope:` key is gone.
 - Contracts, trust boundary, threat model and proof plan updated from the live tool spikes (ADR 0014): per-tool failure behaviour, Kiro Crew moves from advisory to guarded, Kiro CLI v2 and v3 engines with exit 2 as the only deny that works on both, Cursor `failClosed` and CLI events, Box native-tool gap, stdin-less shim transport and OTLP deny records, decider licence (Apache-2.0), measured Mac latency and verdict tie-break order.
 - Shim tool names: Claude Code MCP calls are classified by the `mcp_server` field; Kiro v3 names (`read_file`, `str_replace`, `web_fetch`, `invoke_sub_agent`, `mcp_<server>_<tool>`) and v2 event names; Cursor `Task` and `MCP:<tool>`.
 
@@ -91,6 +98,10 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Fixed
 
+- The Box shim launcher exits 2 on the policy path when KrewKal cannot be imported; exit 1 would have let Claude Code run the tool.
+- Decision records carry `gen_ai.agent.id` and, where reported, `gen_ai.agent.name`, so the recorder tells a subagent's call from the lead's.
+- The decider serve tests' stand-in server no longer does a reverse name lookup before listening, which timed them out on the hosted macOS runner.
+- Two made-up judge test keys in history are listed in `.gitleaksignore` by fingerprint.
 - The hook shim never writes stdout that is not a JSON object with exit 0 where the tool reads JSON, and a failed stdout write on the policy path becomes stderr plus exit 2. Claude Code runs the tool on non-JSON stdout at exit 0 even with `onFailure: "block"` (ADR 0014).
 
 - Hook calls from a session that joined a run stay with that run when the session's working directory leaves the workspace, so `cd /tmp` no longer escapes a kill, a pause, the caps or the policy rules (ADR 0013).
