@@ -77,6 +77,7 @@ from krewkal.core.store import Store, open_store
 from krewkal.core.task_loader import DefaultTaskLoader
 from krewkal.judge.envguard import refused_variables
 from krewkal.policy.approvals import ApprovalStore
+from krewkal.roi.handlers import ROI_METHODS
 
 log = logging.getLogger("krewkald")
 
@@ -172,6 +173,7 @@ METHODS: Mapping[str, MethodSpec] = {
         _spec("recorder.anchor_set", _CLI),
         _spec("recorder.anchor_push", _ADMIN),
         _spec("recorder.anchor_status", _ADMIN),
+        *(_spec(name, who) for name, who in ROI_METHODS),
     )
 }
 

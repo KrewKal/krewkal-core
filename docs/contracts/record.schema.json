@@ -24,7 +24,8 @@
         "lesson.kept", "lesson.promoted", "lesson.rejected", "lesson.recalled",
         "policy.applied", "approval.requested", "approval.granted", "approval.denied",
         "presence.checked", "key.rotated", "checkpoint", "anchor.pushed", "anchor.failed",
-        "judge.verdict", "judge.error", "box.denied", "export.created", "tool.connected"
+        "judge.verdict", "judge.error", "box.denied", "export.created", "tool.connected",
+        "usage.recorded", "trial.started", "trial.ended"
       ]
     },
     "actor": {

@@ -1,0 +1,27 @@
+{
+  "what": "Run cost tracking checked against Claude Code's own accounting, one live session",
+  "date": "2026-12-21",
+  "commit": "3c8b5f2",
+  "machine": "Apple M4 Pro, macOS 15.7, Python 3.12.11",
+  "tool": "Claude Code 2.1.353, headless (-p), Amazon Bedrock us-east-1; Claude Code reported that Opus 5.5 was not available and used claude-opus-4-6 (us.anthropic.claude-opus-4-6-v1)",
+  "setup": "Throwaway HOME under /tmp. krewkal init --no-service, presence in TEST MODE, one enforced command rule (rm -rf), run started from a task file. Claude Code hooks in the temp HOME settings: PreToolUse -> krewkal hook (policy path), Stop and SubagentStop -> krewkal hook (observe path). Prompt: run 'mkdir -p junk && rm -rf junk', then start one subagent that replies pong.",
+  "krewkal": {
+    "source": "krewkal report --json, usage.total (latest usage.recorded per transcript and model, main session plus one subagent)",
+    "input_tokens": 11,
+    "output_tokens": 1384,
+    "cache_read_tokens": 93018,
+    "cache_write_tokens": 14521,
+    "cost_usd_micros": 171919,
+    "agents": 2
+  },
+  "claude_code": {
+    "source": "claude -p --output-format json, modelUsage[us.anthropic.claude-opus-4-6-v1] and total_cost_usd",
+    "input_tokens": 11,
+    "output_tokens": 1384,
+    "cache_read_tokens": 93018,
+    "cache_write_tokens": 14521,
+    "cost_usd": 0.17192025
+  },
+  "result": "Token counts identical in all four categories. Cost differs by 1.25 micro-USD, from KrewKal rounding down to whole micro-USD. The rm -rf call was denied by the shim inside the live session (1 blocked call in the report).",
+  "what_this_does_not_show": "One short session, one model, one machine. Both figures are list-price estimates; Bedrock bills at its own prices. Codex, Cursor and Kiro usage is not read. The hooks were written by hand, not by krewkal connect (not built). Presence was TEST MODE."
+}

@@ -27,7 +27,9 @@ from krewkal.core.paths import KrewkalHome
 from krewkal.recorder import Recorder, RecorderPaths
 
 #: Record types after which the chain head is signed at once.
-STATE_CHANGE_TYPES = frozenset({"run.started", "run.state_changed", "policy.applied"})
+STATE_CHANGE_TYPES = frozenset(
+    {"run.started", "run.state_changed", "policy.applied", "trial.started", "trial.ended"}
+)
 INCIDENT_TYPES = frozenset({"incident"})
 
 

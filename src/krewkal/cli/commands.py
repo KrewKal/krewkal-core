@@ -28,14 +28,15 @@ from krewkal.core.paths import KrewkalHome, atomic_write, check_private
 from krewkal.core.presence.macos_auth import is_dev_build
 from krewkal.core.presence.service import MemorySink, PresenceService, platform_provider
 from krewkal.core.presence.testmode import scripted_result
+from krewkal.roi import cli as roi_cli
 
 DESCRIPTION = (
     "Shared run memory, guardrails and a signed flight recorder for multi-agent coding workflows."
 )
 EPILOG = (
     "Built: init, connect, disconnect, uninstall, run, policy, approve, deny, board, "
-    "verify, doctor, hook, mcp, box, judge. Planned (docs/contracts/cli.md): alerts, "
-    "export, console, recorder. See docs/STATUS.md."
+    "verify, report, trial, doctor, hook, mcp, box, judge. Planned (docs/contracts/cli.md): "
+    "alerts, export, console, recorder. See docs/STATUS.md."
 )
 
 EXIT_OK, EXIT_FAILED, EXIT_USAGE, EXIT_UNREACHABLE, EXIT_PRESENCE, EXIT_REFUSED = 0, 1, 2, 3, 4, 5
@@ -131,6 +132,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("mcp", help="the stdio MCP server, started by agent tools: krewkal mcp --tool")
     _add_verify_and_doctor_parsers(sub, common)
     add_integration_parsers(sub, common)
+    roi_cli.add_parsers(sub, common)
 
     sub.add_parser(
         "hook",
@@ -790,6 +792,8 @@ def run_cli(argv: Sequence[str], stdout: TextIO | None = None, stderr: TextIO | 
         "doctor": cmd_doctor,
         "box": cmd_box,
         "judge": cmd_judge,
+        "report": roi_cli.cmd_report,
+        "trial": roi_cli.cmd_trial,
     }
     try:
         return handlers[args.command](args, home, out)

@@ -21,6 +21,7 @@ These files define the formats and interfaces that the phase 1 to 4 work builds 
 | [Human presence](human-presence.md): which actions, macOS and Linux | `krewkal.presence/1` | | core |
 | [Safety checks](safety-checks.md): families, encoding and Unicode checks, secret scan, verdicts, quoted delivery | (no data format) | | guard |
 | [User config](user-config.md): `config.toml` judge profiles, anchor remote, presence fallback, Box packs | `krewkal.config/1` | [user-config.schema.json](user-config.schema.json) | core |
+| [Reports](report.md): near-miss digest, run cost, shadow trials | `krewkal.report/1`, `krewkal.trial_report/1` | [report.schema.json](report.schema.json) | roi |
 
 Shared definitions (ids, timestamps, hashes, caps, globs, host patterns) are in [common.schema.json](common.schema.json). Examples used by the tests are in [examples/](examples/).
 
@@ -30,7 +31,7 @@ Design records: [ADR 0003](../adr/0003-local-daemon-and-unix-socket.md) (daemon 
 
 - **Schemas** are JSON Schema 2020-12 with `$id` under `https://krewkal.dev/schemas/`. Cross-file references are relative (`common.schema.json#/$defs/...`). Objects use `additionalProperties: false` unless a field is meant to be open.
 - **Versions.** Each contract has a format version in its `schema` value (`krewkal.<name>/<n>`). These are data-format versions so readers can tell formats apart; they are not product version numbers and do not appear in marketing.
-- **Ids** are a type prefix, `_`, and a 26-character ULID in Crockford base32 (`run_`, `post_`, `agt_`, `les_`, `rec_`, `dec_`, `apr_`, `alr_`, `chn_`, `bdl_`). `task_id` is derived ([task-file.md](task-file.md) section 4).
+- **Ids** are a type prefix, `_`, and a 26-character ULID in Crockford base32 (`run_`, `post_`, `agt_`, `les_`, `rec_`, `dec_`, `apr_`, `alr_`, `chn_`, `bdl_`, `trl_`). `task_id` is derived ([task-file.md](task-file.md) section 4).
 - **Times** are RFC 3339 UTC with `Z`, milliseconds optional.
 - **Hashes** are `sha256:` and 64 lowercase hex characters. Canonical JSON and domain prefixes are defined once in [recorder.md](recorder.md) section 3.
 - **No floats** in anything that is hashed or signed.

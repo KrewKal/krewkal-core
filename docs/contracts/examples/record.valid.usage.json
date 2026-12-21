@@ -1,0 +1,32 @@
+{
+  "actor": {
+    "agent_ref": "agt_01JF8Z0A1B2C3D4E5F6G7H8J9K",
+    "kind": "agent",
+    "tool": "claude_code"
+  },
+  "attrs": {
+    "gen_ai.agent.id": "a1",
+    "gen_ai.conversation.id": "sess-1",
+    "gen_ai.request.model": "claude-haiku-4-5",
+    "gen_ai.usage.input_tokens": 2000,
+    "gen_ai.usage.output_tokens": 200,
+    "krewkal.cost.price_table": "claude-api-list-2026-12-21",
+    "krewkal.cost.usd_micros": 3000,
+    "krewkal.transcript.path_sha256": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "krewkal.usage.cache_read_tokens": 0,
+    "krewkal.usage.cache_write_1h_tokens": 0,
+    "krewkal.usage.cache_write_tokens": 0,
+    "krewkal.usage.message_count": 3,
+    "krewkal.usage.source": "claude_code_transcript",
+    "krewkal.usage.tier": "base"
+  },
+  "chain_id": "chn_01MAC0PC8066YXZNGRA8BT2303",
+  "hash": "sha256:15a66eece02c24db5b07118a66fe33d394f9231695c3a66fdbc4cd8ab2c02dc8",
+  "prev": "sha256:67347fb05909b8a863dc998c0458a4dcc2fad38b7657003245d1ac8020ece448",
+  "record_id": "rec_01MAC0PH48J6Q6CEZ7PSF8D37D",
+  "run_id": "run_01JF8Z0A1B2C3D4E5F6G7H8J9K",
+  "schema": "krewkal.record/1",
+  "seq": 17,
+  "ts": "2026-12-21T10:00:05.000Z",
+  "type": "usage.recorded"
+}

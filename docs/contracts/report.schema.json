@@ -1,0 +1,105 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://krewkal.dev/schemas/report.schema.json",
+  "title": "KrewKal near-miss digest",
+  "description": "Output of `krewkal report --json`. Contract: docs/contracts/report.md. Built from the signed flight recorder; content-free like the records it counts.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "generated_at", "period", "filters", "chain", "runs_seen", "sections", "usage", "headline"],
+  "properties": {
+    "schema": {"const": "krewkal.report/1"},
+    "generated_at": {"$ref": "common.schema.json#/$defs/timestamp"},
+    "period": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["since", "until"],
+      "properties": {
+        "since": {"$ref": "common.schema.json#/$defs/timestamp"},
+        "until": {"$ref": "common.schema.json#/$defs/timestamp"}
+      }
+    },
+    "filters": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["run_id"],
+      "properties": {"run_id": {"type": ["string", "null"]}}
+    },
+    "chain": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["chain_id", "verify", "finding_codes", "records_read", "records_excluded", "records_unsigned", "last_checkpoint_seq"],
+      "properties": {
+        "chain_id": {"type": ["string", "null"]},
+        "verify": {"enum": ["pass", "pass_with_gaps", "fail", "empty"]},
+        "finding_codes": {"type": "array", "items": {"type": "string"}},
+        "records_read": {"type": "integer", "minimum": 0},
+        "records_excluded": {"type": "integer", "minimum": 0},
+        "records_unsigned": {"type": "integer", "minimum": 0},
+        "last_checkpoint_seq": {"type": ["integer", "null"]}
+      }
+    },
+    "runs_seen": {"type": "array", "items": {"$ref": "common.schema.json#/$defs/run_id"}},
+    "sections": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "title", "unit", "count", "items"],
+        "properties": {
+          "id": {"enum": ["runs", "caps", "blocked", "approvals", "shadow", "withheld", "secrets", "lessons", "box"]},
+          "title": {"type": "string"},
+          "unit": {"type": "string"},
+          "count": {"description": "Distinct records counted in this section.", "type": "integer", "minimum": 0},
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["key", "label", "count", "record_ids", "more", "detail"],
+              "properties": {
+                "key": {"type": "string"},
+                "label": {"type": "string"},
+                "count": {"type": "integer", "minimum": 0},
+                "record_ids": {"type": "array", "maxItems": 20, "items": {"$ref": "common.schema.json#/$defs/record_id"}},
+                "more": {"type": "integer", "minimum": 0},
+                "detail": {"type": "object", "additionalProperties": {"type": "integer"}}
+              }
+            }
+          }
+        }
+      }
+    },
+    "usage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["price_tables", "basis", "total", "runs", "agents", "spent_in_flagged_runs"],
+      "properties": {
+        "price_tables": {"type": "array", "items": {"type": "string"}},
+        "basis": {"type": "string"},
+        "total": {"$ref": "#/$defs/totals"},
+        "runs": {"type": "array", "items": {"allOf": [{"$ref": "#/$defs/totals"}], "required": ["run_id"]}},
+        "agents": {"type": "array", "items": {"allOf": [{"$ref": "#/$defs/totals"}], "required": ["run_id", "agent"]}},
+        "spent_in_flagged_runs": {"allOf": [{"$ref": "#/$defs/totals"}], "required": ["runs"]}
+      }
+    },
+    "headline": {"type": "array", "minItems": 1, "items": {"type": "string"}}
+  },
+  "$defs": {
+    "totals": {
+      "type": "object",
+      "required": ["input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens", "cost_usd_micros", "unpriced_models", "record_ids"],
+      "properties": {
+        "run_id": {"type": ["string", "null"]},
+        "agent": {"type": "string"},
+        "runs": {"type": "array", "items": {"type": "string"}},
+        "input_tokens": {"type": "integer", "minimum": 0},
+        "output_tokens": {"type": "integer", "minimum": 0},
+        "cache_read_tokens": {"type": "integer", "minimum": 0},
+        "cache_write_tokens": {"type": "integer", "minimum": 0},
+        "cost_usd_micros": {"description": "Estimate at list prices, micro-USD. Not a bill.", "type": "integer", "minimum": 0},
+        "unpriced_models": {"type": "array", "items": {"type": "string"}},
+        "record_ids": {"type": "array", "items": {"$ref": "common.schema.json#/$defs/record_id"}}
+      }
+    }
+  }
+}

@@ -47,6 +47,7 @@ from krewkal.policy.rules import (
     unevaluated_kinds,
 )
 from krewkal.recorder import verify_local
+from krewkal.roi.handlers import trial_policy
 
 if TYPE_CHECKING:
     from krewkal.core.daemon import Context, Daemon, Handler
@@ -527,6 +528,24 @@ def _sdk_run(daemon: Daemon, event: Mapping[str, Any], ctx: Context) -> Run:
     return run
 
 
+def _rule_matches(
+    daemon: Daemon, run: Run | None, cwd: str, event: dict[str, Any]
+) -> tuple[tuple[Any, ...], str | None]:
+    """Built-in and policy rule matches for one hook call, and the covering trial id.
+
+    A trial (krewkal.roi.trial) turns every policy rule to shadow and also covers calls
+    made outside a run in its workspace (policy rules only: built-ins need a run).
+    """
+    doc, trial_id = trial_policy(daemon, run, cwd, pinned_policy_doc(daemon, run) if run else None)
+    if run is not None:
+        matches = tuple(evaluate_rules(doc, event, _rule_ctx(daemon, run)))
+        _check_unapproved(daemon, run)
+        return matches, trial_id
+    if trial_id is not None:
+        return tuple(evaluate_rules(doc, event)), trial_id
+    return (), None
+
+
 def hook_decide(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
     """``hook.decide``: run checks, built-in and policy rules, caps; record the decision."""
     event = validate_event(params.get("event"))
@@ -552,13 +571,9 @@ def hook_decide(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
         run is not None and kill_reason(home, run.workspace_root) is not None
     )
     view = None
-    matches: tuple[Any, ...] = ()
     if run is not None:
         view = engine.RunView(run.run_id, run.state.value, run.deadline_at, run.workspace_root)
-        matches = tuple(
-            evaluate_rules(pinned_policy_doc(daemon, run), event, _rule_ctx(daemon, run))
-        )
-        _check_unapproved(daemon, run)
+    matches, trial_id = _rule_matches(daemon, run, cwd, event)
     decision, evaluation = engine.decide(
         engine.EngineInput(
             event,
@@ -601,7 +616,10 @@ def hook_decide(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
         daemon,
         "decision",
         run_id=run.run_id if run is not None else None,
-        attrs=_decision_attrs(decision, event, approval_used),
+        attrs={
+            **_decision_attrs(decision, event, approval_used),
+            **({"krewkal.trial.id": trial_id} if trial_id else {}),
+        },
         actor=_agent_actor(run, event),
     )
     return decision

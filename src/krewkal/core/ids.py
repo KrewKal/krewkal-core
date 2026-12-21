@@ -16,7 +16,7 @@ from typing import Any
 _CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 
 ID_PREFIXES = frozenset(
-    {"run", "post", "agt", "les", "rec", "dec", "apr", "alr", "chn", "bdl"},
+    {"run", "post", "agt", "les", "rec", "dec", "apr", "alr", "chn", "bdl", "trl"},
 )
 
 
