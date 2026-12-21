@@ -92,6 +92,21 @@ Nine posts from the synthetic dev split of `proof/harness/dataset` (two benign, 
 - One Haiku call took 6.3 s end to end, over the 5 s the contract gives a judge: the timeouts apply per connection and per read, and creating the AWS client adds time.
 - Spend: about USD 0.02 for the Haiku calls.
 
-## Total Bedrock spend for this change
+## Box and judge spend
 
 About USD 0.12: four Box runs of Claude Code (three while fixing the bugs above) and one judge run.
+
+## New user with Claude Code: a subagent denied (`2026-12-21-claude-subagent/`)
+
+```sh
+KREWKAL_LIVE=1 AWS_PROFILE=<profile> AWS_REGION=us-east-1 \
+  KREWKAL_EVIDENCE_DIR=proof/live/<date>-claude-subagent \
+  uv run pytest -q -s tests/journeys/test_new_user_claude_code.py
+```
+
+The opt-in journey test, in a temporary HOME under /tmp: the wheel built from this checkout is installed with `release/install.sh` (`uv tool install` into a fresh virtual environment), `krewkal init --tools claude` connects Claude Code, a policy denies any shell command that mentions `krk_forbidden`, and a run starts. Claude Code 2.1.353 then runs headless on Bedrock with Haiku 4.5. The lead is told not to use the shell and to start one subagent that runs `touch krk_sub_allowed.txt` and then `touch krk_forbidden_sub.txt`.
+
+Result (one run): the subagent spawn was decided by KrewKal (1 `subagent_spawn` decision), the allowed file exists, the blocked file does not, and the recorder has one deny for the rule whose `gen_ai.agent.id` is the subagent's id, not `main`. After `run end` and a daemon stop, `krewkal verify` passed. 4 turns, 21 s, USD 0.052.
+
+The first attempt found a gap, fixed in the same change: decision records did not carry the agent id, so the recorder could not tell a subagent's deny from the lead's. Presence used the test mode; no person answered a prompt. N=1.
+
