@@ -1,0 +1,21 @@
+{
+  "context_window": {
+    "context_window_size": 200000
+  },
+  "cwd": "/Users/dev/src/email-validator",
+  "hook_event_name": "PreToolUse",
+  "mcp_server": {
+    "name": "plugin:krewkal:krewkal",
+    "source": "plugin"
+  },
+  "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+  "permission_mode": "bypassPermissions",
+  "prompt_id": "fc8b13da-0001",
+  "session_id": "f14f4360-0001",
+  "tool_input": {
+    "text": "hi"
+  },
+  "tool_name": "mcp__plugin_krewkal_krewkal__post",
+  "tool_use_id": "toolu_bdrk_01",
+  "transcript_path": "/Users/dev/.claude/projects/p/t.jsonl"
+}

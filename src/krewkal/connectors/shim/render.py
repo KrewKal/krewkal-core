@@ -78,7 +78,8 @@ def deny_answer(tool: str, raw_event: str, message: str) -> Answer:
     if tool == "cursor":
         answer = {"permission": "deny", "agent_message": message, "user_message": message[:200]}
         return Answer(stdout=_dump(answer))
-    # Kiro CLI PreToolUse [verify] and PermissionRequest in every tool: stderr and exit 2.
+    # Kiro CLI and Kiro Crew PreToolUse (exit 2 blocks on both Kiro CLI engines; JSON deny
+    # works on v3 only) and PermissionRequest in every tool: stderr and exit 2.
     return Answer(stderr=message + "\n", code=2)
 
 

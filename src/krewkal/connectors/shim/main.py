@@ -13,13 +13,17 @@ guessed here):
 - **observe** never blocks.
 
 A kill file denies every policy event and suppresses context, without asking the daemon.
-The shim writes only the tool's answer to stdout; diagnostics go to
+The shim writes only the tool's answer to stdout, once and fully serialized. Claude Code
+treats stdout that is not JSON as plain-text success at exit 0, even with
+``onFailure: "block"`` (ADR 0014), so a JSON answer that is not valid JSON, or a write
+that fails, turns into stderr plus exit 2 on the policy path. Diagnostics go to
 ``$KREWKAL_HOME/logs/shim.log`` (0600). Each call is timed against the latency budget
 (decision.md section 8); a call over budget is logged.
 """
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import sys
@@ -229,17 +233,67 @@ def run(
         return 2
     home = resolve_home(args.get("home"), source)
     path = args["path"]
-    answer = _answer(args, home, path, stdin)
-    if answer.stdout:
-        stdout.write(answer.stdout)
-        stdout.flush()
-    if answer.stderr:
-        stderr.write(answer.stderr)
-        stderr.flush()
+    answer = checked_answer(args["tool"], path, _answer(args, home, path, stdin))
+    code = emit(answer, path, stdout, stderr)
+    if code != answer.code:
+        log(home, f"{path} {args['tool']} {args['raw_event']}: stdout write failed")
     elapsed_ms = (time.perf_counter() - started) * 1000
     if elapsed_ms > BUDGET_MS:
         log(home, f"budget {path} {args['tool']} {args['raw_event']}: {elapsed_ms:.1f} ms")
-    return answer.code
+    return code
+
+
+def _json_object(text: str) -> bool:
+    try:
+        return isinstance(json.loads(text), dict)
+    except ValueError:
+        return False
+
+
+def checked_answer(tool: str, path: str, answer: render.Answer) -> render.Answer:
+    """Never let stdout that the tool would read as plain text go out with exit 0.
+
+    Claude Code and Cursor read every hook answer as JSON, and Codex reads policy answers
+    as JSON. Plain stdout is only valid for Codex and Kiro context answers.
+    """
+    if answer.code != 0 or not answer.stdout:
+        return answer
+    wants_json = tool in ("claude_code", "cursor") or (tool == "codex" and path == "policy")
+    if not wants_json or _json_object(answer.stdout):
+        return answer
+    if path == "policy":
+        return render.Answer(stderr=render.FAIL_CLOSED_REASON + "\n", code=2)
+    return render.Answer()
+
+
+def emit(answer: render.Answer, path: str, stdout: IO[str], stderr: IO[str]) -> int:
+    """Write the answer in one piece and return the exit code.
+
+    If stdout cannot be written in full on the policy path, the call is denied with
+    stderr and exit 2, which every hooked tool reads as a block whatever stdout holds.
+    """
+    code = answer.code
+    if answer.stdout:
+        try:
+            stdout.write(answer.stdout)
+            stdout.flush()
+        except (OSError, ValueError):
+            _discard(stdout)
+            if path != "policy":
+                return 0
+            answer = render.Answer(stderr=render.FAIL_CLOSED_REASON + "\n", code=2)
+            code = 2
+    if answer.stderr:
+        with contextlib.suppress(OSError, ValueError):
+            stderr.write(answer.stderr)
+            stderr.flush()
+    return code
+
+
+def _discard(stream: IO[str]) -> None:
+    """Close a broken stdout so the interpreter does not flush it again at exit."""
+    with contextlib.suppress(OSError, ValueError):
+        stream.close()
 
 
 def main(argv: Sequence[str] | None = None) -> int:

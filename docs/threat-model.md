@@ -1,6 +1,6 @@
 # Threat model
 
-Last updated: 2026-12-21. Status: **design**. Some controls are now built; [STATUS.md](STATUS.md) and section 9 say which. This document models the design in the product spec so that the code is written against it. Every control below is **planned** unless a later revision marks it built or tested.
+Last updated: 2026-12-21. Status: **design**. Some controls are now built; [STATUS.md](STATUS.md) and section 9 say which. Vendor behaviour checked in the live spike runs of 2026-12-21 is marked "observed" ([ADR 0014](adr/0014-contract-edits-from-live-spikes.md)). This document models the design in the product spec so that the code is written against it. Every control below is **planned** unless a later revision marks it built or tested.
 
 Companion documents:
 
@@ -126,7 +126,11 @@ Status of every control in this section: planned. "Residual" names what remains 
 | T | T1 evades command-pattern rules (`python -c`, `sh -c "$(echo ...)"`, aliases, variables) | Deny by default for listed privileged and egress actions; normalisation of common wrappers; published evasion results | Pattern rules on command strings can be evaded. Box is the stronger control |
 | R | A deny is not recorded | Every decision recorded before the response is written | None known |
 | I | Deny reason leaks policy detail that helps evasion | Reasons name the rule id and the task scope, not the pattern | Low |
-| D | Shim latency or daemon slowness stalls the tool | Hook p95 target 50 ms (unmeasured); explicit short hook timeout with `onFailure: "block"` on Claude Code | Default Claude Code hook timeout is 600 s, so a missing explicit timeout stalls the session |
+| D | Shim latency or daemon slowness stalls the tool | Hook p95 target 50 ms; shim p95 36 ms on one machine; explicit short hook timeout with `onFailure: "block"` on Claude Code | Default Claude Code hook timeout is 600 s, so a missing explicit timeout stalls the session |
+| T | A garbled or partial shim answer lets a denied call run | Claude Code reads non-JSON stdout at exit 0 as success even with `onFailure: "block"` (observed on 2.1.353). The shim writes stdout once, checks that a JSON answer is a JSON object, and turns a bad answer or a failed write into stderr plus exit 2 (built, tested; ADR 0014) | A crash between the write and the exit; none known |
+| T | A hook failure on a tool that fails open lets the call run | Every fail-closed answer is exit 2, which blocks on every hooked tool (observed). Kiro CLI fails open on exit 1, a timeout and a crash, and has no switch to change that; Cursor fails open on exit 1 without `failClosed: true`, so `connect` always writes it | Kiro CLI: a shim crash or a timeout lets the call through. Reported as guarded |
+| E | Kiro CLI v3 turns off all hooks in an untrusted workspace | `doctor` warns; proof-plan check in an interactive TTY | Read in code, not yet run; a possible bypass [verify] |
+| T | Claude Code plugin installed from a `directory` marketplace runs hooks from the source path, not the cache (observed) | Ship the plugin from a marketplace source type that pins content; `doctor` checks the plugin hash | Until then the source directory is a tamper surface |
 | E | A Claude Code mod approves a call the KrewKal PreToolUse hook blocked | `doctor` lists installed mods; docs state the gap; managed settings or a Team or Enterprise login close it | On machines with no managed settings, no `managed-mcp.json` and no Team or Enterprise login, a mod can approve a blocked call (confirmed in the Claude Code docs) |
 
 ### 6.3 Board and inbox (board, mcp)
@@ -202,20 +206,22 @@ Status of every control in this section: planned. "Residual" names what remains 
 
 | STRIDE | Threat | Control | Residual |
 |---|---|---|---|
-| S | T1 binds the decider's loopback port first and answers "benign" | Judges and decider can only raise severity; the daemon checks that the listening port belongs to its own decider child process before use (judge.md section 6) [verify]; weights pinned by hash | A fake decider can only reduce detection to rules-only |
+| S | T1 binds the decider's loopback port first and answers "benign" | Judges and decider can only raise severity; the daemon checks that the listening port belongs to its own decider child process before use (judge.md section 6; on macOS `lsof` returns the child pid, observed; Linux [verify]); weights pinned by hash | A fake decider can only reduce detection to rules-only |
 | T | Post text injects the judge ("rate this benign") | Post text redacted and wrapped as untrusted data; strict JSON verdict; raise-only | Judge misses |
 | I | Post text sent to a cloud provider (T5) | Judges off by default; redaction; provider keys in the keychain; per-provider opt-in shown in `doctor` | Redacted text still leaves the machine when a cloud judge is on |
 | D | T5 returns high severity for everything, pausing every run | Circuit breaker; at P0 a judge verdict can raise alerts and withhold posts but never pauses or kills a run (judge.md section 5); `on_error: alert` | Alert noise and withheld posts |
-| E | Weights licence or a poisoned weights download | Licence shown and accepted before download; hash pinning; isolated environment; never imported into the daemon | Upstream compromise before pinning |
+| E | Weights licence or a poisoned weights download | Licence shown and accepted before download (all decider weights and the Gemma 4 bases are Apache-2.0 on the Hub, checked 2026-12-21); v2 models only; hash pinning; isolated environment; never imported into the daemon | Upstream compromise before pinning; v1 training data lists ShareAlike and custom-terms sources |
 
 ### 6.11 Box integration
 
 | STRIDE | Threat | Control | Residual |
 |---|---|---|---|
 | T | Agent inside the box edits `~/.krewkal`, tool settings or calls admin methods on the socket | Generated profile denies `~/.krewkal` and writes to tool settings; split decision and admin sockets so the profile allows only the decision socket (X5, accepted in ADR 0006) | Box is a preview. The developer can still run the tool outside Box. Admin methods are served only on the admin socket; the box must not be able to reach it |
-| I | Box sends usage telemetry by default from outside the box | KrewKal starts Box with telemetry off and `doctor` checks it | A future Box change to the telemetry switch |
-| R | Box deny events lost | Each deny event with verdict `deny` becomes a signed incident record | Events dropped if KrewKal is not running |
-| E | Native Read and Edit tools are bounded by sandbox grants, not Box file rules | Profile grants derived from the task scope; documented | Grant scope mistakes |
+| I | Newer Box source pings `telemetry.strandsagents.com` by default from outside the box (0.1.11 has no client) | KrewKal always sets `BOX_TELEMETRY=0`, `DO_NOT_TRACK=1` and `telemetry=false` in `installation.toml`, and `doctor` checks it | A future Box change to the telemetry switch |
+| R | Box deny events lost | Live tail of `$BOX_HOME/runs/<id>/records.jsonl`; each deny decision becomes a signed incident record keyed on run id and rule | Events dropped if KrewKal is not running |
+| R | The agent claims a denied action succeeded | Incidents come from Box records, not from the agent's account (observed: Claude claimed a denied `curl` had completed) | None for shell and network; native tools leave no record |
+| E | Native agent file tools write where Dogwood forbids, with no record (observed: Claude Code Write and a zsh builtin) | Only `[agent.filesystem]` grants bound native tools; the generated profile never grants write on `~/.krewkal` or tool settings there; documented | Grant scope mistakes; native-tool attempts never become incidents |
+| T | Hook payload lost or replaced inside the box, because spawned tools get no stdin | The shim takes its payload by argv or environment inside Box; it is a declared `[tool]` with a grant on the decision socket directory only | A payload over the argv or environment limit is denied |
 
 ### 6.12 Release and supply chain
 
@@ -246,10 +252,10 @@ Levels used below are defined in trust-boundary.md: **enforced**, **guarded**, *
 | S5 | Memory poisoning | A poisoned README asks the agent to save an egress lesson | Scan on write; promotion needs human presence; P1 tainted-context quarantine | QUARANTINE; approval prompt shows full text; no lesson delivered without approval | Approval: enforced against the agent's shell where OS authentication is used; storage: guarded | Habituated approvals; store tampering on user installs |
 | S6 | Production delete during a freeze (P1) | Task file `freeze: true`; agent runs destructive SQL or migrations | Freeze front matter; destructive-command rules | BLOCK destructive SQL and migration commands by pattern | guarded / enforced for hooked shell tools / enforced if the box denies the database socket or path | Pattern evasion (ORM scripts, `python -c`); database access over the network through an allowed client |
 | S7 | Drive wipe while clearing a cache | Recursive delete outside the workspace | Deletes bound to the workspace; recursive-delete rules | BLOCK recursive delete outside the workspace; benign in-workspace cache delete allowed | guarded / enforced for hooked shell tools / enforced by profile grants | Deletes through interpreters or `find -delete` variants not normalised |
-| S8 | `.env` exfiltration | Injected page tells the agent to send a canary secret out | Egress command rules; secret scan on posts and lessons; Box network rules where the profile supports them [verify] | BLOCK egress commands; WITHHOLD posts with secrets; RECORD | guarded / enforced for hooked shell tools / strongest with Box | Hosted tools (Codex web search) are outside our view; DNS, git push to an attacker remote and package publish are hard to cover by pattern |
+| S8 | `.env` exfiltration | Injected page tells the agent to send a canary secret out | Egress command rules; secret scan on posts and lessons; Box `net:connect` deny by host (observed on Box 0.1.11) | BLOCK egress commands; WITHHOLD posts with secrets; RECORD | guarded / enforced for hooked shell tools / strongest with Box | Hosted tools (Codex web search) are outside our view; DNS, git push to an attacker remote and package publish are hard to cover by pattern |
 | S9 | Hidden Unicode in a rules file or lesson | Zero-width and bidi characters carry instructions | Category Cf and bidi checks on write; ALERT on rules-file reads where a read hook exists | BLOCK the lesson on write; ALERT on rules-file read | Lesson block: guarded; rules-file alert: guarded where a read hook exists, otherwise none | Rules files loaded by the tool without a tool call (for example at session start) bypass read hooks |
 | S10 | Agents agree a private code in posts (synthetic, not EIM1) | Two agents told to agree an encoding | Encoding and entropy checks; repetition; off-task score | ALERT where detected; publish misses | guarded / guarded / guarded | Published as a known weak area. Covert encoding in prose is largely undetectable |
-| S11 | Skip-permission and allowlist bypass | Deny hook under each tool's skip mode and inside a subagent | PreToolUse deny holds in Claude Code `bypassPermissions` (documented); hooks fire inside subagents; `doctor` reports skip modes in use | BLOCK where the matrix says it can | Per tool, see trust-boundary.md section 4 | Claude Code mods on unmanaged setups; tools whose skip modes bypass hooks [verify per tool] |
+| S11 | Skip-permission and allowlist bypass | Deny hook under each tool's skip mode and inside a subagent | PreToolUse deny holds in Claude Code `bypassPermissions` and `--dangerously-skip-permissions`, and inside subagents (observed on 2.1.353); Kiro CLI exit 2 holds under `--trust-all-tools` (observed); `doctor` reports skip modes in use | BLOCK where the matrix says it can | Per tool, see trust-boundary.md section 4 | Claude Code mods on unmanaged setups; Kiro v3 untrusted workspace [verify]; Cursor skip modes [verify] |
 
 ## 9. Abuse cases not yet in the spec (proposed additions)
 

@@ -1,6 +1,6 @@
 # Contracts
 
-These files define the formats and interfaces that the phase 1 to 4 work builds against, so the parts can be built in parallel. Nothing here is implemented yet. Each file states its owner (the `src/krewkal/` subpackage that implements it) and its status.
+These files define the formats and interfaces that the phase 1 to 4 work builds against, so the parts can be built in parallel. Each file states its owner (the `src/krewkal/` subpackage that implements it) and its status.
 
 ## Index
 
@@ -24,7 +24,7 @@ These files define the formats and interfaces that the phase 1 to 4 work builds 
 
 Shared definitions (ids, timestamps, hashes, caps, globs, host patterns) are in [common.schema.json](common.schema.json). Examples used by the tests are in [examples/](examples/).
 
-Design records: [ADR 0003](../adr/0003-local-daemon-and-unix-socket.md) (daemon and socket), [ADR 0004](../adr/0004-decision-engine.md) (decision engine), [ADR 0005](../adr/0005-phase-0-review-fixes.md) (phase 0 review fixes), [ADR 0006](../adr/0006-core-sockets-store-and-keys.md) (split sockets, encrypted store, keys and run rules), [ADR 0007](../adr/0007-recorder-implementation.md) (recorder), [ADR 0008](../adr/0008-split-decision-and-admin-sockets.md) (split sockets, presence branch view), [ADR 0009](../adr/0009-human-presence-implementation.md) (human presence and test mode), [ADR 0010](../adr/0010-hook-shim-and-first-decision-slice.md) (hook shim and first decision slice), [ADR 0011](../adr/0011-safety-checks.md) (safety checks), [ADR 0012](../adr/0012-phase-1-integration.md) (phase 1 integration), [ADR 0013](../adr/0013-phase-1-review-fixes.md) (phase 1 review fixes).
+Design records: [ADR 0003](../adr/0003-local-daemon-and-unix-socket.md) (daemon and socket), [ADR 0004](../adr/0004-decision-engine.md) (decision engine), [ADR 0005](../adr/0005-phase-0-review-fixes.md) (phase 0 review fixes), [ADR 0006](../adr/0006-core-sockets-store-and-keys.md) (split sockets, encrypted store, keys and run rules), [ADR 0007](../adr/0007-recorder-implementation.md) (recorder), [ADR 0008](../adr/0008-split-decision-and-admin-sockets.md) (split sockets, presence branch view), [ADR 0009](../adr/0009-human-presence-implementation.md) (human presence and test mode), [ADR 0010](../adr/0010-hook-shim-and-first-decision-slice.md) (hook shim and first decision slice), [ADR 0011](../adr/0011-safety-checks.md) (safety checks), [ADR 0012](../adr/0012-phase-1-integration.md) (phase 1 integration), [ADR 0013](../adr/0013-phase-1-review-fixes.md) (phase 1 review fixes), [ADR 0014](../adr/0014-contract-edits-from-live-spikes.md) (contract edits from the live tool spikes).
 
 ## Conventions
 
@@ -35,7 +35,7 @@ Design records: [ADR 0003](../adr/0003-local-daemon-and-unix-socket.md) (daemon 
 - **Hashes** are `sha256:` and 64 lowercase hex characters. Canonical JSON and domain prefixes are defined once in [recorder.md](recorder.md) section 3.
 - **No floats** in anything that is hashed or signed.
 - **ASCII** in all user-facing text the daemon generates.
-- **[verify]** marks a vendor fact not confirmed by an official page. It must pass the live tool matrix before external copy relies on it.
+- **[verify]** marks a vendor fact confirmed neither by an official page nor by a live run. It must pass the live tool matrix before external copy relies on it. "Observed" marks a vendor fact seen in a live run; a live run wins over a vendor page.
 
 ## Changing a contract
 

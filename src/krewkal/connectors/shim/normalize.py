@@ -1,7 +1,8 @@
 """Map each tool's hook payload to one normalized event (hook-events.md sections 2 and 3).
 
-Stdlib only. Vendor facts marked [verify] in the contract are mapped here on the best
-available reading and must pass the live tool matrix before external copy relies on them.
+Stdlib only. Tool names and payload fields follow the live spike runs of 2026-12-21
+(ADR 0014) where a run covered them; the rest are best readings of the vendor pages and
+stay marked [verify] in the contract.
 """
 
 from __future__ import annotations
@@ -13,7 +14,7 @@ import time
 from typing import Any
 
 MAX_STRING = 8 * 1024
-TOOLS = ("claude_code", "codex", "cursor", "kiro_cli")
+TOOLS = ("claude_code", "codex", "cursor", "kiro_cli", "kiro_crew")
 PATHS = ("context", "policy", "observe")
 
 
@@ -57,14 +58,27 @@ _EVENTS: dict[str, dict[str, str]] = {
         "postToolUse": "post_tool",
         "stop": "stop",
     },
+    # Kiro CLI v3 (KAS) uses PascalCase names; v2 uses camelCase in agent files. The
+    # connector passes the v3 name for both, and the v2 names are accepted as aliases.
     "kiro_cli": {
         "SessionStart": "session_start",
         "AgentSpawn": "session_start",
+        "agentSpawn": "session_start",
         "PreToolUse": "pre_tool",
+        "preToolUse": "pre_tool",
         "PermissionRequest": "permission_request",
         "PostToolUse": "post_tool",
+        "postToolUse": "post_tool",
+        "UserPromptSubmit": "user_prompt",
+        "userPromptSubmit": "user_prompt",
+        "Stop": "stop",
+        "stop": "stop",
         "SubagentStop": "subagent_stop",
         "SessionEnd": "session_end",
+    },
+    # Kiro Crew 0.13.1: one blocking PreToolUse hook in <KIROCREW_HOME>/hooks.json.
+    "kiro_crew": {
+        "PreToolUse": "pre_tool",
     },
 }
 
@@ -85,7 +99,8 @@ _CLAUDE_TOOLS = {
     "SendMessage": "send_message",
 }
 _CODEX_TOOLS = {"Bash": "shell", "apply_patch": "file_edit"}
-# [verify] Cursor preToolUse and Kiro CLI tool names are not confirmed by official pages.
+# Cursor CLI, observed live: Write covers both create and edit. Edit, StrReplace and
+# Delete are kept from the documentation reading [verify].
 _CURSOR_TOOLS = {
     "Shell": "shell",
     "Read": "file_read",
@@ -93,15 +108,22 @@ _CURSOR_TOOLS = {
     "Edit": "file_edit",
     "StrReplace": "file_edit",
     "Delete": "file_delete",
+    "Task": "subagent_spawn",
 }
+# Kiro CLI v3 names (observed), v2 names (observed: shell, @server/tool) and older
+# readings kept as aliases.
 _KIRO_TOOLS = {
     "execute_bash": "shell",
     "executeBash": "shell",
     "shell": "shell",
+    "read_file": "file_read",
     "fs_read": "file_read",
     "read": "file_read",
     "fs_write": "file_write",
     "write": "file_write",
+    "str_replace": "file_edit",
+    "web_fetch": "web_fetch",
+    "invoke_sub_agent": "subagent_spawn",
 }
 
 
@@ -153,6 +175,39 @@ def _split_mcp(name: str) -> tuple[str, str] | None:
     return None
 
 
+def _classify(  # noqa: PLR0911 - one return per row of the contract table
+    tool: str, name_raw: str, tool_input: Any, payload: dict[str, Any]
+) -> tuple[str, str | None]:
+    """Normalized tool name and MCP server name (hook-events.md section 2.2)."""
+    server_info = payload.get("mcp_server")
+    if tool == "claude_code" and isinstance(server_info, dict):
+        # Claude Code names the server in a top-level field; trust that, not the prefix.
+        name = server_info.get("name")
+        return "mcp", name[:64] if isinstance(name, str) and name else None
+    mcp = _split_mcp(name_raw)
+    if mcp is not None and tool in ("claude_code", "codex"):
+        return "mcp", mcp[0]
+    if tool in ("kiro_cli", "kiro_crew") and name_raw.startswith("@") and "/" in name_raw:
+        return "mcp", name_raw[1:].split("/", 1)[0][:64] or None
+    if tool == "kiro_cli" and name_raw.startswith("mcp_"):
+        # v3 joins server and tool with "_", so the server name cannot be split reliably.
+        return "mcp", None
+    if tool == "cursor" and name_raw.startswith("MCP:"):
+        return "mcp", None
+    if tool == "kiro_crew":
+        # Crew puts the command text itself in tool_name for shell calls.
+        if isinstance(tool_input, dict) and isinstance(tool_input.get("command"), str):
+            return "shell", None
+        return _KIRO_TOOLS.get(name_raw, "other"), None
+    table = {
+        "claude_code": _CLAUDE_TOOLS,
+        "codex": _CODEX_TOOLS,
+        "cursor": _CURSOR_TOOLS,
+        "kiro_cli": _KIRO_TOOLS,
+    }[tool]
+    return table.get(name_raw, "other"), None
+
+
 def _tool_fields(  # noqa: PLR0912
     tool: str, raw_event: str, payload: dict[str, Any]
 ) -> dict[str, Any]:
@@ -181,21 +236,9 @@ def _tool_fields(  # noqa: PLR0912
                 tool_input = {"raw": tool_input}
     else:
         name_raw = str(payload.get("tool_name") or "")
-        table = {
-            "claude_code": _CLAUDE_TOOLS,
-            "codex": _CODEX_TOOLS,
-            "cursor": _CURSOR_TOOLS,
-            "kiro_cli": _KIRO_TOOLS,
-        }[tool]
-        mcp = _split_mcp(name_raw)
-        if mcp is not None:
-            name = "mcp"
-            out["mcp_server"] = mcp[0]
-        elif tool == "kiro_cli" and name_raw.startswith("@") and "/" in name_raw:
-            name = "mcp"
-            out["mcp_server"] = name_raw[1:].split("/", 1)[0][:64]
-        else:
-            name = table.get(name_raw, "other")
+        name, server = _classify(tool, name_raw, tool_input, payload)
+        if server:
+            out["mcp_server"] = server
     if tool_input is None:
         tool_input = {}
     if not isinstance(tool_input, dict):
@@ -253,7 +296,7 @@ def normalize(  # noqa: PLR0912, PLR0913, PLR0915
 
     if tool == "claude_code":
         agent_id = _text(payload, "agent_id", 128) or "main"
-    elif tool == "cursor" and raw_event == "subagentStart":
+    elif (tool == "cursor" and raw_event == "subagentStart") or tool == "kiro_crew":
         agent_id = _text(payload, "subagent_id", 128) or "unknown"
     else:
         agent_id = _text(payload, "agent_id", 128) or "unknown"

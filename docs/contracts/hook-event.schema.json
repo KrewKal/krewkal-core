@@ -25,7 +25,7 @@
     "cwd": {"type": "string", "pattern": "^/", "maxLength": 1024},
     "tool_name": {
       "description": "Normalized tool name.",
-      "enum": ["shell", "file_read", "file_write", "file_edit", "file_delete", "mcp", "web_fetch", "web_search", "subagent_spawn", "send_message", "other"]
+      "enum": ["shell", "file_read", "file_write", "file_edit", "file_delete", "mcp", "web_fetch", "web_search", "subagent_spawn", "send_message", "board", "other"]
     },
     "tool_name_raw": {"type": "string", "maxLength": 128},
     "mcp_server": {"type": "string", "maxLength": 64},

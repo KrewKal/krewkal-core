@@ -30,7 +30,7 @@ The daemon `krewkald` serves one API on two Unix domain sockets: a decision sock
 | Method | Who | Token | Presence | Params | Result |
 |---|---|---|---|---|---|
 | `daemon.health` | all | no | no | none | `{status, uptime_s, chain_head_seq, runs_active}` |
-| `hook.decide` | shim | no | no | `{event}` (hook-event.schema.json) | decision.schema.json |
+| `hook.decide` | shim, sdk | shim: no; sdk: yes | no | `{event, agent_token?}` (hook-event.schema.json) | decision.schema.json |
 | `hook.context` | shim | no | no | `{event}` | `{context: string}` (at most 9,000 characters; empty when nothing applies) |
 | `agent.register` | mcp, sdk | no | no | `{tool, session_id, reported_agent_id, agent_type?, model?, cwd}` | `{agent_ref, agent_token, run_id, task_id}` |
 | `run.start` | cli, console | no | yes | `{workspace, task_path}` | run.schema.json |
@@ -74,6 +74,8 @@ The daemon `krewkald` serves one API on two Unix domain sockets: a decision sock
 Rules:
 
 - `run.pause` and `run.kill` are open to agents through MCP and the SDK on purpose: stopping is always allowed. With a token, only the caller's own run can be paused or killed.
+- **`hook.decide` from an SDK adapter** (`krewkal-strands` `KrewKalGuard`, method name in its `DECIDE_METHOD` constant). The caller declares client kind `sdk` and must send the `agent_token` from `agent.register`; without one the call fails with `token_invalid`. The event's `tool` and `session_id` must match the token's membership, otherwise `not_permitted`. The decision is made for the token's run, not for the run that covers `event.cwd`. After a kill or an end the token is revoked and the call fails with `token_revoked`; the adapter treats every error as a deny (`on_error="deny"`). There is no separate `sdk.decide` method.
+- **`run.status` from an SDK adapter** with `{agent_token}` answers the token's run. After a kill it fails with `token_revoked`, which the adapter reads as "run no longer active" and denies.
 - A method not listed for a client kind fails with `not_permitted`.
 - Methods that change policy, approvals, lessons' approval state, judge configuration, connected tools or keys exist only for `cli` and `console`, and all of them need presence.
 - A command that needs presence always goes through one of the methods above: the daemon runs the presence check and then makes the change. The CLI never writes tool settings, keys, judge configuration or the anchor setting itself.
@@ -125,5 +127,6 @@ JSON-RPC errors. `error.data` is `{"code": "<name>", ...details}`.
 - The daemon refuses to start when `$KREWKAL_HOME/run` is mode 0755.
 - Every method listed only for `cli` or `console` fails with `not_permitted` on the decision socket, for every decision-socket client kind.
 - Every method rejects a client kind it does not list.
+- `hook.decide` from an `sdk` client without a token fails with `token_invalid`; with a token for another session, `not_permitted`; after `run.kill`, `token_revoked`.
 - `run.resume` from a test client with no presence mechanism returns `presence_required`, never success.
 - A 1 MiB + 1 byte line is rejected with `too_large`.

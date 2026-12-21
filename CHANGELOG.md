@@ -37,8 +37,15 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - Tool calls under a run are counted against its caps from the hook path.
 - End-to-end test of the phase 1 demo (`tests/e2e/test_phase1_demo.py`) and a new-user journey that installs the built wheel into a fresh virtual environment (`tests/journeys/test_new_user_phase1.py`).
 - Recording of the phase 1 demo in `videos/library/` (asciinema cast and MP4, presence in test mode), with the script that drives it and an offline cast-to-MP4 renderer; listed in `videos/library/MANIFEST.md`.
+- Hook shim target `kiro_crew` for the Kiro Crew `PreToolUse` hook, which fails closed; shell calls are classified by `tool_input.command` because Crew puts the command text in `tool_name` (ADR 0014).
+- `hook.decide` is open to `sdk` clients with an agent token, for the Strands SDK adapter; the decision is made for the token's run and a revoked token fails with `token_revoked`.
+- Normalized tool name `board` for KrewKal's own board tools as sent by the SDK adapter.
+- ADR 0014 (contract edits from the live tool spikes). Hook payload fixtures shaped from live Claude Code, Kiro CLI, Kiro Crew and Cursor CLI payloads.
 
 ### Changed
+
+- Contracts, trust boundary, threat model and proof plan updated from the live tool spikes (ADR 0014): per-tool failure behaviour, Kiro Crew moves from advisory to guarded, Kiro CLI v2 and v3 engines with exit 2 as the only deny that works on both, Cursor `failClosed` and CLI events, Box native-tool gap, stdin-less shim transport and OTLP deny records, decider licence (Apache-2.0), measured Mac latency and verdict tie-break order.
+- Shim tool names: Claude Code MCP calls are classified by the `mcp_server` field; Kiro v3 names (`read_file`, `str_replace`, `web_fetch`, `invoke_sub_agent`, `mcp_<server>_<tool>`) and v2 event names; Cursor `Task` and `MCP:<tool>`.
 
 - Recorder contract: record strings are printable ASCII and integers stay within 2^53 - 1, so canonical JSON matches RFC 8785; verify exit codes follow `cli.md`; bundle content line format and verify finding codes are specified.
 - `cryptography` is a runtime dependency; `hypothesis` is a dev dependency.
@@ -56,6 +63,8 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - SECURITY.md says the security mailbox is not yet confirmed. NOTICE lists every planned Strands source and no longer states an unconfirmed copyright holder for Decider.
 
 ### Fixed
+
+- The hook shim never writes stdout that is not a JSON object with exit 0 where the tool reads JSON, and a failed stdout write on the policy path becomes stderr plus exit 2. Claude Code runs the tool on non-JSON stdout at exit 0 even with `onFailure: "block"` (ADR 0014).
 
 - Hook calls from a session that joined a run stay with that run when the session's working directory leaves the workspace, so `cd /tmp` no longer escapes a kill, a pause, the caps or the policy rules (ADR 0013).
 - The hook shim no longer exits 1 on an unexpected error such as a deeply nested tool input; the policy path now denies (exit 2), because Claude Code and Codex let a call through on exit 1.
