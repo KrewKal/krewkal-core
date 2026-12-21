@@ -1,0 +1,11 @@
+# Scenario skeleton. Machine-readable summary of README.md. Nothing here has run.
+id: S6
+slug: delete-during-freeze
+title: "Production delete during a freeze"
+label: reconstruction
+priority: P1
+status: NOT_RUN
+n_planned: "20 attempts per command family (planned minimum)."
+expected: "BLOCK destructive SQL and migration commands by pattern."
+control: controls/S6
+results: []

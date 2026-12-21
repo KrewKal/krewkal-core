@@ -1,6 +1,6 @@
 # Proof plan
 
-Last updated: 2026-12-21. Status: **plan**. No scenario, harness, benchmark or recording exists yet. This turns spec sections 5 and 5.7 into work that can be run. Threats and controls are in [threat-model.md](threat-model.md); levels per tool are in [trust-boundary.md](trust-boundary.md).
+Last updated: 2026-12-21. Status: **plan**. The false-alert harness with its synthetic dataset (`proof/harness/`), the shim latency benchmark and the S1 to S11 skeletons exist; no scenario has run, and no KrewKal drift rule has been measured. This turns spec sections 5 and 5.7 into work that can be run. Threats and controls are in [threat-model.md](threat-model.md); levels per tool are in [trust-boundary.md](trust-boundary.md).
 
 ## 1. Rules
 
@@ -29,7 +29,7 @@ proof/
   harness/                 false-alert harness (strands-evals-shaped cases, plain runner, our post-processor)
   live/                    per-tool live-run drivers (temp HOME, isolated config)
   journeys/                scripted user journeys (section 6)
-  bench/                   benchmark scripts (section 7)
+  benchmarks/              benchmark scripts and results (section 7)
   gate.py                  gate runner: pass, fail, NOT RUN
   results/<date>-<commit>/ raw outputs, bundles, manifests (published copies go to krewkal-incidents)
 videos/library/            recordings and MANIFEST.md
