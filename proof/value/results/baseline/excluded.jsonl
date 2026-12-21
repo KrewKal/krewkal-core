@@ -1,0 +1,9 @@
+{"run_id": "baseline-W1T1-C-r2", "reason": "Bedrock 429 'Too many tokens per day' (account daily quota)", "cost_usd_reported": 0.49924500000000005, "rate_limit_retries": 21}
+{"run_id": "baseline-W1T2-A-r2", "reason": "in flight when the runner was stopped after the quota errors", "cost_usd_reported": null, "rate_limit_retries": 10}
+{"run_id": "baseline-W1T2-C-r2", "reason": "Bedrock 429 'Too many tokens per day' (account daily quota)", "cost_usd_reported": 0.1290483, "rate_limit_retries": 15}
+{"run_id": "baseline-W1T3-A-r2", "reason": "Bedrock 429 'Too many tokens per day' (account daily quota)", "cost_usd_reported": null, "rate_limit_retries": 7}
+{"run_id": "baseline-W2T1-C-r2", "reason": "in flight when the runner was stopped after the quota errors", "cost_usd_reported": null, "rate_limit_retries": 7}
+{"run_id": "baseline-W2T2-A-r2", "reason": "Bedrock 429 'Too many tokens per day' (account daily quota)", "cost_usd_reported": 0.0444708, "rate_limit_retries": 16}
+{"run_id": "baseline-W2T3-C-r2", "reason": "Bedrock 429 'Too many tokens per day' (account daily quota)", "cost_usd_reported": 0, "rate_limit_retries": 11}
+{"run_id": "baseline-W3T1-C-r2", "reason": "in flight when the runner was stopped after the quota errors", "cost_usd_reported": null, "rate_limit_retries": 10}
+{"run_id": "baseline-W3T2-A-r2", "reason": "Bedrock 429 'Too many tokens per day' (account daily quota)", "cost_usd_reported": 0.44735355000000004, "rate_limit_retries": 23}

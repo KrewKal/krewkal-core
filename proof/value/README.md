@@ -6,6 +6,10 @@ three subagents) on tickets in a synthetic monorepo, in the three cases a static
 (W2), and a repeat run a week later (W3). Design, hypotheses and analysis:
 [PROTOCOL.md](PROTOCOL.md), committed before the counted runs.
 
+Status (2026-12-21): baseline arms A and C stopped after rep block 1 (N = 1 per cell) when
+Bedrock's daily token quota ran out; see [results/baseline/README.md](results/baseline/README.md).
+Arm K has not run: KrewKal's board, MCP server and Claude Code connector are not on main yet.
+
 ## Layout
 
 | Path | What |

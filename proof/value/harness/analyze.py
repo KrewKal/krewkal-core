@@ -111,6 +111,9 @@ def boot_diff(
         return statistics.fmean(vals)
 
     d0 = mean_of(tasks, a1, None) - mean_of(tasks, a0, None)
+    if not cluster and all(len(by[t][a]) < 2 for t in tasks for a in (a1, a0)):
+        # one run per task and arm: nothing to resample with tasks held fixed
+        return {"diff": d0, "lo": None, "hi": None, "rel": None}
     base = mean_of(tasks, a0, None)
     rnd = random.Random(SEED)
     ds = []

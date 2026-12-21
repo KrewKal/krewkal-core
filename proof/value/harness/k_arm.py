@@ -24,12 +24,13 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
 from typing import Any
 
-CORE_REPO = Path(os.environ.get("KKVB_CORE_REPO", "/Users/vivekrajaps/krewkal-org/krewkal-core"))
+CORE_REPO = Path(os.environ.get("KKVB_CORE_REPO", str(Path(__file__).resolve().parents[3])))
 NEEDED = {  # command -> what the K arm uses it for
     "init": "create the KrewKal home",
     "run": "start and end the benchmark run",
@@ -109,8 +110,11 @@ def build(root: Path) -> Path:
 def preflight(kk: Path, home: Path) -> list[str]:
     home.mkdir(parents=True, exist_ok=True)
     top = _sh([str(kk), "--help"], home, check=False).stdout
-    missing = [f"`krewkal {c}` ({why})" for c, why in NEEDED.items() if c not in top]
-    if "connect" in top:
+    # subcommands are the indented first words under "positional arguments"
+    sec = top.split("positional arguments:", 1)[-1].split("options:", 1)[0]
+    cmds = set(re.findall(r"^    (\w[\w-]*)\s", sec, flags=re.M))
+    missing = [f"`krewkal {c}` ({why})" for c, why in NEEDED.items() if c not in cmds]
+    if "connect" in cmds:
         h = _sh([str(kk), "connect", "--help"], home, check=False).stdout
         if "claude_code" not in h and "claude-code" not in h:
             missing.append("`krewkal connect claude_code`")
