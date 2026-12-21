@@ -1,4 +1,4 @@
-# 15. Board, inbox, lessons and the MCP server
+# 16. Board, inbox, lessons and the MCP server
 
 Date: 2026-12-21
 

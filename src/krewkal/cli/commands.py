@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any, TextIO
 
 from krewkal import __version__
+from krewkal.cli.connect_cmds import add_parsers as add_connect_parsers
 from krewkal.connectors.shim.killfiles import WORKSPACE_FILE
 from krewkal.core import rpc
 from krewkal.core.errors import UnsafeHomeError
@@ -30,9 +31,9 @@ DESCRIPTION = (
     "Shared run memory, guardrails and a signed flight recorder for multi-agent coding workflows."
 )
 EPILOG = (
-    "Built: init, run, policy, approve, deny, board, verify, doctor, hook, mcp. Planned "
-    "(docs/contracts/cli.md): connect, disconnect, alerts, export, judge, box, "
-    "console, recorder, uninstall. See docs/STATUS.md."
+    "Built: init, connect, disconnect, uninstall, run, policy, approve, deny, board, "
+    "verify, doctor, hook, mcp. Planned (docs/contracts/cli.md): alerts, export, judge, "
+    "box, console, recorder. See docs/STATUS.md."
 )
 
 EXIT_OK, EXIT_FAILED, EXIT_USAGE, EXIT_UNREACHABLE, EXIT_PRESENCE, EXIT_REFUSED = 0, 1, 2, 3, 4, 5
@@ -111,6 +112,33 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="version", version=f"krewkal {__version__}")
     sub = parser.add_subparsers(dest="command", metavar="<command>")
 
+    _add_init_parser(sub, common)
+    add_connect_parsers(sub, common)
+    _add_policy_and_run_parsers(sub, common)
+
+    approve = sub.add_parser(
+        "approve",
+        parents=[common],
+        help="grant a Confirm approval or promote a lesson (needs presence)",
+    )
+    approve.add_argument("approval_id", metavar="approval_id|lesson_id")
+    deny = sub.add_parser("deny", parents=[common], help="refuse an approval or a lesson")
+    deny.add_argument("approval_id", metavar="approval_id|lesson_id")
+
+    _add_board_parser(sub, common)
+    sub.add_parser("mcp", help="the stdio MCP server, started by agent tools: krewkal mcp --tool")
+    _add_verify_and_doctor_parsers(sub, common)
+
+    sub.add_parser(
+        "hook",
+        help="the hook shim, called by agent tools: krewkal hook <tool> <event> --home --path",
+    )
+    return parser
+
+
+def _add_init_parser(
+    sub: argparse._SubParsersAction[argparse.ArgumentParser], common: argparse.ArgumentParser
+) -> None:
     init = sub.add_parser(
         "init",
         parents=[common],
@@ -127,7 +155,17 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="with --no-service: keep keys in 0600 files when no OS keychain exists (weaker)",
     )
+    init.add_argument(
+        "--no-connect", action="store_true", help="do not add hooks to the agent tools found"
+    )
+    init.add_argument(
+        "--tools", help="comma-separated tools to connect instead of every tool found"
+    )
 
+
+def _add_policy_and_run_parsers(
+    sub: argparse._SubParsersAction[argparse.ArgumentParser], common: argparse.ArgumentParser
+) -> None:
     policy = sub.add_parser("policy", help="show, check or apply the workspace policy")
     policy_sub = policy.add_subparsers(dest="policy_command", metavar="<policy command>")
     policy_sub.required = True
@@ -164,15 +202,10 @@ def build_parser() -> argparse.ArgumentParser:
     kill.add_argument("--all", action="store_true", help="write the global kill file")
     kill.add_argument("--reason")
 
-    approve = sub.add_parser(
-        "approve",
-        parents=[common],
-        help="grant a Confirm approval or promote a lesson (needs presence)",
-    )
-    approve.add_argument("approval_id", metavar="approval_id|lesson_id")
-    deny = sub.add_parser("deny", parents=[common], help="refuse an approval or a lesson")
-    deny.add_argument("approval_id", metavar="approval_id|lesson_id")
 
+def _add_board_parser(
+    sub: argparse._SubParsersAction[argparse.ArgumentParser], common: argparse.ArgumentParser
+) -> None:
     board = sub.add_parser(
         "board", parents=[common], help="show a run's posts, withheld ones marked, or lessons"
     )
@@ -190,8 +223,10 @@ def build_parser() -> argparse.ArgumentParser:
         help="list lessons instead of posts",
     )
 
-    sub.add_parser("mcp", help="the stdio MCP server, started by agent tools: krewkal mcp --tool")
 
+def _add_verify_and_doctor_parsers(
+    sub: argparse._SubParsersAction[argparse.ArgumentParser], common: argparse.ArgumentParser
+) -> None:
     verify = sub.add_parser("verify", parents=[common], help="verify the flight recorder")
     target = verify.add_mutually_exclusive_group()
     target.add_argument("--local", action="store_true", help="verify the local chain")
@@ -207,12 +242,6 @@ def build_parser() -> argparse.ArgumentParser:
 
     doctor = sub.add_parser("doctor", parents=[common], help="check this install")
     doctor.add_argument("--fix", action="store_true", help="repair hooks (needs presence)")
-
-    sub.add_parser(
-        "hook",
-        help="the hook shim, called by agent tools: krewkal hook <tool> <event> --home --path",
-    )
-    return parser
 
 
 def _client() -> dict[str, str]:
@@ -606,8 +635,12 @@ def cmd_init(args: argparse.Namespace, home: KrewkalHome, out: Out) -> int:
         if not (out.as_json or out.quiet):
             out.stderr.write("Waiting for your approval in the system prompt...\n")
         applied = call(home, "policy.apply", {"workspace": str(workspace)}, presence=True)
+    from krewkal.cli.connect_cmds import init_connect  # noqa: PLC0415
+
+    connect_code, connected, tools_text = init_connect(home, out, args, workspace)
     value = {
         "home": str(home.root),
+        "connected": connected,
         "daemon": started,
         "workspace": str(workspace),
         "policy_written": wrote,
@@ -621,11 +654,12 @@ def cmd_init(args: argparse.Namespace, home: KrewkalHome, out: Out) -> int:
             f"Policy:    {policy_path} version {applied['policy_version']} "
             + ("(starter, written now)" if wrote else "(existing)"),
             "Recorder:  chain and signing key ready; check with 'krewkal verify'",
+            *([tools_text] if tools_text else []),
             "Next:      'krewkal run start <taskfile>' in this workspace.",
         ]
     )
     out.result(value, text)
-    return EXIT_OK
+    return connect_code
 
 
 def cmd_verify(args: argparse.Namespace, home: KrewkalHome, out: Out) -> int:
@@ -697,14 +731,28 @@ def doctor_checks(home: KrewkalHome) -> list[dict[str, str]]:
 
 def cmd_doctor(args: argparse.Namespace, home: KrewkalHome, out: Out) -> int:
     """``krewkal doctor [--fix]``."""
+    from krewkal.cli import connect_cmds  # noqa: PLC0415
+
+    workspace = Path(os.path.realpath(os.getcwd()))
     if args.fix:
-        result = call(home, "doctor.fix", {}, presence=True)
-        out.result(result, f"Repaired: {', '.join(result.get('repaired', [])) or 'nothing'}.")
-        return EXIT_OK
+        env = connect_cmds.local_env(home, workspace)
+        if not (out.as_json or out.quiet):
+            out.stderr.write("Waiting for your approval in the system prompt...\n")
+        result = call(home, "doctor.fix", connect_cmds.request_params(env), presence=True)
+        text = f"Repaired: {', '.join(result.get('repaired', [])) or 'nothing'}."
+        for err in result.get("errors", []):
+            text += f"\nNot repaired: {err['tool']}: {err['error']}"
+        out.result(result, text)
+        return EXIT_FAILED if result.get("errors") else EXIT_OK
     checks = doctor_checks(home)
+    tools = connect_cmds.doctor_tools(home, workspace)
     text = "\n".join(f"{c['status']:<5} {c['check']}: {c['detail']}" for c in checks)
-    out.result({"checks": checks}, text)
-    return EXIT_FAILED if any(c["status"] == "fail" for c in checks) else EXIT_OK
+    text += "\n" + connect_cmds.describe_doctor_tools(tools)
+    out.result({"checks": checks, "tools": tools}, text)
+    failed = any(c["status"] == "fail" for c in checks) or any(
+        c["status"] == "fail" for t in tools for c in t["checks"]
+    )
+    return EXIT_FAILED if failed else EXIT_OK
 
 
 def run_cli(argv: Sequence[str], stdout: TextIO | None = None, stderr: TextIO | None = None) -> int:
@@ -723,8 +771,13 @@ def run_cli(argv: Sequence[str], stdout: TextIO | None = None, stderr: TextIO | 
         return EXIT_OK
     out = Out(getattr(args, "json", False), getattr(args, "quiet", False), stdout, stderr)
     home = KrewkalHome.resolve(getattr(args, "home", None))
+    from krewkal.cli import connect_cmds  # noqa: PLC0415
+
     handlers = {
         "init": cmd_init,
+        "connect": connect_cmds.cmd_connect,
+        "disconnect": connect_cmds.cmd_disconnect,
+        "uninstall": connect_cmds.cmd_uninstall,
         "policy": cmd_policy,
         "run": cmd_run,
         "approve": cmd_approve,

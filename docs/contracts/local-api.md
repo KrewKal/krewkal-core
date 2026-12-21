@@ -1,6 +1,6 @@
 # Local API
 
-Contract: `krewkal.local_api/1`. Owner: core. Status: built for `daemon.health`, `agent.register`, `run.*`, `hook.decide`, `hook.context`, `approval.list|grant|deny`, `policy.status|diff|apply`, `recorder.verify` and `doctor.fix` ([ADR 0012](../adr/0012-phase-1-integration.md)), and `post.create`, `inbox.read`, `lesson.*` and `board.read` ([ADR 0016](../adr/0016-board-inbox-lessons-and-mcp-server.md)); the other methods answer `method_not_found` with `planned: true` until their owners register them. Design records: [ADR 0003](../adr/0003-local-daemon-and-unix-socket.md), [ADR 0006](../adr/0006-core-sockets-store-and-keys.md).
+Contract: `krewkal.local_api/1`. Owner: core. Status: built for `daemon.health`, `agent.register`, `run.*`, `hook.decide`, `hook.context`, `approval.list|grant|deny`, `policy.status|diff|apply` and `recorder.verify` ([ADR 0012](../adr/0012-phase-1-integration.md)), `post.create`, `inbox.read`, `lesson.*` and `board.read` ([ADR 0016](../adr/0016-board-inbox-lessons-and-mcp-server.md)), and `connector.connect`, `connector.disconnect`, `doctor.fix` and `uninstall` ([ADR 0017](../adr/0017-connectors-and-install.md)); the other methods answer `method_not_found` with `planned: true` until their owners register them. Design records: [ADR 0003](../adr/0003-local-daemon-and-unix-socket.md), [ADR 0006](../adr/0006-core-sockets-store-and-keys.md).
 
 The daemon `krewkald` serves one API on two Unix domain sockets: a decision socket for agent-side clients and an admin socket for the person's tools ([ADR 0006](../adr/0006-core-sockets-store-and-keys.md), threat model X5). The hook shim, the MCP server, the CLI, the SDK adapter and the console's server side all use it. Nothing listens on a TCP port except the console on 127.0.0.1 ([cli.md](cli.md) `console`), and the console talks to the same daemon in-process.
 
@@ -62,9 +62,10 @@ The daemon `krewkald` serves one API on two Unix domain sockets: a decision sock
 | `judge.test` | cli | no | no | `{name}` | `{ok, latency_ms, error?}` |
 | `judge.decider_install` | cli | no | yes | `{model?}` | `{model, lock_sha256}` |
 | `judge.decider_serve`, `judge.decider_stop`, `judge.decider_status` | cli | no | no | none | `{state, port?, model?}` |
-| `connector.connect`, `connector.disconnect` | cli | no | yes (not for `dry_run`) | `{tool, scope, dry_run}` | `{tool, files_changed, level}` |
-| `doctor.fix` | cli | no | yes | `{tools?}` | `{repaired}` |
-| `uninstall` | cli | no | yes | `{keep_data}` | `{bundle_path?}` |
+| `connector.connect` | cli | no | yes (not for `dry_run`) | `{tools, scope, dry_run, bins?, workspace?, kirocrew_home?}` (`tool` accepted for one) | `{dry_run, scope, mcp, results: [{tool, ok, live_tested, files_changed, changes, level, checks, error?}]}` |
+| `connector.disconnect` | cli | no | yes (not for `dry_run`) | `{tools?, dry_run, bins?}`; no tools means every connected tool | `{dry_run, results: [{tool, ok, files_changed, changes, error?}]}` |
+| `doctor.fix` | cli | no | yes | `{tools?, bins?, kirocrew_home?}` | `{repaired, errors}` |
+| `uninstall` | cli | no | yes | `{keep_data, bins?}` | `{results, keep_data, stopping}`; the daemon stops itself after answering |
 | `box.profile` | cli | no | no | `{run_id, tool}` | `{profile_dir, profile_sha256}` |
 | `box.run` | cli | no | yes | `{run_id, tool, args}` | `{box_pid}` |
 | `box.ingest` | cli | no | no | `{run_id, records_path}` | `{ingested, denies}` |
@@ -78,6 +79,7 @@ Rules:
 - `run.pause` and `run.kill` are open to agents through MCP and the SDK on purpose: stopping is always allowed. With a token, only the caller's own run can be paused or killed.
 - **`hook.decide` from an SDK adapter** (`krewkal-strands` `KrewKalGuard`, method name in its `DECIDE_METHOD` constant). The caller declares client kind `sdk` and must send the `agent_token` from `agent.register`; without one the call fails with `token_invalid`. The event's `tool` and `session_id` must match the token's membership, otherwise `not_permitted`. The decision is made for the token's run, not for the run that covers `event.cwd`. After a kill or an end the token is revoked and the call fails with `token_revoked`; the adapter treats every error as a deny (`on_error="deny"`). There is no separate `sdk.decide` method.
 - **`run.status` from an SDK adapter** with `{agent_token}` answers the token's run. After a kill it fails with `token_revoked`, which the adapter reads as "run no longer active" and denies.
+- **Connector parameters.** `bins` maps tool binary names (`claude`, `kiro-cli`, `kirocrew`, `cursor-agent`, `codex`, `git`) to absolute paths the CLI found on the person's PATH; the daemon accepts only those names, as existing executable files, and puts them in the presence facts. One presence check covers every tool in the call. Each connected, disconnected or repaired tool gets a `tool.connected` record (`krewkal.connector.tool`, `krewkal.connector.action`, `krewkal.connector.files`).
 - A method not listed for a client kind fails with `not_permitted`.
 - Methods that change policy, approvals, lessons' approval state, judge configuration, connected tools or keys exist only for `cli` and `console`, and all of them need presence.
 - A command that needs presence always goes through one of the methods above: the daemon runs the presence check and then makes the change. The CLI never writes tool settings, keys, judge configuration or the anchor setting itself.

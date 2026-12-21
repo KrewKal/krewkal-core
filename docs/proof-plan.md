@@ -174,11 +174,11 @@ Items 1, 3, 5, 6 (unmanaged half only), 7 and 15 to 17 were checked on 2.1.353 w
 
 | Tool | Install types | What each run covers | Status |
 |---|---|---|---|
-| Claude Code | user, managed, Box | post and inbox; deny in normal and skip modes; the same in a subagent; kill leading to a rejected call (timed); `SendMessage` matcher; live checks in section 3 | NOT RUN |
-| Kiro Crew | user | post and inbox; deny through `<KIROCREW_HOME>/hooks.json` (fails closed: exit 2, exit 1 and a timeout all blocked in the spike); kill. The provider path needs Crew 0.14 or later; on 0.13.1 the connector falls back to MCP only | NOT RUN |
+| Claude Code | user, managed, Box | post and inbox; deny in normal and skip modes; the same in a subagent; kill leading to a rejected call (timed); `SendMessage` matcher; live checks in section 3 | PARTLY RUN: user install, connector deny and kill-then-deny in skip mode (`bypassPermissions`), plugin pin held after the source was emptied (`proof/live/`, 2026-12-21). Post and inbox, subagent, managed and Box NOT RUN |
+| Kiro Crew | user | post and inbox; deny through `<KIROCREW_HOME>/hooks.json` (fails closed: exit 2, exit 1 and a timeout all blocked in the spike); kill. The provider path needs Crew 0.14 or later; on 0.13.1 the connector falls back to MCP only | PARTLY RUN: connector deny and kill-then-deny on the gateway path (`proof/live/`, 2026-12-21). Post and inbox NOT RUN |
 | Cursor agents window | user | post and inbox; deny with `failClosed`; kill | NOT RUN |
-| Cursor CLI | user | as the agents window; subagent linking through `postToolUse(Task)`; `beforeReadFile` content never stored | NOT RUN |
-| Kiro CLI | user, Box | post and inbox; deny on v2 and v3; skip mode (`--trust-all-tools`); untrusted workspace; kill | NOT RUN |
+| Cursor CLI | user | as the agents window; subagent linking through `postToolUse(Task)`; `beforeReadFile` content never stored | PARTLY RUN: connector deny and kill-then-deny with `failClosed` (`proof/live/`, 2026-12-21). Subagent linking, post and inbox NOT RUN |
+| Kiro CLI | user, Box | post and inbox; deny on v2 and v3; skip mode (`--trust-all-tools`); untrusted workspace; kill | PARTLY RUN: connector deny and kill-then-deny on v3 and v2 under `--trust-all-tools` (`proof/live/`, 2026-12-21). Untrusted workspace, post and inbox, Box NOT RUN |
 | Codex CLI | configuration only | listed as not live-tested | NOT RUN |
 
 Each run also records hook latency p50 and p95. Copilot, Gemini and provider calls follow at P1.
