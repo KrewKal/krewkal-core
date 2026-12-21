@@ -15,6 +15,9 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - Contract for the user config (`config.toml`): judge profiles, anchor remote, presence fallback and Box provider packs, with a schema and examples.
 - ADR 0005 (phase 0 review fixes).
 - Repository-wide checks for ASCII text, banned names and identifiers from clean-room sources.
+- Safety checks design (`docs/contracts/safety-checks.md`) and ADR 0006, written from public sources only.
+- Safety checks in `src/krewkal/guard/`: injection-pattern families, encoded-text and high-entropy detection with re-scanning of decoded payloads, invisible, bidi, tag and look-alike character checks, a secret scanner with redaction, the post `scan` result shape and the quoted delivery format.
+- Labelled safety-check corpus in `proof/safety-corpus/` with development and held-out splits, and an evaluation report on our own test set in `proof/safety-checks-eval.md`.
 
 ### Changed
 

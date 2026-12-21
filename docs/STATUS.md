@@ -20,7 +20,7 @@ Nothing in the product is built yet. This repository contains the package layout
 | policy (decision engine, caps, deadline, rules) | planned | |
 | board (posts, inbox, lessons) | planned | |
 | recorder (chain, checkpoints, anchor, verify, bundles) | planned | Chain format and signer are clean-room rewrites |
-| guard (safety checks) | planned | Injection families and base64 detector are clean-room rewrites |
+| guard (safety checks) | built, tested | Clean-room design in `docs/contracts/safety-checks.md`. Held-out results on our own single-author test set are in `proof/safety-checks-eval.md`. Thresholds unmeasured; not yet wired to the board |
 | judge (anthropic, openai_compatible, bedrock, decider) | planned | Off by default |
 | connectors (Claude Code, Codex, Cursor, Kiro, Kiro Crew) | planned | No tool is live-tested in this repository yet |
 | mcp server | planned | |

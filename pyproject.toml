@@ -57,6 +57,10 @@ ignore = ["PLR2004"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "S603", "PLC0415"]
+# Regex tables read better unwrapped.
+"src/krewkal/guard/patterns.py" = ["E501"]
+# Labelled corpus rows and evaluation scripts (data, loaded by path).
+"proof/safety-corpus/**" = ["E501", "PLC0415", "S311"]
 
 [tool.mypy]
 python_version = "3.12"

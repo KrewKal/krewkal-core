@@ -20,8 +20,8 @@ An earlier internal KrewKal guard package states that some of its parts were der
 
 | Part | Earlier location (described, not copied) | New location | Rule |
 |---|---|---|---|
-| Prompt-injection pattern families | guard scanner | `src/krewkal/guard/` | Written from public sources (for example the OWASP LLM and agentic guidance) and our own test cases |
-| Base64 and high-entropy detector | guard scanner | `src/krewkal/guard/` | Written from the definition of the encoding and standard entropy measures |
+| Prompt-injection pattern families | guard scanner | `src/krewkal/guard/patterns.py` | Written from public sources (for example the OWASP LLM and agentic guidance) and our own test cases. Done: design in `docs/contracts/safety-checks.md` (sources in its section 11); the earlier implementation was not opened |
+| Base64 and high-entropy detector | guard scanner | `src/krewkal/guard/encoding.py` | Written from the definition of the encoding and standard entropy measures. Done: RFC 4648 and Shannon entropy; the earlier implementation was not opened |
 | Audit hash-chain record format | guard audit module | `src/krewkal/recorder/` | New format specified in `docs/contracts/` before code is written |
 | HMAC signer | guard signing module | `src/krewkal/recorder/` | Replaced by a new design with no HMAC: a hash chain plus Ed25519-signed checkpoints, specified in `docs/contracts/recorder.md`. Built on the Python standard library and a named, maintained cryptography library |
 
@@ -40,7 +40,7 @@ Each row is one file or function adapted from a third-party source.
 
 | File in this repo | Source project and path | Source commit | Licence | Changes made |
 |---|---|---|---|---|
-| (none yet) | | | | |
+| `src/krewkal/guard/quoting.py` | Idea only, no code copied: Strands Agents SDK, `strands/injection/_xml.py` (`_untrusted_json_block`): untrusted value as ASCII JSON between tags with `</` escaped | not pinned (idea, not code) | Apache-2.0 | Written fresh for the `<krewkal_post>` format in post.md section 5 |
 
 ## 3a. Ideas adopted in the contracts
 

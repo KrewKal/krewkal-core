@@ -28,3 +28,6 @@ htmlcov/
 
 # Recording scratch (finished clips go in videos/library/ with a manifest entry)
 videos/scratch/
+
+# Generated corpus files (built by proof/safety-corpus/build.py; values would trip secret scanners)
+proof/safety-corpus/*.jsonl
