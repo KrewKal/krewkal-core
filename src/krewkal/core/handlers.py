@@ -397,6 +397,14 @@ def _decision_attrs(
         attrs["krewkal.decision.shadow_outcome"] = decision["shadow_outcome"]
     if event.get("tool_name"):
         attrs["krewkal.tool.normalized"] = str(event["tool_name"])
+    # Which agent made the call, as the tool reports it: "main" for a Claude Code lead,
+    # the subagent's id inside a subagent. Without it the record cannot tell them apart.
+    agent_id = event.get("agent_id")
+    if isinstance(agent_id, str) and agent_id:
+        attrs["gen_ai.agent.id"] = agent_id[:128]
+    agent_type = event.get("agent_type")
+    if isinstance(agent_type, str) and agent_type:
+        attrs["gen_ai.agent.name"] = agent_type[:128]
     raw = event.get("raw_sha256")
     if isinstance(raw, str) and raw.startswith("sha256:") and len(raw) == 71:
         attrs["krewkal.input_sha256"] = raw
