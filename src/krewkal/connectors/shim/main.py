@@ -194,6 +194,24 @@ def read_stdin(stream: IO[bytes]) -> bytes | None:
     return None if len(data) > MAX_STDIN else data
 
 
+def _answer(args: dict[str, str], home: str, path: str, stdin: IO[bytes]) -> render.Answer:
+    """Run one path. Any unexpected error is a deny on the policy path and silence elsewhere.
+
+    An uncaught exception would exit 1 with a traceback, which Claude Code and Codex
+    treat as a non-blocking error: the tool call would go ahead. So nothing escapes here.
+    """
+    try:
+        raw = read_stdin(stdin)
+        if path == "policy":
+            return run_policy(args, home, raw)
+        if path == "context":
+            return run_context(args, home, raw)
+        return run_observe(args, home, raw)
+    except Exception as exc:  # every failure must map to the path's rule
+        log(home, f"{path} {args['tool']} {args['raw_event']}: unexpected {type(exc).__name__}")
+        return render.fail_closed(args["tool"]) if path == "policy" else render.Answer()
+
+
 def run(
     argv: Sequence[str],
     stdin: IO[bytes],
@@ -210,14 +228,8 @@ def run(
         stderr.write(f"{USAGE}\n{exc}\n")
         return 2
     home = resolve_home(args.get("home"), source)
-    raw = read_stdin(stdin)
     path = args["path"]
-    if path == "policy":
-        answer = run_policy(args, home, raw)
-    elif path == "context":
-        answer = run_context(args, home, raw)
-    else:
-        answer = run_observe(args, home, raw)
+    answer = _answer(args, home, path, stdin)
     if answer.stdout:
         stdout.write(answer.stdout)
         stdout.flush()
