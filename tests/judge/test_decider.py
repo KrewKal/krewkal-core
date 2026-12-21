@@ -136,14 +136,17 @@ def test_platform(system: str, machine: str, memory: int, ok: bool) -> None:
             check_platform(system, machine, memory)
 
 
+# A stand-in for the decider server. socketserver.TCPServer, not http.server.HTTPServer:
+# HTTPServer.server_bind calls socket.getfqdn() before listening, and a slow reverse
+# lookup on hosted macOS runners kept the port closed past the ready timeout.
 STAND_IN = (
-    "import sys, http.server\n"
+    "import sys, http.server, socketserver\n"
     "port = int(sys.argv[sys.argv.index('--port') + 1])\n"
     "class H(http.server.BaseHTTPRequestHandler):\n"
     "    def do_GET(self):\n"
     "        self.send_response(200); self.end_headers(); self.wfile.write(b'{}')\n"
     "    def log_message(self, *a): pass\n"
-    "http.server.HTTPServer(('127.0.0.1', port), H).serve_forever()\n"
+    "socketserver.TCPServer(('127.0.0.1', port), H).serve_forever()\n"
 )
 
 
