@@ -74,6 +74,8 @@ The daemon prices each (model, tier) and writes one `usage.recorded` record per 
 
 Totals are cumulative per transcript. A report keeps the latest record per (transcript, model, tier), so reporting at every `Stop` never counts twice. A transcript's cost is counted in the period of its latest record.
 
+Checked once against a live Claude Code 2.1.353 session on Bedrock with a subagent: token counts equal Claude Code's own `modelUsage` in all four categories and the cost is within 1.25 micro-USD of its `total_cost_usd` (`proof/benchmarks/usage-vs-claude-code-darwin.json`). One session is not a measurement of accuracy in general.
+
 Only Claude Code is read at this stage. Codex, Cursor and Kiro do not hand a transcript path to hooks in the same form; their usage is not tracked.
 
 ### 4.2 Prices
