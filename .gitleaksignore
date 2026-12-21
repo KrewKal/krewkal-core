@@ -1,0 +1,4 @@
+# Known false positive in history: a made-up access key id used as test data in the
+# recorder scrub test, committed before the test built it at run time. The fingerprint
+# names that one commit, file, rule and line only; any other finding still fails CI.
+63943d45ad68c85af3116173e83e79340ab97e5c:tests/recorder/test_recorder_bundle.py:aws-access-token:29

@@ -24,9 +24,11 @@ from tests.recorder.recorder_helpers import AGENT, RUN_A, RUN_B, Clock, write_ru
 POST_ID = "post_01JF8Z0A1B2C3D4E5F6G7H8J9K"
 LESSON_ID = "les_01JF8Z0A1B2C3D4E5F6G7H8J9K"
 TASK = b"---\ntool: claude_code\n---\n# Task\nFix the flaky test.\n"
+# A fake access key id, built at run time so secret scanners do not flag this file.
+FAKE_KEY = "AKIA" + "ABCDEFGHIJKLMNOP"
 POST = {
     "subject": "status",
-    "body": "Ping dev@example.com, key AKIAABCDEFGHIJKLMNOP, see /Users/dev/notes.txt",
+    "body": f"Ping dev@example.com, key {FAKE_KEY}, see /Users/dev/notes.txt",
     "attachments": [],
 }
 LESSON = {"title": "flaky", "sections": {"key_facts": ["retry the fixture"]}}
