@@ -57,7 +57,7 @@ def test_kill_with_daemon_down_writes_kill_file(env: Env) -> None:
 
 def test_lifecycle_exit_codes(env: Env) -> None:
     task = write_task(env)
-    with serving(make_daemon(env)):
+    with serving(make_daemon(env), env.workspace):
         start = run_cli(env, ["run", "start", task])
         assert start.returncode == 0, start.stderr
         assert "Started run_" in start.stdout
@@ -67,7 +67,10 @@ def test_lifecycle_exit_codes(env: Env) -> None:
         run = json.loads(status.stdout)
         assert run["state"] == "active"
         assert run_cli(env, ["run", "pause", "--reason", "lunch"]).returncode == 0
-        assert run_cli(env, ["run", "pause"]).returncode == 5
+        # Pausing a paused run changes nothing (run.md has no paused-to-paused row).
+        again = run_cli(env, ["--json", "run", "pause"])
+        assert again.returncode == 0
+        assert json.loads(again.stdout)["state_reason"] == "person_pause"
         resume = run_cli(env, ["run", "resume", run["run_id"]])
         assert resume.returncode == 0, resume.stderr
         assert "Resumed" in resume.stdout
@@ -83,7 +86,7 @@ def test_presence_commands_exit_four_without_mechanism(
     env: Env, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     task = write_task(env)
-    with serving(make_daemon(env)):
+    with serving(make_daemon(env), env.workspace):
         assert run_cli(env, ["run", "start", task]).returncode == 0
         assert run_cli(env, ["run", "pause"]).returncode == 0
         monkeypatch.setenv("KREWKAL_TEST_PRESENCE", "unavailable")
@@ -98,7 +101,7 @@ def test_presence_commands_exit_four_without_mechanism(
 
 
 def test_approve_unknown_and_verify_without_chain(env: Env) -> None:
-    with serving(make_daemon(env)):
+    with serving(make_daemon(env), env.workspace):
         assert run_cli(env, ["approve", "apr_01JF8Z4A5B6C7D8E9F0G1H2J3K"]).returncode == 1
         # verify is offline: with no chain or no bundle file it is a usage error (exit 2).
         no_chain = run_cli(env, ["verify", "--local"])
@@ -117,7 +120,7 @@ def test_doctor(env: Env) -> None:
     assert checks["home"]["status"] == "ok"
     assert checks["admin socket"]["status"] == "fail"
     assert checks["presence"]["status"] == "warn"
-    with serving(make_daemon(env)):
+    with serving(make_daemon(env), env.workspace):
         up = run_cli(env, ["doctor"], KREWKAL_TEST_PRESENCE="ok")
         assert up.returncode == 0, up.stdout
         assert "test mode" in up.stdout
@@ -156,13 +159,13 @@ def test_in_process_commands(env: Env, monkeypatch: pytest.MonkeyPatch) -> None:
     task = write_task(env)
     out, err = io.StringIO(), io.StringIO()
     assert cli(["run", "status"], out, err) == 3
-    with serving(make_daemon(env)):
+    with serving(make_daemon(env), env.workspace):
         assert cli(["--quiet", "run", "start", task], out, err) == 0
         assert cli(["run", "status"], out, err) == 0
         assert cli(["--json", "run", "pause"], out, err) == 0
         assert cli(["run", "resume"], out, err) == 0
         assert cli(["run", "end"], out, err) == 0
-        assert cli(["run", "end"], out, err) == 1  # no live run here any more
+        assert cli(["run", "end"], out, err) == 5  # the run here has already ended
         assert cli(["doctor"], out, err) == 0
         assert cli(["doctor", "--fix"], out, err) == 0
         assert cli(["approve", "apr_01JF8Z4A5B6C7D8E9F0G1H2J3K"], out, err) == 1
@@ -182,7 +185,14 @@ def test_daemon_process_starts_serves_and_stops(env: Env) -> None:
     from krewkal.core import rpc
 
     proc = subprocess.Popen(
-        [sys.executable, "-m", "krewkal.daemon", "--home", str(env.kk_home.root)],
+        [
+            sys.executable,
+            "-m",
+            "krewkal.core.daemon",
+            "--home",
+            str(env.kk_home.root),
+            "--insecure-file-keys",
+        ],
         env=env.environ(KREWKAL_TEST_PRESENCE="ok"),
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
@@ -197,6 +207,7 @@ def test_daemon_process_starts_serves_and_stops(env: Env) -> None:
         assert health["status"] == "ok"
         assert env.kk_home.pid_file.read_text().strip() == str(proc.pid)
         task = write_task(env)
+        assert run_cli(env, ["init", "--no-service"]).returncode == 0  # applies the policy
         assert run_cli(env, ["run", "start", task]).returncode == 0
     finally:
         proc.send_signal(signal.SIGTERM)

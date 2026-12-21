@@ -1,7 +1,7 @@
 """JSON-RPC 2.0 client over a Unix socket, one JSON object per line (docs/contracts/local-api.md).
 
 Stdlib only, because the hook shim uses it. The server side lives in
-``krewkal.daemon.server``.
+``krewkal.core.daemon``.
 """
 
 from __future__ import annotations

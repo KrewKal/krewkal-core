@@ -230,6 +230,11 @@ class RunManager:
             self.store.put_run(after)
             if to in TERMINAL:
                 self.store.revoke_tokens(run_id=run.run_id)
+        if to in TERMINAL:
+            # The state is latched in the store, so the per-run kill file no longer needs
+            # to map to the workspace; removing the map keeps an old kill file from
+            # blocking a later run there (killfiles.py).
+            self.home.run_workspace_file(run.run_id).unlink(missing_ok=True)
         self._record_transition(run, after, actor)
         return after
 
@@ -622,6 +627,35 @@ class RunManager:
                 run_id=run.run_id,
                 task_id=run.task.task_id,
             )
+
+    def run_at(self, cwd: str) -> Run | None:
+        """The run that governs hook calls in ``cwd``, refreshed, or None.
+
+        A live run whose workspace contains ``cwd`` wins; refreshing latches kill files
+        and passed deadlines, so it may have just become killed or expired. With no live
+        run, the most recent run there is returned only if it was killed or expired, so
+        that workspace stays blocked until a person starts a new run. After a run that
+        ended normally there is no run. With nested workspaces the innermost one wins.
+        """
+        real = os.path.realpath(cwd)
+
+        def rank(run: Run) -> tuple[int, datetime]:
+            return (len(run.workspace_root), run.started_at)
+
+        with self.store.lock:
+            covering = [
+                run
+                for run in self.store.runs_in_states(RunState)
+                if _is_within(real, run.workspace_root)
+            ]
+            live = [run for run in covering if run.state in LIVE]
+            if live:
+                return self.refresh(max(live, key=rank))
+            if not covering:
+                return None
+            latest = max(covering, key=rank)
+            stopped = latest.state in (RunState.KILLED, RunState.EXPIRED)
+            return latest if stopped else None
 
     def _run_for_cwd(self, cwd: str) -> Run:
         matches = [

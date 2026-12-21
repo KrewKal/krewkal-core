@@ -16,10 +16,19 @@ connection passes a peer-uid check before a byte is read.
 
 Framing: JSON-RPC 2.0, one UTF-8 JSON object per line, at most 1 MiB per message.
 
-Methods other subpackages own (``hook.*``, ``post.*``, ``policy.*`` and so on) are
-registered with :meth:`Daemon.register`. Until a handler is registered, a listed method
-fails with ``method_not_found`` and ``planned: true``; callers on policy paths treat
-any error as deny.
+Handlers: the daemon, run and agent methods are here; hooks, approvals, policy, verify
+and doctor are in :mod:`krewkal.core.handlers`. Other methods (``post.*``, ``lesson.*``
+and so on) are registered with :meth:`Daemon.register` as they are built. Until then a
+listed method fails with ``method_not_found`` and ``planned: true``; callers on policy
+paths treat any error as deny.
+
+Records: :func:`main` opens the flight recorder (:mod:`krewkal.core.recorder_sink`), so
+every run event, decision, presence check and admin action is appended to the signed
+hash chain. Tests may pass an in-memory sink instead.
+
+Presence: :func:`main` connects the platform mechanism (macOS LocalAuthentication helper
+or Linux polkit) through :class:`~krewkal.core.presence.service.SeamChecker`, which also
+honours the guarded test mode (:mod:`krewkal.core.presence.testmode`).
 """
 
 from __future__ import annotations
@@ -45,22 +54,26 @@ from typing import Any, Literal
 from krewkal.core.clock import Clock, SystemClock
 from krewkal.core.config import LoadedConfig, load_config
 from krewkal.core.errors import ApiError, ConfigError, KrewkalError
+from krewkal.core.handlers import EXTRA_HANDLERS, HookState
 from krewkal.core.keychain import DEFAULT_SERVICE, SecretBackend, open_keychain
 from krewkal.core.paths import KrewkalHome, check_private
 from krewkal.core.peercred import PeerCred, peer_credentials
 from krewkal.core.presence_gate import PresenceGate
+from krewkal.core.recorder_sink import RecorderSink, open_recorder
 from krewkal.core.runs import Caller, RunManager
 from krewkal.core.seams import (
     DAEMON,
     Actor,
     MemoryRecordSink,
     PresenceChecker,
+    PresenceResult,
     RecordSink,
     TaskLoader,
     UnavailablePresence,
 )
 from krewkal.core.store import Store, open_store
 from krewkal.core.task_loader import DefaultTaskLoader
+from krewkal.policy.approvals import ApprovalStore
 
 log = logging.getLogger("krewkald")
 
@@ -385,10 +398,19 @@ class Daemon:
         allow_file_keys: bool = False,
         keychain_service: str | None = None,
         warn: Callable[[str], None] | None = None,
+        use_recorder: bool = False,
+        user_home: str | None = None,
     ) -> None:
         self.home = home
         self.clock = clock or SystemClock()
+        if use_recorder and records is not None:
+            raise ValueError("pass either records or use_recorder, not both")
         self.records: RecordSink = records if records is not None else MemoryRecordSink()
+        self._use_recorder = use_recorder
+        self._recorder: RecorderSink | None = None
+        self.hook_state = HookState(
+            approvals=ApprovalStore(), user_home=user_home or os.path.expanduser("~")
+        )
         self._presence_checker = presence or UnavailablePresence()
         self._task_loader = task_loader or DefaultTaskLoader()
         self._secret_backend = secret_backend
@@ -396,7 +418,7 @@ class Daemon:
         self._keychain_service = keychain_service
         self._warn = warn or (lambda text: log.warning("%s", text))
         self.uid = os.getuid()
-        self.handlers: dict[str, Handler] = dict(CORE_HANDLERS)
+        self.handlers: dict[str, Handler] = {**CORE_HANDLERS, **EXTRA_HANDLERS}
         self.started_monotonic = time.monotonic()
         self.config: LoadedConfig | None = None
         self._servers: list[_Server] = []
@@ -469,6 +491,11 @@ class Daemon:
                 service=self._keychain_service or DEFAULT_SERVICE,
             )
             self.store = open_store(self.home.store_db, keychain)
+            if self._use_recorder:
+                self._recorder = RecorderSink(open_recorder(self.home, keychain, pid=os.getpid()))
+                self.records = self._recorder
+                for note in self._recorder.recorder.warnings:
+                    self._warn(f"WARNING: {note}")
             gate = PresenceGate(
                 self._presence_checker, self.records, self.clock, lambda: _os_user(self.uid)
             )
@@ -481,9 +508,12 @@ class Daemon:
                 task_loader=self._task_loader,
                 on_record_error=lambda t, e: log.error("record %s failed: %s", t, e),
             )
-            self.records.append(
-                "daemon.started", actor=DAEMON.to_dict(), attrs={"krewkal.daemon.pid": os.getpid()}
-            )
+            if self._recorder is None:  # the recorder writes its own daemon.started
+                self.records.append(
+                    "daemon.started",
+                    actor=DAEMON.to_dict(),
+                    attrs={"krewkal.daemon.pid": os.getpid()},
+                )
             self._load_config()
             self.runs.check_heartbeat_gap()
             self.runs.tick()
@@ -512,7 +542,10 @@ class Daemon:
     def _timer(self) -> None:
         while not self._stop.wait(TICK_S):
             try:
-                self.runs.tick()
+                runs = self.runs.tick()
+                if self._recorder is not None:
+                    active = any(r.state.value == "active" for r in runs)
+                    self._recorder.tick(run_active=active)
             except Exception:
                 log.exception("timer tick failed")
 
@@ -532,8 +565,9 @@ class Daemon:
         self._stop.set()
         for server in self._servers:
             server.shutdown()
-        with contextlib.suppress(Exception):
-            self.records.append("daemon.stopped", actor=DAEMON.to_dict(), attrs={})
+        if self._recorder is None:  # the recorder writes daemon.stopped when it closes
+            with contextlib.suppress(Exception):
+                self.records.append("daemon.stopped", actor=DAEMON.to_dict(), attrs={})
         self._close()
 
     def _close(self) -> None:
@@ -542,6 +576,11 @@ class Daemon:
             with contextlib.suppress(OSError):
                 Path(server.server_address).unlink()  # type: ignore[arg-type]
         self._servers = []
+        if self._recorder is not None:
+            try:
+                self._recorder.close()
+            except Exception:
+                log.exception("closing the recorder failed")
         store = getattr(self, "store", None)
         if store is not None:
             store.close()
@@ -633,15 +672,45 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def platform_presence(home: KrewkalHome) -> PresenceChecker:
+    """The presence mechanism for this machine, behind core's seam.
+
+    In the guarded test mode no platform mechanism is prepared. Otherwise, on macOS the
+    helper is built with ``swiftc`` when it is missing (a build failure leaves presence
+    unavailable, so gated actions fail with ``presence_required``).
+    """
+    from krewkal.core.presence.service import SeamChecker, platform_provider  # noqa: PLC0415
+    from krewkal.core.presence.testmode import scripted_result  # noqa: PLC0415
+
+    if scripted_result(home.root) is not None:
+        return SeamChecker(home.root, provider=None, result_type=PresenceResult)
+    if sys.platform == "darwin":
+        from krewkal.core.presence.macos_auth import (  # noqa: PLC0415
+            HELPER_NAME,
+            BuildError,
+            ensure_helper,
+        )
+
+        (home.root / "bin").mkdir(mode=0o700, parents=True, exist_ok=True)
+        try:
+            ensure_helper(home.root / "bin" / HELPER_NAME)
+        except (BuildError, OSError) as exc:
+            log.warning("presence helper not built: %s", exc)
+    return SeamChecker(home.root, provider=platform_provider(home.root), result_type=PresenceResult)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Run the daemon until SIGTERM or SIGINT. Returns a process exit code."""
     args = build_parser().parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="krewkald: %(levelname)s %(message)s")
     home = KrewkalHome.resolve(args.home)
+    home.ensure()
     daemon = Daemon(
         home,
+        presence=platform_presence(home),
         allow_file_keys=args.insecure_file_keys,
         warn=lambda text: print(text, file=sys.stderr, flush=True),
+        use_recorder=True,
     )
     try:
         daemon.start()

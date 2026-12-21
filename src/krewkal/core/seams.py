@@ -122,7 +122,10 @@ class PresenceRequest:
 class PresenceChecker(Protocol):
     """Runs the OS authentication prompt. Never takes an answer from the caller."""
 
-    method: str
+    @property
+    def method(self) -> str:
+        """Name of the mechanism, recorded in ``presence.checked``."""
+        ...
 
     def check(self, request: PresenceRequest) -> PresenceResult:
         """Show the prompt and wait for the result."""

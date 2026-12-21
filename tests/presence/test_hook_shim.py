@@ -17,6 +17,7 @@ from krewkal.connectors.shim import main as shim
 from krewkal.connectors.shim import render
 from krewkal.connectors.shim.normalize import raw_events
 from krewkal.core.paths import KrewkalHome
+from krewkal.core.seams import MemoryRecordSink
 from tests.presence.presence_helpers import (
     FIXTURES,
     Env,
@@ -378,7 +379,7 @@ def test_per_run_kill_file_for_another_workspace_does_not_apply(env: Env) -> Non
 def test_end_to_end_with_daemon(env: Env) -> None:
     daemon = make_daemon(env)
     task = write_task(env)
-    with serving(daemon):
+    with serving(daemon, env.workspace):
         from tests.presence.presence_helpers import run_cli
 
         assert run_cli(env, ["run", "start", task]).returncode == 0
@@ -400,7 +401,9 @@ def test_end_to_end_with_daemon(env: Env) -> None:
         assert json.loads(cursor.stdout)["permission"] == "deny"
         observe = run_shim(env, "claude_code", "PostToolUse", "observe", _payload(env))
         assert (observe.returncode, observe.stdout) == (0, "")
+    assert isinstance(daemon.records, MemoryRecordSink)
     decisions = daemon.records.of_type("decision")
-    assert [d["attrs"]["outcome"] for d in decisions] == ["proceed", "deny", "deny"]
+    outcomes = [d["attrs"]["krewkal.decision.outcome"] for d in decisions]
+    assert outcomes == ["proceed", "deny", "deny"]
     for record in decisions:
         assert "krewkal approve" not in json.dumps(record)

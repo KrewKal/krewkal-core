@@ -10,7 +10,9 @@ import argparse
 import hashlib
 import json
 import os
+import subprocess
 import sys
+import time
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, TextIO
@@ -28,9 +30,9 @@ DESCRIPTION = (
     "Shared run memory, guardrails and a signed flight recorder for multi-agent coding workflows."
 )
 EPILOG = (
-    "Built: run, approve, verify, doctor, hook. Planned (docs/contracts/cli.md): init, "
-    "connect, disconnect, board, policy, deny, alerts, export, judge, box, console, "
-    "recorder, uninstall, mcp. See docs/STATUS.md."
+    "Built: init, run, policy, approve, deny, verify, doctor, hook. Planned "
+    "(docs/contracts/cli.md): connect, disconnect, board, alerts, export, judge, box, "
+    "console, recorder, uninstall, mcp. See docs/STATUS.md."
 )
 
 EXIT_OK, EXIT_FAILED, EXIT_USAGE, EXIT_UNREACHABLE, EXIT_PRESENCE, EXIT_REFUSED = 0, 1, 2, 3, 4, 5
@@ -51,6 +53,7 @@ REFUSED_ERRORS = frozenset(
 )
 PRESENCE_TIMEOUT_S = 130.0
 DEFAULT_TIMEOUT_S = 30.0
+DAEMON_START_TIMEOUT_S = 20.0
 
 
 class Out:
@@ -108,6 +111,33 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="version", version=f"krewkal {__version__}")
     sub = parser.add_subparsers(dest="command", metavar="<command>")
 
+    init = sub.add_parser(
+        "init",
+        parents=[common],
+        help="set up KrewKal: home, daemon, recorder chain, starter policy (needs presence)",
+    )
+    init.add_argument("workspace", nargs="?", help="workspace for the starter policy (default .)")
+    init.add_argument(
+        "--no-service",
+        action="store_true",
+        help="start the daemon as a background process instead of a launchd/systemd service",
+    )
+    init.add_argument(
+        "--insecure-file-keys",
+        action="store_true",
+        help="with --no-service: keep keys in 0600 files when no OS keychain exists (weaker)",
+    )
+
+    policy = sub.add_parser("policy", help="show, check or apply the workspace policy")
+    policy_sub = policy.add_subparsers(dest="policy_command", metavar="<policy command>")
+    policy_sub.required = True
+    policy_sub.add_parser("status", parents=[common], help="the approved policy for this workspace")
+    policy_sub.add_parser(
+        "apply", parents=[common], help="apply .krewkal/policy.yml (needs presence)"
+    )
+    check = policy_sub.add_parser("check", parents=[common], help="validate a policy file offline")
+    check.add_argument("file", nargs="?", help="policy file (default .krewkal/policy.yml)")
+
     run = sub.add_parser("run", help="start, inspect, pause, resume, kill or end a run")
     run_sub = run.add_subparsers(dest="run_command", metavar="<run command>", required=True)
     start = run_sub.add_parser(
@@ -135,6 +165,8 @@ def build_parser() -> argparse.ArgumentParser:
         "approve", parents=[common], help="grant a Confirm approval (needs presence)"
     )
     approve.add_argument("approval_id")
+    deny = sub.add_parser("deny", parents=[common], help="refuse a Confirm approval")
+    deny.add_argument("approval_id")
 
     verify = sub.add_parser("verify", parents=[common], help="verify the flight recorder")
     target = verify.add_mutually_exclusive_group()
@@ -292,6 +324,190 @@ def cmd_approve(args: argparse.Namespace, home: KrewkalHome, out: Out) -> int:
     return EXIT_OK
 
 
+def cmd_deny(args: argparse.Namespace, home: KrewkalHome, out: Out) -> int:
+    """``krewkal deny <approval_id>``: refusing never needs presence."""
+    result = call(home, "approval.deny", {"approval_id": args.approval_id})
+    out.result(result, f"Denied {result['approval_id']}.")
+    return EXIT_OK
+
+
+def _workspace_arg(value: str | None) -> Path:
+    return Path(os.path.realpath(value or os.getcwd()))
+
+
+def cmd_policy(args: argparse.Namespace, home: KrewkalHome, out: Out) -> int:
+    """``krewkal policy status|apply|check``."""
+    from krewkal.policy.policy_file import (  # noqa: PLC0415
+        POLICY_REL_PATH,
+        PolicyError,
+        parse_policy,
+        rule_summary,
+    )
+    from krewkal.policy.rules import unevaluated_kinds  # noqa: PLC0415
+
+    workspace = _workspace_arg(None)
+    sub = args.policy_command
+    if sub == "check":
+        path = Path(args.file) if args.file else workspace / POLICY_REL_PATH
+        try:
+            loaded = parse_policy(path.read_bytes())
+        except OSError as exc:
+            out.error("invalid_params", f"cannot read {path}: {type(exc).__name__}")
+            return EXIT_FAILED
+        except PolicyError as exc:
+            out.error("invalid_params", "policy is not valid: " + "; ".join(exc.problems))
+            return EXIT_FAILED
+        value = {
+            "valid": True,
+            "policy_version": loaded.version,
+            "sha256": loaded.sha256,
+            "rules": rule_summary(loaded.doc),
+            "unevaluated_kinds": unevaluated_kinds(loaded.doc),
+        }
+        out.result(value, f"Valid: version {loaded.version}, {value['rules']} rules.")
+        return EXIT_OK
+    if sub == "status":
+        status = call(home, "policy.status", {"workspace": str(workspace)})
+        if not status.get("approved"):
+            out.result(status, f"No applied policy for {workspace}.")
+            return EXIT_OK
+        text = (
+            f"Policy version {status['policy_version']} ({status['sha256'][:19]}...), "
+            f"{status['rules']} rules, applied {status['applied_at']}."
+        )
+        if not status["file_matches_approved"]:
+            text += " The file on disk differs from the applied copy."
+        out.result(status, text)
+        return EXIT_OK
+    if not (out.as_json or out.quiet):
+        out.stderr.write("Waiting for your approval in the system prompt...\n")
+    result = call(home, "policy.apply", {"workspace": str(workspace)}, presence=True)
+    text = f"Applied policy version {result['policy_version']} ({result['rules']} rules)."
+    if result.get("unevaluated_kinds"):
+        text += " Not evaluated yet in this build: " + ", ".join(result["unevaluated_kinds"])
+    out.result(result, text)
+    return EXIT_OK
+
+
+def daemon_reachable(home: KrewkalHome) -> bool:
+    """True when the daemon answers ``daemon.health`` on the admin socket."""
+    try:
+        rpc.call(str(home.admin_socket), "daemon.health", {"client": _client()}, total_timeout=2.0)
+    except (rpc.DaemonUnreachableError, rpc.RpcError):
+        return False
+    return True
+
+
+def spawn_daemon(home: KrewkalHome, *, insecure_file_keys: bool) -> subprocess.Popen[bytes]:
+    """Start ``krewkald`` for ``home`` as a detached background process."""
+    argv = [sys.executable, "-m", "krewkal.core.daemon", "--home", str(home.root)]
+    if insecure_file_keys:
+        argv.append("--insecure-file-keys")
+    home.logs_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+    log_fd = os.open(home.logs_dir / "krewkald.log", os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+    try:
+        return subprocess.Popen(  # noqa: S603  (fixed argv: this interpreter and module)
+            argv,
+            stdin=subprocess.DEVNULL,
+            stdout=log_fd,
+            stderr=log_fd,
+            start_new_session=True,
+            close_fds=True,
+        )
+    finally:
+        os.close(log_fd)
+
+
+def wait_for_daemon(
+    home: KrewkalHome, proc: subprocess.Popen[bytes] | None, timeout: float
+) -> bool:
+    """Poll until the daemon answers, the process exits, or ``timeout`` passes."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if daemon_reachable(home):
+            return True
+        if proc is not None and proc.poll() is not None:
+            return False
+        time.sleep(0.1)
+    return False
+
+
+def _log_tail(home: KrewkalHome, lines: int = 5) -> str:
+    try:
+        text = (home.logs_dir / "krewkald.log").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+    return " | ".join(text.strip().splitlines()[-lines:])
+
+
+def cmd_init(args: argparse.Namespace, home: KrewkalHome, out: Out) -> int:
+    """``krewkal init [<workspace>]`` (cli.md section 2).
+
+    Creates the home, starts the daemon (which creates the recorder chain and signing key
+    on its first start), writes a starter ``.krewkal/policy.yml`` if there is none, and
+    applies it through the daemon, which runs the presence check.
+    """
+    from krewkal.core.service_install import install_service  # noqa: PLC0415
+    from krewkal.policy.policy_file import POLICY_REL_PATH, STARTER_POLICY  # noqa: PLC0415
+
+    workspace = _workspace_arg(args.workspace)
+    if not workspace.is_dir():
+        out.error("invalid_params", f"{workspace} is not a directory")
+        return EXIT_USAGE
+    home.ensure()
+    check_private(home.root)
+    started = "already running"
+    if not daemon_reachable(home):
+        proc = None
+        service = "not requested"
+        if not args.no_service:
+            service = install_service(home)
+        if service in ("launchd", "systemd"):
+            started = service
+        else:
+            proc = spawn_daemon(home, insecure_file_keys=args.insecure_file_keys)
+            started = f"background process {proc.pid}"
+        if not wait_for_daemon(home, proc, DAEMON_START_TIMEOUT_S):
+            tail = _log_tail(home)
+            out.error(
+                "daemon_unreachable",
+                "The daemon did not start." + (f" Log: {tail}" if tail else ""),
+            )
+            return EXIT_UNREACHABLE
+    policy_path = workspace / POLICY_REL_PATH
+    wrote = not policy_path.exists()
+    if wrote:
+        policy_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        atomic_write(policy_path, STARTER_POLICY, mode=0o644)
+    status = call(home, "policy.status", {"workspace": str(workspace)})
+    if status.get("approved") and status.get("file_matches_approved"):
+        applied: dict[str, Any] = status
+    else:
+        if not (out.as_json or out.quiet):
+            out.stderr.write("Waiting for your approval in the system prompt...\n")
+        applied = call(home, "policy.apply", {"workspace": str(workspace)}, presence=True)
+    value = {
+        "home": str(home.root),
+        "daemon": started,
+        "workspace": str(workspace),
+        "policy_written": wrote,
+        "policy_version": applied["policy_version"],
+        "policy_sha256": applied["sha256"],
+    }
+    text = "\n".join(
+        [
+            f"Home:      {home.root}",
+            f"Daemon:    {started}",
+            f"Policy:    {policy_path} version {applied['policy_version']} "
+            + ("(starter, written now)" if wrote else "(existing)"),
+            "Recorder:  chain and signing key ready; check with 'krewkal verify'",
+            "Next:      'krewkal run start <taskfile>' in this workspace.",
+        ]
+    )
+    out.result(value, text)
+    return EXIT_OK
+
+
 def cmd_verify(args: argparse.Namespace, home: KrewkalHome, out: Out) -> int:
     """``krewkal verify``: offline, from files only (recorder.md section 7).
 
@@ -331,12 +547,15 @@ def doctor_checks(home: KrewkalHome) -> list[dict[str, str]]:
         add("home", "ok", f"{home.root} is private to this user")
     except UnsafeHomeError as exc:
         add("home", "fail", str(exc))
-    for label, path in (
-        ("decision socket", home.decision_socket),
-        ("admin socket", home.admin_socket),
+    for label, path, kind in (
+        ("decision socket", home.decision_socket, "shim"),
+        ("admin socket", home.admin_socket, "cli"),
     ):
+        # Each socket serves only its own client kinds (threat model X5), so probe the
+        # decision socket the way the hook shim does.
+        client = {"kind": kind, "version": __version__}
         try:
-            rpc.call(str(path), "daemon.health", {"client": _client()}, total_timeout=2.0)
+            rpc.call(str(path), "daemon.health", {"client": client}, total_timeout=2.0)
             add(label, "ok", "daemon answered")
         except (rpc.DaemonUnreachableError, rpc.RpcError) as exc:
             add(label, "fail", f"daemon not reachable: {exc}")
@@ -384,7 +603,15 @@ def run_cli(argv: Sequence[str], stdout: TextIO | None = None, stderr: TextIO | 
         return EXIT_OK
     out = Out(getattr(args, "json", False), getattr(args, "quiet", False), stdout, stderr)
     home = KrewkalHome.resolve(getattr(args, "home", None))
-    handlers = {"run": cmd_run, "approve": cmd_approve, "verify": cmd_verify, "doctor": cmd_doctor}
+    handlers = {
+        "init": cmd_init,
+        "policy": cmd_policy,
+        "run": cmd_run,
+        "approve": cmd_approve,
+        "deny": cmd_deny,
+        "verify": cmd_verify,
+        "doctor": cmd_doctor,
+    }
     try:
         return handlers[args.command](args, home, out)
     except rpc.DaemonUnreachableError as exc:

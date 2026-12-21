@@ -24,11 +24,16 @@ from jsonschema import Draft202012Validator
 from referencing import Registry, Resource
 from referencing.jsonschema import DRAFT202012
 
+from krewkal.core.daemon import Daemon, SocketName
 from krewkal.core.paths import KrewkalHome
-from krewkal.core.presence.service import MemorySink, PresenceService
+from krewkal.core.peercred import PeerCred
+from krewkal.core.presence.service import SeamChecker
 from krewkal.core.presence.testmode import write_marker
-from krewkal.daemon.api import Daemon
-from krewkal.daemon.server import DaemonServer
+from krewkal.core.runs import root_sha256
+from krewkal.core.seams import MemoryRecordSink, PresenceResult
+from krewkal.core.store import ApprovedPolicy
+from krewkal.policy.policy_file import STARTER_POLICY, parse_policy
+from tests.core.core_helpers import MemorySecrets
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 CONTRACTS = ROOT / "docs" / "contracts"
@@ -74,6 +79,8 @@ class Env:
             "KREWKAL_HOME": str(self.kk_home.root),
             "PYTHONPATH": str(SRC),
             "LANG": "C",
+            # No subprocess in these tests may reach the person's real keychain.
+            "PYTHON_KEYRING_BACKEND": "keyring.backends.null.Keyring",
         }
         env.update(extra)
         return env
@@ -112,36 +119,68 @@ class StepClock:
 
 
 def make_daemon(env: Env, clock: StepClock | None = None) -> Daemon:
-    """An in-process daemon using test-mode presence (rules in ``testmode``)."""
-    records = MemorySink()
-    presence = PresenceService(home=env.kk_home.root, records=records, provider=None)
-    daemon = Daemon(
-        home=env.kk_home,
-        presence=presence,
-        records=records,
+    """A core daemon (not started) using test-mode presence (rules in ``testmode``).
+
+    Records go to an in-memory sink and secrets to an in-memory backend, so the OS
+    keychain is never touched. Use :func:`serving` to start and stop it.
+    """
+    return Daemon(
+        env.kk_home,
+        presence=SeamChecker(env.kk_home.root, provider=None, result_type=PresenceResult),
+        records=MemoryRecordSink(),
+        clock=clock,
+        secret_backend=MemorySecrets(),
         user_home=str(env.home),
     )
-    if clock is not None:
-        daemon.clock = clock
-    return daemon
+
+
+def approve_starter_policy(daemon: Daemon, workspace: Path) -> None:
+    """Store the starter policy as the approved policy for ``workspace`` (test setup)."""
+    loaded = parse_policy(STARTER_POLICY.encode("ascii"))
+    daemon.store.set_approved_policy(
+        ApprovedPolicy(
+            root_sha256=root_sha256(str(workspace.resolve())),
+            sha256=loaded.sha256,
+            policy_version=loaded.version,
+            applied_at="2026-12-21T00:00:00.000Z",
+            doc=loaded.doc,
+        )
+    )
 
 
 @contextmanager
-def serving(daemon: Daemon) -> Iterator[DaemonServer]:
-    """Serve both sockets in background threads."""
-    server = DaemonServer(daemon.home, daemon)
-    server.start()
+def serving(daemon: Daemon, workspace: Path | None = None) -> Iterator[Daemon]:
+    """Start the daemon on both sockets and stop it afterwards.
+
+    With ``workspace``, the starter policy is approved for it first, as ``init`` would.
+    """
+    daemon.start()
     try:
-        yield server
+        if workspace is not None:
+            approve_starter_policy(daemon, workspace)
+        yield daemon
     finally:
-        server.stop()
+        daemon.stop()
+
+
+def dispatch(
+    daemon: Daemon, method: str, params: dict[str, Any], sock: str = "admin", pid: int | None = 1
+) -> Any:
+    """Call ``method`` the way a connection on ``sock`` from process ``pid`` would."""
+    request = {"jsonrpc": "2.0", "id": 1, "method": method, "params": params}
+    socket_name: SocketName = "decision" if sock == "decision" else "admin"
+    return daemon.dispatch(request, socket_name, PeerCred(uid=os.getuid(), pid=pid), "tester")
 
 
 def write_task(env: Env, name: str = "tasks/build.code-task.md", title: str = "Build it") -> str:
-    """Create a task file in the workspace; return its relative path."""
+    """Create a code-task file (task-file.md) in the workspace; return its relative path."""
     path = env.workspace / name
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(f"# {title}\n\nDo the work.\n", encoding="utf-8")
+    path.write_text(
+        f"# Task: {title}\n\n## Description\nDo the work.\n\n"
+        "## Technical Requirements\nPython.\n\n## Acceptance Criteria\nTests pass.\n",
+        encoding="utf-8",
+    )
     return name
 
 

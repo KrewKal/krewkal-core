@@ -207,7 +207,7 @@ def test_cli_never_takes_y_on_stdin(env: Env, monkeypatch: pytest.MonkeyPatch) -
 
     monkeypatch.delenv("KREWKAL_TEST_PRESENCE")
     task = write_task(env)
-    with serving(make_daemon(env)):
+    with serving(make_daemon(env), env.workspace):
         proc = run_cli(env, ["run", "start", task], stdin="y\nyes\n")
         assert proc.returncode == 4, proc.stderr
         proc = run_cli(

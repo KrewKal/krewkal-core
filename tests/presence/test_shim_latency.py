@@ -19,7 +19,8 @@ import time
 from pathlib import Path
 
 from krewkal.connectors.shim.main import BUDGET_MS, POLICY_TIMEOUT_S
-from tests.presence.presence_helpers import ROOT, Env, make_daemon, serving, write_task
+from krewkal.core.seams import MemoryRecordSink
+from tests.presence.presence_helpers import ROOT, Env, dispatch, make_daemon, serving, write_task
 
 CALLS = int(os.environ.get("KREWKAL_BENCH_CALLS", "60"))
 
@@ -70,8 +71,9 @@ def test_shim_latency_budget(env: Env) -> None:
             "tool_input": {"command": "npm test"},
         }
     ).encode()
-    with serving(daemon):
-        daemon.dispatch(
+    with serving(daemon, env.workspace):
+        dispatch(
+            daemon,
             "run.start",
             {
                 "workspace": str(env.workspace),
@@ -83,7 +85,8 @@ def test_shim_latency_budget(env: Env) -> None:
         )
         _measure(env, payload, 3)  # warm the file cache
         times = _measure(env, payload, CALLS)
-    engine_us = [d["attrs"]["latency_us"] for d in daemon.records.of_type("decision")]
+    assert isinstance(daemon.records, MemoryRecordSink)
+    engine_us = [d["attrs"]["krewkal.latency_us"] for d in daemon.records.of_type("decision")]
     p50, p95 = _percentile(times, 50), _percentile(times, 95)
     result = {
         "benchmark": "hook shim, process start to answer, warm daemon",
