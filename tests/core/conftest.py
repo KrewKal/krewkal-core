@@ -14,7 +14,6 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from core_helpers import MemorySecrets, ScriptedPresence, StepClock, approve_policy, write_task
 
 from krewkal.core.keychain import Keychain
 from krewkal.core.paths import KrewkalHome
@@ -23,6 +22,13 @@ from krewkal.core.runs import RunManager
 from krewkal.core.seams import MemoryRecordSink
 from krewkal.core.store import Store, open_store
 from krewkal.core.task_loader import DefaultTaskLoader
+from tests.core.core_helpers import (
+    MemorySecrets,
+    ScriptedPresence,
+    StepClock,
+    approve_policy,
+    write_task,
+)
 
 
 @pytest.fixture(autouse=True)

@@ -22,8 +22,8 @@ An earlier internal KrewKal guard package states that some of its parts were der
 |---|---|---|---|
 | Prompt-injection pattern families | guard scanner | `src/krewkal/guard/` | Written from public sources (for example the OWASP LLM and agentic guidance) and our own test cases |
 | Base64 and high-entropy detector | guard scanner | `src/krewkal/guard/` | Written from the definition of the encoding and standard entropy measures |
-| Audit hash-chain record format | guard audit module | `src/krewkal/recorder/` | New format specified in `docs/contracts/` before code is written |
-| HMAC signer | guard signing module | `src/krewkal/recorder/` | Replaced by a new design with no HMAC: a hash chain plus Ed25519-signed checkpoints, specified in `docs/contracts/recorder.md`. Built on the Python standard library and a named, maintained cryptography library |
+| Audit hash-chain record format | guard audit module | `src/krewkal/recorder/` | New format specified in `docs/contracts/` before code is written. Implemented from `recorder.md` only (ADR 0007); the earlier audit module was not opened |
+| HMAC signer | guard signing module | `src/krewkal/recorder/` | Replaced by a new design with no HMAC: a hash chain plus Ed25519-signed checkpoints, specified in `docs/contracts/recorder.md`. Built on the Python standard library and the `cryptography` package (Apache-2.0 or BSD-3-Clause, used as a dependency, not copied). The earlier signing module was not opened |
 
 Rules for these parts:
 

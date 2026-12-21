@@ -8,7 +8,6 @@ import stat
 import uuid
 
 import pytest
-from core_helpers import MemorySecrets
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 
@@ -22,6 +21,7 @@ from krewkal.core.keychain import (
     open_keychain,
 )
 from krewkal.core.paths import KrewkalHome
+from tests.core.core_helpers import MemorySecrets
 
 TEST_SERVICE = "dev.krewkal.test"
 

@@ -8,7 +8,6 @@ import stat
 from pathlib import Path
 
 import pytest
-from core_helpers import CODE_TASK, write_task
 
 from krewkal.core.config import load_config, parse_config, write_config
 from krewkal.core.errors import ApiError, ConfigError, UnsafeHomeError
@@ -20,6 +19,7 @@ from krewkal.core.paths import (
 )
 from krewkal.core.schemas import contracts_dir
 from krewkal.core.task_loader import DefaultTaskLoader
+from tests.core.core_helpers import CODE_TASK, write_task
 
 EXAMPLES = contracts_dir() / "examples"
 

@@ -1,6 +1,6 @@
 # Flight recorder
 
-Contracts: `krewkal.record/1`, `krewkal.checkpoint/1`, `krewkal.key/1`, `krewkal.bundle/1`. Schema: [`record.schema.json`](record.schema.json) (record at the root; checkpoint, key entry and bundle manifest in `$defs`). Owner: recorder. Status: planned.
+Contracts: `krewkal.record/1`, `krewkal.checkpoint/1`, `krewkal.key/1`, `krewkal.bundle/1`. Schema: [`record.schema.json`](record.schema.json) (record at the root; checkpoint, key entry and bundle manifest in `$defs`). Owner: recorder. Status: built and tested in `src/krewkal/recorder/` (chain, checkpoints, keys and rotation, git anchor, bundles, verify). Implementation decisions: [ADR 0007](../adr/0007-recorder-implementation.md).
 
 **Clean-room design.** This format is designed fresh for this repository ([ADR 0002](../adr/0002-clean-room-and-licence.md)). It does not follow the chain format or the signer of the earlier internal guard package, and implementers do not read that code. It uses no HMAC: integrity comes from the hash chain, and authenticity from Ed25519 signatures over checkpoints.
 
@@ -41,7 +41,7 @@ The first record of a chain is `daemon.started`.
 Records hold ids, counts, hashes, rule ids, outcomes and short labels. They never hold post text, lesson text, prompts, tool input or tool output. Content lives in the encrypted store and in incident bundles under a scrub preset.
 
 - Keys match `^(gen_ai|krewkal|file|process|server|error)\.`, and keys ending in `body`, `text`, `content`, `prompt`, `message`, `messages`, `arguments`, `args`, `input`, `output`, `completion`, `subject` or `query` are rejected.
-- Values are strings of at most 256 characters, integers, booleans, null, or arrays of at most 32 short strings or integers. **No floats anywhere in a record**: scores are integer percentages and durations are integer microseconds or milliseconds.
+- Values are printable ASCII strings (space to `~`) of at most 256 characters, integers from -(2^53 - 1) to 2^53 - 1, booleans, null, or arrays of at most 32 short strings or integers. **No floats anywhere in a record**: scores are integer percentages and durations are integer microseconds or milliseconds.
 - The append function validates every record against the schema and refuses on failure. That refusal is `recorder_unavailable` for the caller ([decision.md](decision.md) section 7).
 
 ### 2.2 Attribute names
@@ -61,11 +61,11 @@ OpenTelemetry GenAI semantic-convention names are used where they mean the same 
 | `file.path` | only for paths inside the workspace, workspace-relative; others are hashed into `krewkal.path_sha256` |
 | `error.type` | on failures |
 
-KrewKal names: `krewkal.decision.outcome`, `krewkal.decision.shadow_outcome`, `krewkal.decision.id`, `krewkal.rule.ids`, `krewkal.severity`, `krewkal.tool.normalized`, `krewkal.input_sha256`, `krewkal.content_sha256`, `krewkal.post.id`, `krewkal.post.kind`, `krewkal.post.bytes`, `krewkal.scan.result`, `krewkal.scan.families`, `krewkal.run.state`, `krewkal.run.state_reason`, `krewkal.policy.sha256`, `krewkal.policy.version`, `krewkal.task.sha256`, `krewkal.approval.id`, `krewkal.presence.method`, `krewkal.presence.result`, `krewkal.latency_us`, `krewkal.checkpoint.seq`, `krewkal.anchor.commit`, `krewkal.box.action`, `krewkal.box.rule`, `krewkal.box.cause`, `krewkal.box.enforced`, `krewkal.judge.config_sha256`, `krewkal.judge.profile`, `krewkal.judge.verdict`, `krewkal.judge.confidence_pct`, `krewkal.checkpoint.sha256`, `krewkal.presence.action`, `krewkal.presence.request_sha256`, `krewkal.box.profile_sha256`, `krewkal.daemon.pid`, `krewkal.cap.name`, `krewkal.heartbeat.gap_s`. Other names: `process.pid` (the requesting client process on `run.started`). New names are added in this file first.
+KrewKal names: `krewkal.decision.outcome`, `krewkal.decision.shadow_outcome`, `krewkal.decision.id`, `krewkal.rule.ids`, `krewkal.severity`, `krewkal.tool.normalized`, `krewkal.input_sha256`, `krewkal.content_sha256`, `krewkal.post.id`, `krewkal.post.kind`, `krewkal.post.bytes`, `krewkal.scan.result`, `krewkal.scan.families`, `krewkal.run.state`, `krewkal.run.state_reason`, `krewkal.policy.sha256`, `krewkal.policy.version`, `krewkal.task.sha256`, `krewkal.approval.id`, `krewkal.presence.method`, `krewkal.presence.result`, `krewkal.latency_us`, `krewkal.checkpoint.seq`, `krewkal.anchor.commit`, `krewkal.box.action`, `krewkal.box.rule`, `krewkal.box.cause`, `krewkal.box.enforced`, `krewkal.judge.config_sha256`, `krewkal.judge.profile`, `krewkal.judge.verdict`, `krewkal.judge.confidence_pct`, `krewkal.checkpoint.sha256`, `krewkal.presence.action`, `krewkal.presence.request_sha256`, `krewkal.box.profile_sha256`, `krewkal.daemon.pid`, `krewkal.cap.name`, `krewkal.heartbeat.gap_s`, `krewkal.lesson.id`, `krewkal.key.id`, `krewkal.key.replaces`, `krewkal.recorder.key_store`, `krewkal.bundle.id`, `krewkal.bundle.sha256`, `krewkal.bundle.scrub`. Other names: `process.pid` (the requesting client process on `run.started`). New names are added in this file first.
 
 ## 3. Canonical JSON and hashes
 
-**Canonical JSON** of a value: UTF-8 bytes of `json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False)`. Because records contain no floats and all strings are ASCII-escaped, this is byte-identical to RFC 8785 (JCS) output for the same value, so a verifier in another language can use a JCS library.
+**Canonical JSON** of a value: UTF-8 bytes of `json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False)`. Because records contain no floats and all strings are ASCII-escaped, this is byte-identical to RFC 8785 (JCS) output for the same value, so a verifier in another language can use a JCS library. This holds because every string in a record, checkpoint, key entry or manifest is printable ASCII and every integer is within the range a double holds exactly; the append function enforces both. Python escapes DEL and non-ASCII characters where JCS does not, so content objects (posts, lessons) that hold such characters hash the same only with this exact form.
 
 **Record hash:**
 
@@ -98,6 +98,7 @@ A checkpoint signs the chain head. It is written:
 - `keys.jsonl` line 1 is the first key, self-signed (`signed_by` equals its own `key_id`). Signing input: `b"krewkal.key/1\n" + canonical(entry without "sig")`.
 - `krewkal recorder rotate-key` (presence required) creates a new key, writes a key entry with `replaces` set to the old key and signed by the old key, writes a `key.rotated` record, then a checkpoint with `reason: rotation` signed by the new key.
 - A verifier trusts a key only through an unbroken signature path from the first key, plus whatever pins it was given out of band (section 7).
+- Key order is monotonic: once a checkpoint is signed by a later key on the path, a checkpoint signed by an earlier key fails verify (`retired_key`). The old private key is deleted from the key store after rotation.
 
 ## 5. Anchoring to a protected git remote
 
@@ -136,7 +137,7 @@ Scrub presets:
 | `standard` (default) | included; secrets, emails, home-directory paths and tokens over 20 characters of base64 alphabet replaced by `[scrubbed:<type>]` | workspace-relative kept, others hashed | no |
 | `none` | included as stored | as stored | yes |
 
-Each included content line keeps its original `content_sha256`, so a verifier can check unscrubbed content against the record but cannot recover scrubbed text. `age` encryption of the whole bundle is P1 (`encryption: "age"`).
+Each content line is canonical JSON `{"kind": "post"|"lesson", "id", "content_sha256", "scrubbed": bool, "content": {...}}`, where `content` is the object whose hash is `content_sha256` (for posts `{subject, body, attachments}`). Each included content line keeps its original `content_sha256`, so a verifier can check unscrubbed content against the record but cannot recover scrubbed text. `age` encryption of the whole bundle is P1 (`encryption: "age"`).
 
 ## 7. Verify algorithm
 
@@ -151,12 +152,19 @@ Each included content line keeps its original `content_sha256`, so a verifier ca
 7. **Content (bundle only).** For each content line, recompute `content_sha256` for unscrubbed items and compare with the matching `post.created` or `lesson.kept` record.
 8. **Anchors (`--anchors`).** Fetch the anchor branch read-only. Every anchored checkpoint must equal the local or bundled checkpoint with the same `seq` (else fail `anchor_mismatch`). If the anchor holds a checkpoint with a higher `seq` than the local chain, fail `truncated`.
 
-Exit codes: 0 pass, 1 fail, 2 pass with gaps, 3 usage or I/O error.
+Implementation notes (ADR 0007):
+
+- Every line must be in canonical form; a line that parses to the same value but has different bytes fails. Without this, an edit such as changing the case of a `\u` escape would keep the hash.
+- Each `checkpoint` record must name a checkpoint line with the same seq and hash, and each checkpoint must be followed by its `checkpoint` record. A missing record after the last checkpoint is a gap (`checkpoint_record_missing`, as after a crash between the two writes); anywhere else it fails. A bundle ends at its covering checkpoint, so its last marker is not expected.
+- The `checkpoint` record that follows the last checkpoint is not reported as `unsigned_tail`: it only repeats the checkpoint's own hash.
+- In a bundle, `task.md` must hash to `krewkal.task.sha256` on the run's `run.started` record.
+
+Exit codes follow [cli.md](cli.md) section 1: 0 pass, 1 fail, 6 pass with gaps, 2 usage error (including an unreadable file or a missing `[anchor]` setting with `--anchors`). Finding codes: `bad_key`, `untrusted_key`, `retired_key`, `bad_bundle`, `bad_record`, `wrong_chain`, `seq_break`, `prev_mismatch`, `hash_mismatch`, `range_mismatch`, `bad_checkpoint`, `checkpoint_order`, `bad_signature`, `checkpoint_link`, `missing_records`, `record_unverified`, `head_mismatch`, `missing_checkpoint`, `checkpoint_record_missing`, `unsigned_tail`, `stale_checkpoint`, `heartbeat.gap`, `chain.gap`, `content_unrecorded`, `content_mismatch`, `no_anchor`, `anchor_unreachable`, `anchor_mismatch`, `anchor_rewritten`, `truncated`, `anchored` (info), `empty_chain` (info).
 
 ## 8. Acceptance checks
 
 - Changing one byte of any record makes step 3 fail at that seq.
 - Deleting the last 10 records and re-signing a checkpoint with the local key passes steps 1 to 7 and fails step 8 with `truncated` when an anchor holds the higher seq.
 - A record with a float, a key ending in `.body`, or a 300-character string is refused by append.
-- Hashes computed by the Python implementation match an independent JCS-based implementation on the test vectors in `tests/vectors/recorder/` (to be written with the code).
+- Hashes computed by the Python implementation match an independent JCS-based implementation on the test vectors in `tests/vectors/recorder/`.
 - Two exports of the same run with the same preset produce byte-identical bundles except `bundle_id`, `created_at` and the signature.

@@ -8,7 +8,6 @@ import itertools
 from datetime import timedelta
 
 import pytest
-from core_helpers import T0
 
 from krewkal.board.run import (
     LIVE,
@@ -31,6 +30,7 @@ from krewkal.board.run import (
     transition,
 )
 from krewkal.core import schemas
+from tests.core.core_helpers import T0
 
 S = RunState
 R = StateReason

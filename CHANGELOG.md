@@ -19,8 +19,14 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - Core: encrypted SQLite store (AES-256-GCM content fields, FTS5 blind index, wrong-key refusal, data-key rotation with crash recovery); keychain access with an opt-in file fallback; device identity and recorder signing keys with a rotation hook.
 - Core: run manager with presence-gated start and resume, latched kill files, non-extendable deadlines, per-agent and total caps, heartbeat gap pause, agent tokens and ASCII-only agent identifiers; tighten-only merge of task front matter and policy; presence gate with a prompt rate limit; user config loading with hand-edit detection; task-file loader; user service installer for launchd and systemd.
 - ADR 0006 (split sockets, encrypted store, keys and run rules).
+- Flight recorder (`src/krewkal/recorder/`): append-only hash chain with the content-free attribute rule, Ed25519-signed checkpoints, key entries and rotation, anchoring to a separate git remote, signed incident bundles with `strict`, `standard` and `none` scrub presets, and offline verify that detects edits, deletions, reordering and truncation (truncation after re-signing only against the anchor). Clean-room implementation of `docs/contracts/recorder.md`.
+- `krewkal verify [--local | <bundle>] [--pin <key_id>] [--anchors] [--json]`.
+- ADR 0007 (recorder implementation decisions). Recorder test vectors in `tests/vectors/recorder/`.
 
 ### Changed
+
+- Recorder contract: record strings are printable ASCII and integers stay within 2^53 - 1, so canonical JSON matches RFC 8785; verify exit codes follow `cli.md`; bundle content line format and verify finding codes are specified.
+- `cryptography` is a runtime dependency; `hypothesis` is a dev dependency.
 
 - CI runs a pinned, checksum-verified gitleaks binary instead of gitleaks-action, which needs a licence key for organization repositories.
 - Local API gains the methods that presence-gated CLI commands call; results now match the MCP tools.

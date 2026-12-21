@@ -12,7 +12,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from core_helpers import MemorySecrets, ScriptedPresence, approve_policy, write_task
 
 from krewkal.core.daemon import (
     ADMIN_KINDS,
@@ -26,6 +25,7 @@ from krewkal.core.errors import KrewkalError, UnsafeHomeError
 from krewkal.core.paths import KrewkalHome
 from krewkal.core.peercred import PeerCred, peer_credentials
 from krewkal.core.seams import MemoryRecordSink, PresenceResult
+from tests.core.core_helpers import MemorySecrets, ScriptedPresence, approve_policy, write_task
 
 
 class Client:

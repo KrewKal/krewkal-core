@@ -40,6 +40,7 @@ dev = [
     "pyyaml>=6.0.2",
     "types-jsonschema>=4.23",
     "types-pyyaml>=6.0.12",
+    "hypothesis>=6.120",
 ]
 
 [build-system]

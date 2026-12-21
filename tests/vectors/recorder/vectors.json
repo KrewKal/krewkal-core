@@ -1,0 +1,95 @@
+[
+  {
+    "canonical": "{\"actor\":{\"kind\":\"daemon\"},\"attrs\":{\"krewkal.daemon.pid\":4242},\"chain_id\":\"chn_01JF8YZZ0A1B2C3D4E5F6G7H8J\",\"prev\":\"sha256:0000000000000000000000000000000000000000000000000000000000000000\",\"record_id\":\"rec_01JF8Y00000000000000000000\",\"schema\":\"krewkal.record/1\",\"seq\":0,\"ts\":\"2026-12-21T09:59:00.000Z\",\"type\":\"daemon.started\"}",
+    "expected": "sha256:d756d46c5a016ac300077c37669b270b763d2d7edabd5d090278d942515d1906",
+    "name": "record",
+    "prefix": "krewkal.record/1",
+    "value": {
+      "actor": {
+        "kind": "daemon"
+      },
+      "attrs": {
+        "krewkal.daemon.pid": 4242
+      },
+      "chain_id": "chn_01JF8YZZ0A1B2C3D4E5F6G7H8J",
+      "prev": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "record_id": "rec_01JF8Y00000000000000000000",
+      "schema": "krewkal.record/1",
+      "seq": 0,
+      "ts": "2026-12-21T09:59:00.000Z",
+      "type": "daemon.started"
+    }
+  },
+  {
+    "canonical": "{\"chain_id\":\"chn_01JF8YZZ0A1B2C3D4E5F6G7H8J\",\"head_hash\":\"sha256:a90a373a02bd132cdadea4e9b4b7de5474142b94ed8714f2cedd3d7e96dc893e\",\"key_id\":\"ed25519:9f2c4e1a7b3d5c60\",\"prev_checkpoint\":\"sha256:0000000000000000000000000000000000000000000000000000000000000000\",\"reason\":\"incident\",\"schema\":\"krewkal.checkpoint/1\",\"seq\":2,\"ts\":\"2026-12-21T10:15:00.200Z\"}",
+    "expected": "sha256:39b3a542cfd5083d83eb0ec5004f329c8ed5ba4be063498b465a7038329c7f75",
+    "name": "checkpoint",
+    "prefix": "krewkal.checkpoint/1",
+    "value": {
+      "chain_id": "chn_01JF8YZZ0A1B2C3D4E5F6G7H8J",
+      "head_hash": "sha256:a90a373a02bd132cdadea4e9b4b7de5474142b94ed8714f2cedd3d7e96dc893e",
+      "key_id": "ed25519:9f2c4e1a7b3d5c60",
+      "prev_checkpoint": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "reason": "incident",
+      "schema": "krewkal.checkpoint/1",
+      "seq": 2,
+      "ts": "2026-12-21T10:15:00.200Z"
+    }
+  },
+  {
+    "canonical": "{\"chain_id\":\"chn_01JF8YZZ0A1B2C3D4E5F6G7H8J\",\"created_at\":\"2026-12-21T10:00:00.000Z\",\"key_id\":\"ed25519:0123456789abcdef\",\"public_key\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"schema\":\"krewkal.key/1\",\"signed_by\":\"ed25519:0123456789abcdef\"}",
+    "expected": "sha256:31a996b0e04fe96b03cdd454647d3176c92ffd2a44518301aca49ab81dd8caba",
+    "name": "key",
+    "prefix": "krewkal.key/1",
+    "value": {
+      "chain_id": "chn_01JF8YZZ0A1B2C3D4E5F6G7H8J",
+      "created_at": "2026-12-21T10:00:00.000Z",
+      "key_id": "ed25519:0123456789abcdef",
+      "public_key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "schema": "krewkal.key/1",
+      "signed_by": "ed25519:0123456789abcdef"
+    }
+  },
+  {
+    "canonical": "{\"a\":\"x\\\"y\\\\z\\n\\t\\u0001\",\"b\":[1,2,{\"a\":true,\"z\":null}]}",
+    "expected": "sha256:df1beb9057fc43fe3841e080b60ec5109d65115d98c6802ac657d06878403737",
+    "name": "bundle",
+    "prefix": "krewkal.bundle/1",
+    "value": {
+      "a": "x\"y\\z\n\t\u0001",
+      "b": [
+        1,
+        2,
+        {
+          "a": true,
+          "z": null
+        }
+      ]
+    }
+  },
+  {
+    "canonical": "{\"attachments\":[],\"body\":\"line one\\nline two </tag>\",\"subject\":\"s\"}",
+    "expected": "sha256:198da1873c0d6c1e6ff39eac48207b80accb5ff7bbbb7a9246611a96f171da0a",
+    "name": "content",
+    "prefix": "krewkal.content/1",
+    "value": {
+      "attachments": [],
+      "body": "line one\nline two </tag>",
+      "subject": "s"
+    }
+  },
+  {
+    "canonical": "{\"empty\":{},\"list\":[],\"nested\":{\"a\":9007199254740991,\"b\":-9007199254740991}}",
+    "expected": "sha256:98385b626a7dba48a34f5257a1ee35a64ae790d42e5b0730693b6f551eb0232c",
+    "name": "content",
+    "prefix": "krewkal.content/1",
+    "value": {
+      "empty": {},
+      "list": [],
+      "nested": {
+        "a": 9007199254740991,
+        "b": -9007199254740991
+      }
+    }
+  }
+]
