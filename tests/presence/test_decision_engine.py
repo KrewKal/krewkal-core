@@ -78,6 +78,8 @@ def _decide(event: dict[str, Any], run: engine.RunView | None = RUN, **kw: Any) 
         "krewkal export run_x --scrub none",
         "echo ok; krewkal init",
         "x=$(krewkal approve apr_1)",
+        "krewkal run end",
+        "krewkal run end run_01JF8Z4A5B6C7D8E9F0G1H2J3K",
     ],
 )
 def test_admin_commands_are_denied(command: str) -> None:

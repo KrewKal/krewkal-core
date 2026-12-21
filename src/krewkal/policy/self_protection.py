@@ -4,7 +4,7 @@
 
 - writes to ``$KREWKAL_HOME``, to any ``.krewkal/`` directory, and to the hook and MCP
   settings of the tools ``krewkal connect`` manages;
-- shell calls to ``krewkal`` admin commands (start, resume, approve, policy apply,
+- shell calls to ``krewkal`` admin commands (start, resume, end, approve, policy apply,
   connect, disconnect, uninstall, judge, box, init, doctor --fix, recorder key and anchor
   changes, unscrubbed export);
 - shell commands that name a protected path together with a writing command;
@@ -225,7 +225,7 @@ def _admin_name(words: list[str]) -> str | None:  # noqa: PLR0911
     first, rest = words[0], words[1:]
     if first in _ADMIN_FIRST:
         return first
-    if first == "run" and rest[:1] in (["start"], ["resume"]):
+    if first == "run" and rest[:1] in (["start"], ["resume"], ["end"]):
         return f"run {rest[0]}"
     if first == "policy" and rest[:1] == ["apply"]:
         return "policy apply"
