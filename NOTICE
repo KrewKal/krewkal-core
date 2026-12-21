@@ -1,0 +1,38 @@
+KrewKal
+Copyright 2026 KrewKal
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+------------------------------------------------------------------------------
+Third-party attributions
+
+This repository may include code or material adapted from the Strands Agents
+projects listed below. Each is licensed under the Apache License, Version 2.0.
+Their NOTICE text is reproduced here as required by section 4(d) of that
+licence. An entry is kept in this file only once material from that project
+is actually included; docs/PROVENANCE.md lists the exact files.
+
+Status at this commit: no third-party code is included yet. The entries below
+are placeholders for the projects the design plans to reuse.
+
+[placeholder] Strands Agents SDK (harness-sdk)
+  https://github.com/strands-agents
+  Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+
+[placeholder] Strands Stash
+  Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+  This product includes software developed at Amazon.com, Inc.
+
+[placeholder] Strands Agent SOP
+  Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+
+[placeholder] Strands Evals
+  Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+
+[placeholder] Strands Box (invoked as an external binary, not bundled)
+  Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+  This product includes software developed at Amazon.com, Inc.
+
+[placeholder] Strands Decider (installed and served separately, not bundled;
+  model weights carry their own licence, checked before install)
+  Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.

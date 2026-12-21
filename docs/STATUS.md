@@ -1,0 +1,32 @@
+# Status
+
+Last updated: 2026-12-21.
+
+Labels: **built** means code exists in this repository. **tested** means our own automated tests cover it. **planned** means nothing is written yet.
+
+## Summary
+
+Nothing in the product is built yet. This repository contains the package layout, the build and CI setup, licence and provenance files, and a `krewkal --help` command.
+
+## By area
+
+| Area | State | Notes |
+|---|---|---|
+| Package layout, packaging, CI | built, tested | CI runs ruff, mypy, pytest, pip-audit and gitleaks |
+| `krewkal --help`, `--version` | built, tested | Smoke tests only |
+| core (daemon, run object, store, keychain) | planned | |
+| policy (decision engine, caps, deadline, rules) | planned | |
+| board (posts, inbox, lessons) | planned | |
+| recorder (chain, checkpoints, anchor, verify, bundles) | planned | Chain format and signer are clean-room rewrites |
+| guard (safety checks) | planned | Injection families and base64 detector are clean-room rewrites |
+| judge (anthropic, openai_compatible, bedrock, decider) | planned | Off by default |
+| connectors (Claude Code, Codex, Cursor, Kiro, Kiro Crew) | planned | No tool is live-tested in this repository yet |
+| mcp server | planned | |
+| console | planned | |
+| integrations (Box, decider setup) | planned | |
+| proof (scenarios, false-alert harness, live runs) | planned | |
+| release (signing, SBOM, install script) | planned | |
+
+## Evidence
+
+No benchmarks, scenario results, live tool runs or recordings exist yet. `videos/library/MANIFEST.md` lists recorded clips; it has no entries.

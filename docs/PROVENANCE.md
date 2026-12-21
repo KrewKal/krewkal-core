@@ -1,0 +1,64 @@
+# Provenance
+
+This file records where every piece of code, design idea and text in this repository comes from, under what licence, and what rules apply to it. It is updated in the same pull request that brings material in. `NOTICE` carries the attribution text that licences require; this file carries the detail.
+
+Status at this commit: the repository contains only scaffolding written for it. No code has been copied in from any source yet. The tables below record the plan and the rules that will apply.
+
+## 1. Sources
+
+| Source | Licence | Owner | How it may be used here | Status |
+|---|---|---|---|---|
+| KrewKal's own earlier code (agent, hub, harness and an earlier internal guard package) | Proprietary today, relicensed to Apache-2.0 by the copyright holder for this repository (founder decision, 2026-12-21) | KrewKal | Reused with fixes, except the parts listed in section 2 | Nothing copied yet |
+| Strands Agents projects (`harness-sdk`, `stash`, `agent-sop`, `evals`, `ai-functions`, `harness-optimizer`, `benchmark-harnesses`, `extension-template`) | Apache-2.0 (LICENSE and NOTICE present in each repo, checked 2026-12-21) | Amazon.com, Inc. or its affiliates | Code or ideas reused with attribution in `NOTICE` and a row in section 3 | Nothing copied yet |
+| Strands Box | Apache-2.0 | Amazon.com, Inc. or its affiliates | Invoked as an external binary; not bundled | Not integrated yet |
+| Strands Decider | Apache-2.0 for code; model weights under their own terms, possibly Gemma terms [verify on the model cards] | Amazon.com, Inc. or its affiliates; weights per model card | Installed and served in a separate environment, called over HTTP; never imported | Not integrated yet |
+| MCP Agent Mail | MIT plus a rider that grants no rights to named parties | Its authors | Feature names only, from public documentation, clean-room (section 4). No code, no text. | Clean-room rule in force |
+
+## 2. Clean-room rewrites
+
+An earlier internal KrewKal guard package states that some of its parts were derived from an unnamed third-party "source SDK". Its origin and licence could not be confirmed, so by founder decision (2026-12-21) these parts are designed and written fresh for this repository:
+
+| Part | Earlier location (described, not copied) | New location | Rule |
+|---|---|---|---|
+| Prompt-injection pattern families | guard scanner | `src/krewkal/guard/` | Written from public sources (for example the OWASP LLM and agentic guidance) and our own test cases |
+| Base64 and high-entropy detector | guard scanner | `src/krewkal/guard/` | Written from the definition of the encoding and standard entropy measures |
+| Audit hash-chain record format | guard audit module | `src/krewkal/recorder/` | New format specified in `docs/contracts/` before code is written |
+| HMAC signer | guard signing module | `src/krewkal/recorder/` | Built on the Python standard library and named, maintained cryptography libraries |
+
+Rules for these parts:
+
+- The implementer does not open the earlier implementation of these four parts. Its public-facing docs and contracts may be read for requirements only.
+- The design for each part is written in `docs/contracts/` first, then implemented from that design.
+- The pull request that adds each part states that the rule was followed.
+
+Other parts of the earlier guard package (for example Unicode category handling, the content-free audit field validator and offline verify) are KrewKal's own code and may be reused, once checked not to depend on the four parts above.
+
+## 3. Third-party material included
+
+Each row is one file or function adapted from a third-party source.
+
+| File in this repo | Source project and path | Source commit | Licence | Changes made |
+|---|---|---|---|---|
+| (none yet) | | | | |
+
+## 4. Agent Mail clean-room note
+
+- No Agent Mail source code is read by anyone building this repository. Its checkout is kept out of every implementation workspace.
+- Board features follow only the feature names already listed in the product spec (typed messages and threads, no BCC, ack-required posts, file leases and a pre-commit guard, search, replay, a communication graph, thread summaries). They are designed from those names and from public documentation.
+- A CI check for copied identifiers and strings is planned (spec section 4.6).
+- Counsel reviews the licence rider and this process before launch.
+
+### Research that read Agent Mail source
+
+These internal research documents were written before the clean-room rule took effect and read Agent Mail source. They are not inputs to implementation. Spec text derived from them is rewritten from public documentation only.
+
+| Document (internal planning repo) | What was read | Date |
+|---|---|---|
+| `plans/spec-2.0/sweep-agentmail.md` | Read-only shallow clones of the Rust repo (HEAD `7152bcf`) and the Python repo (HEAD `564ec94`) | 2026-12-21 |
+| `plans/spec-2.0/spec-draft.md` | Drew on the sweep above | 2026-12-21 |
+
+The final spec review read only the Agent Mail LICENSE and one line of its SECURITY.md, to check licence claims.
+
+## 5. Generated content
+
+Code in this repository may be written with AI coding assistants under human direction. The same provenance rules apply to it: an assistant is not given access to material covered by section 2 or section 4.

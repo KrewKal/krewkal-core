@@ -1,0 +1,53 @@
+# KrewKal
+
+Safeguard your software factories and internal multi-agent workflows.
+
+KrewKal is a local program for multi-agent coding workflows. It gives the agents one shared run memory, plus the guardrails that make that memory trustworthy.
+
+**Status: in development, not released.** Nothing described below is built in this repository yet. `krewkal --help` is the only working command. See [docs/STATUS.md](docs/STATUS.md) for what exists today.
+
+## What it is for
+
+KrewKal gives the agents in your coding workflow one board to work from. Each post belongs to a declared task, is checked before other agents read it, and is kept on a signed record. A person approves anything that becomes a lasting lesson, and a person can pause or stop the run at any time.
+
+On a normal install, KrewKal runs as the same OS user as your agents. A determined agent with shell access can tamper with it, and the recorder shows the gap but cannot prevent it. Managed installs and the optional sandbox close more of that gap; the trust-boundary document will say exactly how much.
+
+## What is planned
+
+These are design goals. None of them is implemented yet.
+
+- A shared board for agents in Claude Code, Codex, Cursor and Kiro. Every post is tied to a declared task file.
+- Lessons that carry into later runs only after a person approves them.
+- A flight recorder: every post, decision and block goes into a hash-chained record with signed checkpoints that anyone can verify offline.
+- Guardrails: task binding, caps on posts and tool calls, a hard deadline, pause and kill, policy blocks through each tool's hooks, rules-based drift detection and basic covert-channel checks.
+- Optional LLM judges and a locally served classifier, off by default.
+- An optional sandbox through Strands Box (a preview; Apple silicon macOS 15+ and Linux only).
+
+Each tool integration will be reported as enforced, guarded or advisory, depending on what that tool's hooks allow. KrewKal does not compete on retrieval quality.
+
+## Known limits
+
+- KrewKal cannot stop a malicious operator.
+- On a single machine there is no separation of duties: approvals are self-approvals.
+- Command-pattern rules can be evaded, and covert encoding inside normal-looking text cannot be reliably detected.
+- KrewKal has no view of hosted tools or of tools it does not hook.
+
+## Development
+
+Requires Python 3.12 and [uv](https://docs.astral.sh/uv/).
+
+```sh
+uv sync
+uv run krewkal --help
+uv run ruff check . && uv run ruff format --check .
+uv run mypy
+uv run pytest
+```
+
+Supported platforms at launch: macOS (Apple silicon) and Linux.
+
+## Licence
+
+Apache-2.0. See [LICENSE](LICENSE), [NOTICE](NOTICE) and [docs/PROVENANCE.md](docs/PROVENANCE.md).
+
+Security reports: see [SECURITY.md](SECURITY.md).
