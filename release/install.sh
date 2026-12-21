@@ -27,12 +27,12 @@ case "$(uname -s)" in
   *) fail "KrewKal runs on macOS and Linux only" ;;
 esac
 
-say "Installing KrewKal from $SOURCE"
+say "Installing KrewKal into its own environment (uv tool install)"
 uv tool install --quiet --force --python 3.12 "$SOURCE" || fail "uv tool install failed"
 
 BIN="$(uv tool dir --bin 2>/dev/null || true)"
 if [ -n "$BIN" ] && [ -x "$BIN/krewkal" ]; then
-  say "Installed: $("$BIN/krewkal" --version)"
+  say "Installed: $BIN/krewkal"
   case ":$PATH:" in
     *":$BIN:"*) ;;
     *) say "Add $BIN to your PATH to run krewkal by name." ;;
