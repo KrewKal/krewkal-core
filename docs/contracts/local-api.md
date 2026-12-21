@@ -1,12 +1,15 @@
 # Local API
 
-Contract: `krewkal.local_api/1`. Owner: core. Status: planned. Design record: [ADR 0003](../adr/0003-local-daemon-and-unix-socket.md).
+Contract: `krewkal.local_api/1`. Owner: core. Status: built for the daemon, run and agent methods; other methods are registered by their owners. Design records: [ADR 0003](../adr/0003-local-daemon-and-unix-socket.md), [ADR 0006](../adr/0006-core-sockets-store-and-keys.md).
 
-The daemon `krewkald` serves one API on a Unix domain socket. The hook shim, the MCP server, the CLI, the SDK adapter and the console's server side all use it. Nothing listens on a TCP port except the console on 127.0.0.1 ([cli.md](cli.md) `console`), and the console talks to the same daemon in-process.
+The daemon `krewkald` serves one API on two Unix domain sockets: a decision socket for agent-side clients and an admin socket for the person's tools ([ADR 0006](../adr/0006-core-sockets-store-and-keys.md), threat model X5). The hook shim, the MCP server, the CLI, the SDK adapter and the console's server side all use it. Nothing listens on a TCP port except the console on 127.0.0.1 ([cli.md](cli.md) `console`), and the console talks to the same daemon in-process.
 
 ## 1. Socket
 
-- Path: `$KREWKAL_HOME/run/krewkald.sock`. `$KREWKAL_HOME/run/` is mode 0700, the socket is mode 0600, both owned by the daemon's user.
+- **Decision socket** `$KREWKAL_HOME/run/krewkald.sock`: client kinds `shim`, `mcp`, `sdk`.
+- **Admin socket** `$KREWKAL_HOME/run/krewkald-admin.sock`: client kinds `cli`, `console`.
+- `$KREWKAL_HOME/run/` is mode 0700, each socket is mode 0600, all owned by the daemon's user. The sockets are created with mode 0600 from the start (umask), not changed afterwards.
+- A method is served on a socket only if its "Who" column (section 3) lists a client kind of that socket, and the declared `client.kind` must be one of that socket's kinds. Anything else fails with `not_permitted` and `data.socket`. So the decision socket never serves start, resume, approvals, policy, keys, judge, connect or uninstall; a Box profile allows only the decision socket.
 - On start the daemon refuses to run if `$KREWKAL_HOME` or `run/` is group- or world-writable, or owned by another user.
 - **Peer check.** On each connection the daemon reads the peer's credentials (`SO_PEERCRED` on Linux, `getpeereid` / `LOCAL_PEERCRED` on macOS) and closes the connection unless the peer uid equals the daemon uid. The peer pid is recorded where the OS gives it.
 - There is no bearer token in a file. The socket permission and the peer check are the access control. On a user install, an agent running as the same user passes both; section 4 and the trust boundary say what that means.
@@ -91,7 +94,7 @@ JSON-RPC errors. `error.data` is `{"code": "<name>", ...details}`.
 |---|---|---|
 | -32700 | `parse_error` | not valid JSON |
 | -32600 | `invalid_request` | not a JSON-RPC 2.0 request |
-| -32601 | `method_not_found` | unknown method |
+| -32601 | `method_not_found` | unknown method; `data.planned: true` for a listed method whose handler is not in this build |
 | -32602 | `invalid_params` | params fail the method's schema |
 | -32603 | `internal` | daemon error; on policy and board paths the caller treats this as deny |
 | 1001 | `run_not_found` | |
@@ -119,6 +122,7 @@ JSON-RPC errors. `error.data` is `{"code": "<name>", ...details}`.
 
 - A connection from a different uid is closed before any request is read (test with a second user in a container).
 - The daemon refuses to start when `$KREWKAL_HOME/run` is mode 0755.
+- Every method listed only for `cli` or `console` fails with `not_permitted` on the decision socket, for every decision-socket client kind.
 - Every method rejects a client kind it does not list.
 - `run.resume` from a test client with no presence mechanism returns `presence_required`, never success.
 - A 1 MiB + 1 byte line is rejected with `too_large`.

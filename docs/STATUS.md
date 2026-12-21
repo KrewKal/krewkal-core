@@ -6,7 +6,7 @@ Labels: **built** means code exists in this repository. **tested** means our own
 
 ## Summary
 
-Nothing in the product is built yet. This repository contains the package layout, the build and CI setup, licence and provenance files, a `krewkal --help` command, and the design contracts in `docs/contracts/` that the build phases implement. The contracts are designs: their schemas are checked against examples, and no code implements them yet.
+The core package (daemon, run object, store, keys) is built and tested. This repository also contains the package layout, the build and CI setup, licence and provenance files, a `krewkal --help` command, and the design contracts in `docs/contracts/` that the build phases implement. Their schemas are checked against examples. The run, local API (core methods) and user config contracts are implemented; the others are designs.
 
 ## By area
 
@@ -16,7 +16,7 @@ Nothing in the product is built yet. This repository contains the package layout
 | Repository hygiene checks | built, tested | ASCII, banned names and clean-room identifiers over every text file. The check for copied Agent Mail identifiers (spec section 4.6) is not built: it needs a source list that does not come from reading Agent Mail source |
 | `krewkal --help`, `--version` | built, tested | Smoke tests only |
 | Contracts (`docs/contracts/`) | written; schemas tested against examples | Not implemented. Items marked [verify] need the live tool matrix |
-| core (daemon, run object, store, keychain) | planned | |
+| core (daemon, run object, store, keychain) | built, tested | Two sockets, run state machine, caps, deadlines, kill files, encrypted store, keys. The recorder, policy engine and presence helpers are separate parts and are not wired into the daemon yet; the daemon uses an in-memory record sink and refuses presence-gated actions until a presence mechanism is connected |
 | policy (decision engine, caps, deadline, rules) | planned | |
 | board (posts, inbox, lessons) | planned | |
 | recorder (chain, checkpoints, anchor, verify, bundles) | planned | Chain format and signer are clean-room rewrites |
