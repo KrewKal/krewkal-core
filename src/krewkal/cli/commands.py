@@ -18,6 +18,8 @@ from pathlib import Path
 from typing import Any, TextIO
 
 from krewkal import __version__
+from krewkal.cli.integrations import add_parsers as add_integration_parsers
+from krewkal.cli.integrations import cmd_box, cmd_judge
 from krewkal.connectors.shim.killfiles import WORKSPACE_FILE
 from krewkal.core import rpc
 from krewkal.core.errors import UnsafeHomeError
@@ -30,9 +32,9 @@ DESCRIPTION = (
     "Shared run memory, guardrails and a signed flight recorder for multi-agent coding workflows."
 )
 EPILOG = (
-    "Built: init, run, policy, approve, deny, verify, doctor, hook. Planned "
-    "(docs/contracts/cli.md): connect, disconnect, board, alerts, export, judge, box, "
-    "console, recorder, uninstall, mcp. See docs/STATUS.md."
+    "Built: init, run, policy, approve, deny, verify, doctor, hook, box, judge. Planned "
+    "(docs/contracts/cli.md): connect, disconnect, board, alerts, export, console, "
+    "recorder, uninstall, mcp. See docs/STATUS.md."
 )
 
 EXIT_OK, EXIT_FAILED, EXIT_USAGE, EXIT_UNREACHABLE, EXIT_PRESENCE, EXIT_REFUSED = 0, 1, 2, 3, 4, 5
@@ -183,6 +185,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     doctor = sub.add_parser("doctor", parents=[common], help="check this install")
     doctor.add_argument("--fix", action="store_true", help="repair hooks (needs presence)")
+
+    add_integration_parsers(sub, common)
 
     sub.add_parser(
         "hook",
@@ -611,6 +615,8 @@ def run_cli(argv: Sequence[str], stdout: TextIO | None = None, stderr: TextIO | 
         "deny": cmd_deny,
         "verify": cmd_verify,
         "doctor": cmd_doctor,
+        "box": cmd_box,
+        "judge": cmd_judge,
     }
     try:
         return handlers[args.command](args, home, out)

@@ -73,6 +73,9 @@ from krewkal.core.seams import (
 )
 from krewkal.core.store import Store, open_store
 from krewkal.core.task_loader import DefaultTaskLoader
+from krewkal.integrations.box.handlers import BOX_HANDLERS
+from krewkal.judge.envguard import refused_variables
+from krewkal.judge.handlers import JUDGE_HANDLERS
 from krewkal.policy.approvals import ApprovalStore
 
 log = logging.getLogger("krewkald")
@@ -418,7 +421,14 @@ class Daemon:
         self._keychain_service = keychain_service
         self._warn = warn or (lambda text: log.warning("%s", text))
         self.uid = os.getuid()
-        self.handlers: dict[str, Handler] = {**CORE_HANDLERS, **EXTRA_HANDLERS}
+        self.handlers: dict[str, Handler] = {
+            **CORE_HANDLERS,
+            **EXTRA_HANDLERS,
+            **BOX_HANDLERS,
+            **JUDGE_HANDLERS,
+        }
+        #: State that integrations (Box tails, judges, the decider) keep in the daemon.
+        self.integrations: dict[str, Any] = {}
         self.started_monotonic = time.monotonic()
         self.config: LoadedConfig | None = None
         self._servers: list[_Server] = []
@@ -472,6 +482,13 @@ class Daemon:
             self._warn(self.config.notes[0])
             self._alert("config_hand_edited")
 
+    def _check_judge_env(self) -> None:
+        """judge.md section 3: KREWKAL_* judge settings in the environment are refused."""
+        refused = refused_variables(os.environ)
+        if refused:
+            self._warn("ignored judge settings in the environment: " + ", ".join(refused))
+            self._alert("judge_env_refused")
+
     def _alert(self, kind: str) -> None:
         with contextlib.suppress(Exception):
             self.records.append("alert", actor=DAEMON.to_dict(), attrs={"error.type": kind})
@@ -515,6 +532,7 @@ class Daemon:
                     attrs={"krewkal.daemon.pid": os.getpid()},
                 )
             self._load_config()
+            self._check_judge_env()
             self.runs.check_heartbeat_gap()
             self.runs.tick()
             for name, path in (
@@ -565,6 +583,11 @@ class Daemon:
         self._stop.set()
         for server in self._servers:
             server.shutdown()
+        for integration in list(self.integrations.values()):
+            closer = getattr(integration, "close", None)
+            if callable(closer):
+                with contextlib.suppress(Exception):
+                    closer()
         if self._recorder is None:  # the recorder writes daemon.stopped when it closes
             with contextlib.suppress(Exception):
                 self.records.append("daemon.stopped", actor=DAEMON.to_dict(), attrs={})

@@ -67,6 +67,21 @@
             "codex": {"$ref": "#/$defs/box_pack"},
             "kiro_cli": {"$ref": "#/$defs/box_pack"}
           }
+        },
+        "options": {
+          "description": "Box profile options per tool, such as claude.host or bedrock.region (box.md section 2). KrewKal's own hook and import options always win.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "claude_code": {"$ref": "#/$defs/box_options"},
+            "codex": {"$ref": "#/$defs/box_options"},
+            "kiro_cli": {"$ref": "#/$defs/box_options"}
+          }
+        },
+        "aws_profile": {
+          "description": "AWS profile for the Bedrock egress route (secret.ref aws://<profile>). Box signs requests; KrewKal copies no AWS secret.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.-]{1,64}$"
         }
       }
     }
@@ -79,6 +94,12 @@
     },
     "model": {"type": "string", "minLength": 1, "maxLength": 200, "pattern": "^[A-Za-z0-9._:/@-]+$"},
     "box_pack": {"type": "string", "pattern": "^@[a-z0-9_-]{1,32}/[a-z0-9_.-]{1,64}$"},
+    "box_options": {
+      "type": "object",
+      "maxProperties": 32,
+      "propertyNames": {"pattern": "^[a-z][a-z0-9_-]{0,31}(\\.[a-z][a-z0-9_-]{0,31}){0,3}$"},
+      "additionalProperties": {"type": "string", "pattern": "^[A-Za-z0-9_.:/@=+-]{0,128}$"}
+    },
     "loopback_or_https_url": {
       "description": "https for remote hosts; plain http only for loopback. Host allowlists are checked at call time (judge.md section 3).",
       "type": "string",

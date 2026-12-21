@@ -20,6 +20,10 @@ dependencies = [
     "pyyaml>=6.0.5",
 ]
 
+[project.optional-dependencies]
+# Bedrock judge profiles sign requests with the AWS SDK; nothing else needs it.
+bedrock = ["boto3>=1.40"]
+
 [project.scripts]
 krewkal = "krewkal.cli.main:main"
 krewkald = "krewkal.core.daemon:main"
@@ -78,12 +82,18 @@ known-first-party = ["krewkal", "proof"]
 "proof/safety-corpus/**" = ["E501", "PLC0415", "S311"]
 # Synthetic data generation, not cryptography.
 "proof/harness/generate.py" = ["S311"]
+# Live-run scripts: fixed tool command lines, one linear script each.
+"proof/live/**" = ["S603", "S607", "E501", "PLW2901", "RUF015", "PLR0913", "PLR0915", "PLR0917"]
 
 [tool.mypy]
 python_version = "3.12"
 strict = true
 files = ["src", "tests", "proof"]
 mypy_path = ["src", "."]
+
+[[tool.mypy.overrides]]
+module = ["boto3", "botocore.*"]
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

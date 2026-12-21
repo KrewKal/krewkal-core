@@ -1,0 +1,12 @@
+"""KrewKal hook shim launcher for Strands Box (generated). Run with python -I."""
+import sys
+
+sys.path.insert(0, '/opt/site-packages')
+try:
+    from krewkal.connectors.shim.main import main
+except Exception:  # fail closed on the policy path, silent elsewhere
+    if "policy" in sys.argv:
+        sys.stderr.write("KrewKal could not check this call, so it is blocked.\n")
+        raise SystemExit(2) from None
+    raise SystemExit(0) from None
+raise SystemExit(main())

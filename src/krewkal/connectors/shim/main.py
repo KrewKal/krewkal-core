@@ -26,6 +26,7 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import re
 import sys
 import time
 from collections.abc import Mapping, Sequence
@@ -44,7 +45,12 @@ CONTEXT_TIMEOUT_S = 2.0
 OBSERVE_TIMEOUT_S = 0.5
 BUDGET_MS = 50.0
 OUTCOMES = frozenset({"proceed", "deny", "guide", "confirm", "transform"})
-USAGE = "usage: krewkal hook <tool> <raw-event> --home <abs path> --path context|policy|observe"
+USAGE = (
+    "usage: krewkal hook <tool> <raw-event> --home <abs path> --path context|policy|observe "
+    "[--payload <json> | --payload-env <NAME>]"
+)
+#: Environment variable names the shim may be told to read its payload from (Box only).
+PAYLOAD_ENV_NAME = re.compile(r"^[A-Z][A-Z0-9_]{0,63}$")
 
 
 class UsageError(Exception):
@@ -52,14 +58,19 @@ class UsageError(Exception):
 
 
 def parse_args(argv: Sequence[str]) -> dict[str, str]:
-    """``tool``, ``raw_event``, ``home`` (optional), ``path``, ``tool_version`` (optional)."""
+    """``tool``, ``raw_event``, ``home``, ``path``, and the optional ``tool_version``,
+    ``payload`` or ``payload_env``.
+
+    ``--payload`` and ``--payload-env`` exist for Strands Box, which gives spawned tools no
+    stdin (box.md section 2). With either, stdin is not read at all.
+    """
     positional: list[str] = []
     opts: dict[str, str] = {}
     items = list(argv)
     i = 0
     while i < len(items):
         item = items[i]
-        if item in ("--home", "--path", "--tool-version"):
+        if item in ("--home", "--path", "--tool-version", "--payload", "--payload-env"):
             if i + 1 >= len(items):
                 raise UsageError(f"{item} needs a value")
             opts[item[2:].replace("-", "_")] = items[i + 1]
@@ -75,6 +86,10 @@ def parse_args(argv: Sequence[str]) -> dict[str, str]:
         raise UsageError(f"unknown tool {positional[0]}")
     if opts.get("path") not in PATHS:
         raise UsageError("--path must be context, policy or observe")
+    if "payload" in opts and "payload_env" in opts:
+        raise UsageError("give --payload or --payload-env, not both")
+    if "payload_env" in opts and not PAYLOAD_ENV_NAME.match(opts["payload_env"]):
+        raise UsageError("--payload-env must be an upper-case variable name")
     return {"tool": positional[0], "raw_event": positional[1], **opts}
 
 
@@ -198,14 +213,35 @@ def read_stdin(stream: IO[bytes]) -> bytes | None:
     return None if len(data) > MAX_STDIN else data
 
 
-def _answer(args: dict[str, str], home: str, path: str, stdin: IO[bytes]) -> render.Answer:
+def read_payload(args: Mapping[str, str], stdin: IO[bytes], env: Mapping[str, str]) -> bytes | None:
+    """The raw tool payload: ``--payload``, ``--payload-env`` or stdin, at most 1 MiB.
+
+    ``None`` means too large. A named variable that is unset gives an empty payload,
+    which fails to normalize: a deny on the policy path.
+    """
+    if "payload" in args:
+        data = args["payload"].encode("utf-8", "surrogateescape")
+    elif "payload_env" in args:
+        data = env.get(args["payload_env"], "").encode("utf-8", "surrogateescape")
+    else:
+        return read_stdin(stdin)
+    return None if len(data) > MAX_STDIN else data
+
+
+def _answer(
+    args: dict[str, str],
+    home: str,
+    path: str,
+    stdin: IO[bytes],
+    env: Mapping[str, str] | None = None,
+) -> render.Answer:
     """Run one path. Any unexpected error is a deny on the policy path and silence elsewhere.
 
     An uncaught exception would exit 1 with a traceback, which Claude Code and Codex
     treat as a non-blocking error: the tool call would go ahead. So nothing escapes here.
     """
     try:
-        raw = read_stdin(stdin)
+        raw = read_payload(args, stdin, os.environ if env is None else env)
         if path == "policy":
             return run_policy(args, home, raw)
         if path == "context":
@@ -233,7 +269,7 @@ def run(
         return 2
     home = resolve_home(args.get("home"), source)
     path = args["path"]
-    answer = checked_answer(args["tool"], path, _answer(args, home, path, stdin))
+    answer = checked_answer(args["tool"], path, _answer(args, home, path, stdin, source))
     code = emit(answer, path, stdout, stderr)
     if code != answer.code:
         log(home, f"{path} {args['tool']} {args['raw_event']}: stdout write failed")

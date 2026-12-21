@@ -17,14 +17,14 @@ Vendor facts below were read from the official pages on 2026-12-21 and then chec
 ## 1. Shim command line
 
 ```text
-krewkal hook <tool> <raw-event> --home <abs path> [--path context|policy|observe]
+krewkal hook <tool> <raw-event> --home <abs path> [--path context|policy|observe] [--payload <json> | --payload-env <NAME>]
 ```
 
 - `<tool>` is one of `claude_code`, `codex`, `cursor`, `kiro_cli`, `kiro_crew`. `--path` is set by `krewkal connect` from the table in section 3 and never guessed by the shim.
 - The shim is stdlib-only Python. It reads at most 1 MiB from stdin, checks kill files ([run.md](run.md) section 4), connects to the socket, and answers.
 - The shim never prints anything to stdout except the tool's answer format. Diagnostics go to `$KREWKAL_HOME/logs/shim.log` (0600), not stderr, except where stderr is the tool's deny channel.
 - **Stdout rule (every tool).** Stdout is written once, after the answer is fully serialized, and never in part. Claude Code reads stdout that is not valid JSON at exit 0 as plain-text success and runs the tool, even with `onFailure: "block"` (observed on 2.1.353). So an answer the tool reads as JSON is checked to be a JSON object before it is written; if it is not, or if the write fails, the policy path answers with the fail-closed error instead: reason on stderr, exit 2. Plain stdout at exit 0 is used only for Codex and Kiro context answers.
-- **Inside Strands Box** spawned tools get no stdin (observed on Box 0.1.11), so the shim takes its payload from argv or an environment variable there ([box.md](box.md) section 2).
+- **Inside Strands Box** spawned tools get no stdin (observed on Box 0.1.11), so the shim takes its payload from argv (`--payload`) or a named environment variable (`--payload-env`, an upper-case name) there ([box.md](box.md) section 2). With either option stdin is not read; the 1 MiB limit still applies, and an unset variable is an empty payload, which fails closed on the policy path. Connectors outside Box keep stdin: a payload near 1 MiB in argv can fail to start the process, which Claude Code reads as a non-blocking error.
 
 ## 2. Normalized event
 

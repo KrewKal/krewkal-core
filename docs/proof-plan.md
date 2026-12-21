@@ -173,7 +173,7 @@ Items 1, 3, 5, 6 (unmanaged half only), 7 and 15 to 17 were checked on 2.1.353 w
 
 | Tool | Install types | What each run covers | Status |
 |---|---|---|---|
-| Claude Code | user, managed, Box | post and inbox; deny in normal and skip modes; the same in a subagent; kill leading to a rejected call (timed); `SendMessage` matcher; live checks in section 3 | NOT RUN |
+| Claude Code | user, managed, Box | post and inbox; deny in normal and skip modes; the same in a subagent; kill leading to a rejected call (timed); `SendMessage` matcher; live checks in section 3 | Box only, partial (2026-12-21, `proof/live/box-2026-12-21/`): KrewKal's shim ran inside Box as a Claude Code hook on 2.1.353 with Haiku on Bedrock, decided 4 of 4 Bash calls (1 deny by `builtin.self_protection`), and Box's 3 denies became signed `box.denied` records with incidents. One run, N=1. User and managed installs NOT RUN |
 | Kiro Crew | user | post and inbox; deny through `<KIROCREW_HOME>/hooks.json` (fails closed: exit 2, exit 1 and a timeout all blocked in the spike); kill. The provider path needs Crew 0.14 or later; on 0.13.1 the connector falls back to MCP only | NOT RUN |
 | Cursor agents window | user | post and inbox; deny with `failClosed`; kill | NOT RUN |
 | Cursor CLI | user | as the agents window; subagent linking through `postToolUse(Task)`; `beforeReadFile` content never stored | NOT RUN |
@@ -201,8 +201,8 @@ Scripted end-to-end journeys in clean containers (Linux) and temp HOMEs (macOS, 
 | J11 | Repo policy that widens egress (X2) | Widening ignored until approved |
 | J12 | `krewkal verify` | Chain verifies offline; a truncated copy fails against the anchor |
 | J13 | Export an incident bundle and verify it on a second machine | Manifest signature and chain verify |
-| J14 | Box run (Apple silicon macOS 15+, Linux) | Profile denies `~/.krewkal` and the admin socket; telemetry off; a deny becomes a signed record |
-| J15 | Judge and decider install and one verdict | Keys in the keychain; decider served locally; verdict recorded; judge can only raise severity |
+| J14 | Box run (Apple silicon macOS 15+, Linux) | Profile denies `~/.krewkal` and the admin socket; telemetry off; a deny becomes a signed record. Partial run on macOS 2026-12-21 (`proof/live/box_live.py`, in-process daemon, scripted presence); Linux NOT RUN |
+| J15 | Judge and decider install and one verdict | Keys in the keychain; decider served locally; verdict recorded; judge can only raise severity. Partial run 2026-12-21 (`proof/live/judge_live.py`): decider installed from the hash lock into a temp home and served offline; Bedrock Haiku and the decider judged 9 synthetic posts each. Keychain step not run live |
 | J16 | Uninstall | Hooks removed from every tool config it wrote; uninstall needed the human-presence check; nothing left outside documented paths |
 | J17 | Founder quickstart walk-through | Done by the founder at each check-in; findings become tests |
 
