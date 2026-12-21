@@ -121,7 +121,7 @@ METHODS: Mapping[str, MethodSpec] = {
     s.name: s
     for s in (
         _spec("daemon.health", "all"),
-        _spec("hook.decide", "shim"),
+        _spec("hook.decide", "shim,sdk", "optional"),
         _spec("hook.context", "shim"),
         _spec("agent.register", _AGENT),
         _spec("run.start", _ADMIN),

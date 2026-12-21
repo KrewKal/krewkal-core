@@ -506,3 +506,93 @@ def test_decision_fails_closed_when_the_record_cannot_be_written(daemon: Daemon,
     with pytest.raises(ApiError) as exc:
         _hook(daemon, env)
     assert exc.value.code == "recorder_unavailable"
+
+
+# -- hook.decide from an SDK adapter (local-api.md section 3, ADR 0014) --------------------
+
+
+def _sdk_event(env: Env, session: str, command: str = "ls") -> dict[str, Any]:
+    return {
+        "schema": "krewkal.hook_event/1",
+        "event": "pre_tool",
+        "path": "policy",
+        "tool": "strands",
+        "session_id": session,
+        "agent_id": "main",
+        "cwd": str(env.workspace),
+        "tool_name": "shell",
+        "tool_name_raw": "shell",
+        "tool_input": {"command": command},
+        "received_at": "2026-12-21T10:00:00.000Z",
+        "raw_sha256": "sha256:" + "0" * 64,
+        "truncated": False,
+    }
+
+
+def _sdk_register(daemon: Daemon, env: Env, session: str = "sdk-1") -> str:
+    reg = _call(
+        daemon,
+        "agent.register",
+        "sdk",
+        "decision",
+        tool="strands",
+        session_id=session,
+        reported_agent_id="main",
+        cwd=str(env.workspace),
+    )
+    token: str = reg["agent_token"]
+    return token
+
+
+def test_sdk_hook_decide_needs_a_token_and_a_matching_agent(daemon: Daemon, env: Env) -> None:
+    run = _start(daemon, env)
+    token = _sdk_register(daemon, env)
+    ok = _call(
+        daemon, "hook.decide", "sdk", "decision", event=_sdk_event(env, "sdk-1"), agent_token=token
+    )
+    assert schema_errors("decision", ok) == []
+    assert ok["outcome"] == "proceed"
+    with pytest.raises(ApiError) as exc:
+        _call(daemon, "hook.decide", "sdk", "decision", event=_sdk_event(env, "sdk-1"))
+    assert exc.value.code == "token_invalid"
+    with pytest.raises(ApiError) as exc:
+        _call(
+            daemon,
+            "hook.decide",
+            "sdk",
+            "decision",
+            event=_sdk_event(env, "someone-else"),
+            agent_token=token,
+        )
+    assert exc.value.code == "not_permitted"
+    # After a kill the token is revoked, and the adapter turns that error into a deny.
+    _call(daemon, "run.kill", "sdk", "decision", run_id=run["run_id"], agent_token=token)
+    with pytest.raises(ApiError) as exc:
+        _call(
+            daemon,
+            "hook.decide",
+            "sdk",
+            "decision",
+            event=_sdk_event(env, "sdk-1"),
+            agent_token=token,
+        )
+    assert exc.value.code == "token_revoked"
+    with pytest.raises(ApiError) as exc:
+        _call(daemon, "run.status", "sdk", "decision", agent_token=token)
+    assert exc.value.code == "token_revoked"
+
+
+def test_sdk_hook_decide_applies_policy_for_the_tokens_run(daemon: Daemon, env: Env) -> None:
+    run = _start(daemon, env)
+    token = _sdk_register(daemon, env)
+    _call(daemon, "run.pause", "sdk", "decision", run_id=run["run_id"], agent_token=token)
+    paused = _call(
+        daemon, "hook.decide", "sdk", "decision", event=_sdk_event(env, "sdk-1"), agent_token=token
+    )
+    assert paused["outcome"] == "deny"
+
+
+def test_hook_decide_is_still_closed_to_mcp_clients(daemon: Daemon, env: Env) -> None:
+    with pytest.raises(ApiError) as exc:
+        _call(daemon, "hook.decide", "mcp", "decision", event=_sdk_event(env, "x"))
+    assert exc.value.code == "not_permitted"

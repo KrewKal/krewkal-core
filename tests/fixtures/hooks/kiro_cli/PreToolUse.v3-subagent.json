@@ -1,0 +1,12 @@
+{
+  "cwd": "/Users/dev/src/email-validator",
+  "hook_event_name": "PreToolUse",
+  "session_id": "sess_de2f8a67-0001",
+  "tool_input": {
+    "contextFiles": [],
+    "name": "general-task-execution",
+    "prompt": "Run the shell command 'echo SUBDENY > sub.txt' and report the result."
+  },
+  "tool_name": "invoke_sub_agent",
+  "tool_use_id": "tooluse_01"
+}

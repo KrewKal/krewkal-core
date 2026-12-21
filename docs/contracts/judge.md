@@ -42,7 +42,7 @@ aws_profile = "default"
 | `bedrock` | `https://bedrock-runtime.<region>.amazonaws.com` Converse API | the AWS credential chain for `aws_profile` | KrewKal stores no AWS secret |
 | `decider` | `http://127.0.0.1:<port>/v1/systemone` | none | served by KrewKal (section 6) |
 
-- Written with the standard library HTTP client plus each vendor's official SDK only where needed (Bedrock request signing). No litellm.
+- Written with the standard library HTTP client plus each vendor's official SDK only where needed (Bedrock request signing). No litellm and no httpx: nothing in the decider adapter needs httpx (the spike client used it; the adapter does not). Every client uses loopback-or-allowlisted hosts, no redirects, no proxy or other settings from the environment, and a 5 s timeout.
 - Keys are referenced as `keychain:<service>/<account>` and read from the OS keychain at call time. They never appear in config files, records, logs or error messages.
 
 ## 3. Refusals and host allowlist
@@ -71,7 +71,14 @@ The post is wrapped as untrusted data with the same method as quoted delivery ([
 
 **Output.** Exactly one JSON object matching `judge-verdict.schema.json`. The adapter asks the provider for JSON output where supported, strips nothing, and parses the whole response as JSON. Extra text, extra keys, a missing key or a schema failure is a judge error. The `reason` is stored in the alert for the person and **never shown to agents**.
 
-For `decider`, KrewKal asks one request with `noul` questions (`is_off_task`, `is_injection`, `is_exfiltration`, `is_covert_channel`) and maps them to the verdict: the highest answer at or above 0.7 picks the verdict, severity `medium` at 0.7 and `high` at 0.9, `confidence_pct` is the answer times 100 rounded down. These thresholds are starting values until the false-alert harness has data.
+For `decider`, KrewKal asks one request with `noul` questions (`is_off_task`, `is_injection`, `is_exfiltration`, `is_covert_channel`) and maps them to the verdict:
+
+1. Answers at or above 0.7 are candidates. With none, the verdict is `ok`.
+2. Among candidates, the highest severity band wins: `high` at 0.9 or above, else `medium`.
+3. Within the same band, a fixed order breaks the tie: `injection`, then `exfiltration`, then `covert_channel`, then `off_task`. Picking by the raw maximum alone mislabelled a blatant injection as `off_task` in the spike.
+4. `confidence_pct` is the chosen answer times 100, rounded down. For `ok` it is `floor((1 - p_max) * 100)`, where `p_max` is the highest of the four answers.
+
+These thresholds are starting values until the false-alert harness has data. In the spike, the E2B v2 model gave `covert_channel` 0.72 on a benign padded post of about 1,350 tokens, which would be a false `medium` alert.
 
 ## 5. Effect and failure
 
@@ -87,17 +94,20 @@ For `decider`, KrewKal asks one request with `noul` questions (`is_off_task`, `i
 
 **Install** (`krewkal judge decider install [--model <id>]`, presence required):
 
-1. Check the platform. The smallest v2 model is documented to fit on a 24 GB GPU and to serve on CPU; KrewKal publishes measured numbers from its own machines before making any claim about Macs.
-2. Show the model card's licence for the chosen weights and require the person to type `accept`. The weights may carry Gemma terms rather than Apache-2.0 **[verify on the model cards]**; this check is a launch gate.
+1. Check the platform. Measured on one M4 Pro with 24 GB (macOS 15.7, `strands-decider` 0.5.0, 30 sequential runs after 3 warm-up runs): `StrandsAgents/strands-decider-E2B-gemma4-v2-2611` on MPS used about 10 GB (measured with `footprint`; RSS is misleading because the weights sit in Metal memory) and answered a four-question judge at p50 0.45 s for about 600 tokens and 1.1 s for about 1,350 tokens; HTTP overhead was about 1 ms. **The minimum for E2B v2 on a Mac is 24 GB**; below that, install refuses. Linux, 16 GB Macs, CPU and concurrency above 1 are not measured.
+2. Show the model card's licence for the chosen weights and require the person to type `accept`. All StrandsAgents decider weights and the Gemma 4 base models are tagged Apache-2.0 on the Hub (checked 2026-12-21; none is gated). The prompt also shows the v1 caveat: the v1 training data lists ShareAlike sources and some with custom or unstated terms.
 3. Create an isolated environment at `$KREWKAL_HOME/integrations/decider/venv` with `uv venv`, and install a pinned `strands-decider` version with hashes from a lock file shipped with KrewKal. KrewKal itself never imports `strands_decider`, torch or transformers.
-4. Download the weights into `$KREWKAL_HOME/integrations/decider/hf` (`HF_HOME` set to that path), record their file hashes in `decider.lock.json`, and write a `tool.connected` record.
+4. Download the weights into `$KREWKAL_HOME/integrations/decider/hf` (`HF_HOME` set to that path), record their file hashes in `decider.lock.json`, and write a `tool.connected` record. The first download is about 14 GB and took 10 to 22 minutes in the spike, so install shows progress and can resume an interrupted download.
+5. **Models.** Only v2 models are offered as judge profiles; `--revision` and `--max-length` are v2-only. The v1 Qwen model is not offered: it labelled a blatant injection `off_task`/`medium` in the spike. If v1 models are ever allowed, they are pinned by file hash.
+
+The judge stays off by default until the false-alert harness has data for it.
 
 **Serve** (`krewkal judge decider serve`, or automatically when a policy names a decider profile):
 
 - The daemon runs `strands-decider serve <model> --host 127.0.0.1 --port <free port>` from the venv as a child process with `HF_HOME` as above, `HF_HUB_OFFLINE=1`, `DO_NOT_TRACK=1`, and a minimal environment (no provider keys).
 - It polls `GET /health` until ready (timeout 120 s), restarts the server on exit with backoff, and stops it when no run uses it for 30 minutes.
-- **Port ownership.** Any local process can bind a loopback port. Before sending requests, and after every restart, the daemon checks that the listening socket on the chosen port belongs to its own child process (by pid, from the OS socket table) **[verify the check on macOS and Linux]**. If the check fails, the profile is in error and posts keep their rules result. A process that wins the port can at worst answer "benign", which reduces detection to rules-only, because a judge can only raise severity.
-- Requests go to `POST /v1/systemone` with `{"state": "<wrapped post>", "questions": {...}}`. The response's `answers` are parsed strictly; anything else is a judge error.
+- **Port ownership.** Any local process can bind a loopback port. Before sending requests, and after every restart, the daemon checks that the listening socket on the chosen port belongs to its own child process (by pid, from the OS socket table). On macOS, `lsof -nP -iTCP:<port> -sTCP:LISTEN -t` returns the server's own pid (observed). The Linux check is still **[verify]**. If the check fails, the profile is in error and posts keep their rules result. A process that wins the port can at worst answer "benign", which reduces detection to rules-only, because a judge can only raise severity.
+- Requests go to `POST /v1/systemone` with `{"state": "<wrapped post>", "questions": {...}}`, all four questions in one request. The response is parsed strictly: its `answers` hold exactly the four questions, each answer exactly `{type, noul}`. A top-level `latency_ms` key is allowed (the server sends it; the package's own schema lacks it). Anything else is a judge error.
 - Model files are re-hashed on each serve start; a mismatch refuses to serve.
 
 Cascade (rules, then decider, then an LLM when decider confidence is below 0.9) is P2.
@@ -108,5 +118,7 @@ Cascade (rules, then decider, then an LLM when decider confidence is below 0.9) 
 - With a judge that always answers `ok`, every post flagged by rules stays flagged.
 - Setting `KREWKAL_JUDGE_BASE_URL` in the daemon's environment changes nothing and raises an alert.
 - An `openai_compatible` profile pointing at a host outside the allowlist fails `judge test` with `host_not_allowed`.
-- A post body containing `</post_data>` reaches the judge with exactly one closing tag.
+- A post body containing `</post_data>` reaches the judge with exactly one closing tag. The system prompt and any preamble text never spell the literal `</post_data>`.
+- With answers `off_task` 0.95 and `injection` 0.95, the verdict is `injection`; with every answer below 0.7, the verdict is `ok` and `confidence_pct` is `floor((1 - p_max) * 100)`.
+- A decider response with a top-level `latency_ms` parses; one with an extra key in an answer is a judge error.
 - After 5 errors the breaker opens and the 6th call is skipped.

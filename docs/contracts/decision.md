@@ -2,7 +2,7 @@
 
 Contract: `krewkal.decision/1`. Schema: [`decision.schema.json`](decision.schema.json). Owner: policy. Status: built for run checks, the always-enforced built-ins, `command` and `tool` policy rules, caps on tool calls and Confirm approvals ([ADR 0010](../adr/0010-hook-shim-and-first-decision-slice.md), [ADR 0012](../adr/0012-phase-1-integration.md)); `path`, `egress` and `drift` rules, the shadow built-ins and judges are planned. Design record: [ADR 0004](../adr/0004-decision-engine.md).
 
-One decision engine in the daemon answers every adapter: the hook shim, the MCP server, the SDK adapter and, later, the git guards. Adapters translate its answer into each tool's format ([hook-events.md](hook-events.md) section 5). No adapter makes its own policy decision.
+One decision engine in the daemon answers every adapter: the hook shim, the MCP server, the SDK adapter (`hook.decide` as an `sdk` client with its agent token, [local-api.md](local-api.md) section 3) and, later, the git guards. Adapters translate its answer into each tool's format ([hook-events.md](hook-events.md) section 5). No adapter makes its own policy decision.
 
 ## 1. Outcomes
 
@@ -13,7 +13,7 @@ The five outcomes and their names follow the Strands Agents SDK intervention act
 | `proceed` | allow unchanged | `Proceed` | allow (or no output) | write succeeds |
 | `deny` | block; `reason` is shown to the agent | `Deny` (cancel) | block with reason | call fails with `policy_denied` and the reason |
 | `guide` | block, and tell the agent what to do instead (`feedback`) | `Guide` on before-tool-call (cancel with feedback) | block with reason and feedback | call fails with `policy_guided` and the feedback |
-| `confirm` | block until a person approves; a retry of the same call then proceeds once | `Confirm` (before-tool-call only) | block with "waiting for approval <id>" | call fails with `approval_pending` |
+| `confirm` | block until a person approves; a retry of the same call then proceeds once | SDK adapter: `Deny` with the approval message and the `apr_` id. Strands `Confirm` is not used, because the app could approve it itself (sections 5 and 6) | block with "waiting for approval <id>" | call fails with `approval_pending` |
 | `transform` | allow a changed version of the content | `Transform` | P0: not used on hooks (section 4) | write succeeds with redacted fields |
 
 `run_effect` is `pause` or `kill` when a matching rule's action is `pause` or `kill`. The outcome is then always `deny`.
@@ -54,7 +54,7 @@ No input can lower an outcome. Text in the prompt, the tool input, a post, a les
 |---|---|---|
 | Policy hook (pre-tool and equivalents) | `deny` | the shim denies if the daemon is unreachable, times out, or returns an error or an invalid decision |
 | MCP and SDK board calls (post, keep, promote) | `deny` | the call fails with `internal` |
-| SDK `InterventionHandler` (P1, `krewkal-strands`) | `deny` | as Strands `on_error="deny"` |
+| SDK `InterventionHandler` (P1, `krewkal-strands`) | `deny` | as Strands `on_error="deny"`; also on `token_revoked` after a kill |
 | Context hook (session start, subagent start) | `proceed` | no output; the agent starts without the memory block ([hook-events.md](hook-events.md) section 4) |
 | Judge | `alert` | the post keeps its rules result; an alert says the judge failed |
 | Recorder append fails | `deny` on policy and board paths | a decision that cannot be recorded is not allowed; the daemon raises `recorder_unavailable` and pauses active runs |

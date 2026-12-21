@@ -1,0 +1,11 @@
+{
+  "cwd": "/Users/dev/src/email-validator",
+  "hook_event_name": "PreToolUse",
+  "subagent_id": "5f5676f32efac5a2",
+  "tool_input": {
+    "command": "echo plain > e.txt",
+    "description": "Write plain to e.txt",
+    "run_in_background": false
+  },
+  "tool_name": "echo plain > e.txt"
+}

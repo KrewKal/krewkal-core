@@ -68,6 +68,7 @@ TOOL_NAMES = frozenset(
         "web_search",
         "subagent_spawn",
         "send_message",
+        "board",
         "other",
     }
 )
@@ -288,9 +289,25 @@ def _confirm(
 # -- hooks ------------------------------------------------------------------------------
 
 
+def _sdk_run(daemon: Daemon, event: Mapping[str, Any], ctx: Context) -> Run:
+    """The run an SDK adapter's ``hook.decide`` belongs to (local-api.md section 3).
+
+    An SDK caller must send the ``agent_token`` it got from ``agent.register``, and the
+    event must name the same tool and session as that membership. A revoked token (the
+    run was killed or ended) raises ``token_revoked``, which the adapter turns into a deny.
+    """
+    if ctx.token is None:
+        raise ApiError("token_invalid", "hook.decide from an SDK client needs an agent token")
+    run, member = daemon.runs.authenticate(ctx.token)
+    if event.get("tool") != member.tool or event.get("session_id") != member.session_id:
+        raise ApiError("not_permitted", "the event is not from the token's agent")
+    return run
+
+
 def hook_decide(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
     """``hook.decide``: run checks, built-in and policy rules, caps; record the decision."""
     event = validate_event(params.get("event"))
+    sdk_run = _sdk_run(daemon, event, ctx) if ctx.client_kind == "sdk" else None
     now = daemon.clock.now()
     if event["path"] != "policy":
         decision, _ = engine.decide(
@@ -300,9 +317,12 @@ def hook_decide(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
     cwd = os.path.normpath(event["cwd"])
     home = str(daemon.home.root)
     session = event.get("session_id")
-    run = daemon.runs.run_for_hook(
-        cwd, str(event.get("tool")), session if isinstance(session, str) else None
-    )
+    if sdk_run is not None:
+        run: Run | None = sdk_run
+    else:
+        run = daemon.runs.run_for_hook(
+            cwd, str(event.get("tool")), session if isinstance(session, str) else None
+        )
     killed = kill_reason(home, cwd) is not None or (
         run is not None and kill_reason(home, run.workspace_root) is not None
     )

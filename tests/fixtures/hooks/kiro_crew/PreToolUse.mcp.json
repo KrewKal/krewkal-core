@@ -1,0 +1,9 @@
+{
+  "cwd": "/Users/dev/src/email-validator",
+  "hook_event_name": "PreToolUse",
+  "subagent_id": "5f5676f32efac5a2",
+  "tool_input": {
+    "topic": "ports"
+  },
+  "tool_name": "@kkglobal/recall"
+}

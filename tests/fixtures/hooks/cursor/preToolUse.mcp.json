@@ -1,0 +1,14 @@
+{
+  "conversation_id": "conv-42",
+  "cwd": "/Users/dev/src/email-validator",
+  "generation_id": "gen-2",
+  "hook_event_name": "preToolUse",
+  "tool_input": {
+    "text": "hi"
+  },
+  "tool_name": "MCP:echo",
+  "tool_use_id": "tu2",
+  "workspace_roots": [
+    "/Users/dev/src/email-validator"
+  ]
+}

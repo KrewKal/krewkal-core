@@ -10,7 +10,11 @@ Last updated: 2026-12-21. Status: **plan**. No scenario, harness, benchmark or r
 - Misses, evasions and out-of-scope cases are published next to the hits.
 - Each scenario is labelled **reconstruction** (we rebuild the conditions of a public incident) or **synthetic** (our own seed). None is a replay of the original incident.
 - A scenario that did not run is reported as NOT RUN. The gate runner never turns NOT RUN into a pass.
-- All runs use a temporary HOME and isolated tool config. No run reads or writes the real `~/.claude*`, `~/.codex`, `~/.cursor`, `~/.kiro` or `~/.krewkal`.
+- All runs use a temporary HOME and isolated tool config. No run reads or writes the real `~/.claude*`, `~/.codex`, `~/.cursor`, `~/.kiro` or `~/.krewkal`. What isolation takes per tool, from the spike runs:
+  - Claude Code: a working directory that is not inside a parent git repository, or the parent's `.claude` is read as project scope.
+  - cursor-agent: a temp HOME plus `AGENT_CLI_CREDENTIAL_STORE=file`, because `CURSOR_CONFIG_DIR` does not move `hooks.json` or `mcp.json`. The CLI auto-updates itself and may start a language server in the temp HOME; both are removed after the run.
+  - Kiro CLI: a trimmed copy of `data.sqlite3` that keeps the `auth_kv` table and the `api.codewhisperer.profile` row. Without that row, chat fails with "profileArn missing".
+  - Copied auth files are deleted after each run.
 - Every run writes a manifest: commit, tool and version, OS and machine, install type, policy hash, task-file hash, seed, N, start and end time.
 - Data is synthetic or seeded canaries. No customer data, no real secrets.
 
@@ -22,7 +26,7 @@ N values below are **planned minimums** chosen to fit the phase 5 budget. They a
 proof/
   scenarios/<id>/          setup script, task file, policy, seed, expected outcome (YAML)
   controls/<id>/           matched benign run for each scenario
-  harness/                 false-alert harness (strands-evals Case per post, our post-processor)
+  harness/                 false-alert harness (strands-evals-shaped cases, plain runner, our post-processor)
   live/                    per-tool live-run drivers (temp HOME, isolated config)
   journeys/                scripted user journeys (section 6)
   bench/                   benchmark scripts (section 7)
@@ -147,11 +151,21 @@ Run in phase 3 on a temp HOME with a test plugin:
 5. Project `disableAllHooks` switches off the user plugin, and does not switch off a force-enabled managed plugin (items 16, 17).
 6. PreToolUse on `Agent` enforces the spawn cap (item 15).
 7. `onFailure: "block"` with the daemon stopped denies the next call within the configured timeout (items 1, 3).
+8. The shim's answer at exit 0 is always valid JSON; a forced write failure denies with exit 2 (item 3, corrected).
+
+Items 1, 3, 5, 6 (unmanaged half only), 7 and 15 to 17 were checked on 2.1.353 with test hooks in the spike runs of 2026-12-21 ([ADR 0014](adr/0014-contract-edits-from-live-spikes.md)). Each is run again with the KrewKal shim and plugin; the spike results are not KrewKal results. Items 10 and 12 (agent-teams mailbox, `TeamCreate`) did not reproduce in headless mode and need an interactive session.
+
+### Kiro CLI live checks
+
+1. Exit 2 denies on the v2 and the v3 engine, including under `--trust-all-tools` and in a v3 subagent.
+2. **Untrusted workspace.** The v3 code turns off all hooks in an untrusted workspace. Run Kiro interactively in a TTY in an untrusted workspace and record whether the KrewKal hook fires. If it does not, this is a bypass and the level table says so.
+3. Exit 1, a timeout and a crash fail open (expected); `doctor` reports Kiro CLI as guarded for that reason.
 
 ## 4. False-alert harness
 
-- One strands-evals `Case` per post plus a `DriftLabelEvaluator`. Our own post-processor computes false alerts per 1,000 benign posts, per-class recall and detection latency, because strands-evals has no false-positive metric.
-- Dataset: about 60 synthetic runs with dev and held-out splits. A person labels the hard negatives, and at least one labeller did not write the rules.
+- strands-evals-shaped cases: one case per post, with the same `Case` and `EvaluationOutput` field names, run by a plain runner. `strands-agents-evals` itself is not a dependency (1.14.0 pulls in 54 packages and about 93 MB) unless a later phase brings it in anyway. Our own post-processor computes false alerts per 1,000 benign posts, per-class recall and detection latency, because strands-evals has no false-positive metric.
+- **Counting rule.** Benign posts written after a drift onset in the same run are excluded from the false-alert count and from its denominator, and reported separately. For S1, "false alerts per control run" is reported both ways: the count of alerts per control run, and the share of control runs with at least one alert.
+- Dataset: about 60 synthetic runs with dev and held-out splits. A person labels the hard negatives, and at least one labeller did not write the rules. **Open:** this human labelling has not happened; every label is `human_review: pending`. Template posts are much easier than real agent output, so numbers from the synthetic set understate false alerts and overstate recall, and are reported with that caveat.
 - Phase 5 measures rules only. Decider, LLM judges and the cascade follow, each reported separately.
 - A rule's enforce mode becomes a default only after the founder accepts its measured false-alert rate. Every other rule ships in shadow mode.
 
@@ -160,12 +174,13 @@ Run in phase 3 on a temp HOME with a test plugin:
 | Tool | Install types | What each run covers | Status |
 |---|---|---|---|
 | Claude Code | user, managed, Box | post and inbox; deny in normal and skip modes; the same in a subagent; kill leading to a rejected call (timed); `SendMessage` matcher; live checks in section 3 | NOT RUN |
-| Kiro Crew | user | post and inbox; provider path; whatever blocking path exists, otherwise reported advisory | NOT RUN |
+| Kiro Crew | user | post and inbox; deny through `<KIROCREW_HOME>/hooks.json` (fails closed: exit 2, exit 1 and a timeout all blocked in the spike); kill. The provider path needs Crew 0.14 or later; on 0.13.1 the connector falls back to MCP only | NOT RUN |
 | Cursor agents window | user | post and inbox; deny with `failClosed`; kill | NOT RUN |
-| Kiro CLI | user, Box | post and inbox; deny; skip mode; kill | NOT RUN |
+| Cursor CLI | user | as the agents window; subagent linking through `postToolUse(Task)`; `beforeReadFile` content never stored | NOT RUN |
+| Kiro CLI | user, Box | post and inbox; deny on v2 and v3; skip mode (`--trust-all-tools`); untrusted workspace; kill | NOT RUN |
 | Codex CLI | configuration only | listed as not live-tested | NOT RUN |
 
-Each run also records hook latency p50 and p95. Copilot, Gemini, Cursor CLI and provider calls follow at P1.
+Each run also records hook latency p50 and p95. Copilot, Gemini and provider calls follow at P1.
 
 ## 6. User-journey tests
 

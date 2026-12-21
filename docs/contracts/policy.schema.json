@@ -177,7 +177,7 @@
           "type": "array",
           "minItems": 1,
           "uniqueItems": true,
-          "items": {"enum": ["shell", "file_read", "file_write", "file_edit", "file_delete", "mcp", "web_fetch", "web_search", "subagent_spawn", "send_message", "other"]}
+          "items": {"enum": ["shell", "file_read", "file_write", "file_edit", "file_delete", "mcp", "web_fetch", "web_search", "subagent_spawn", "send_message", "board", "other"]}
         },
         "mcp_servers": {"type": "array", "maxItems": 64, "items": {"type": "string", "pattern": "^[A-Za-z0-9_.-]{1,64}$"}}
       }
