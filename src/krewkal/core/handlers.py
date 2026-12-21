@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
@@ -191,6 +192,25 @@ def _decision_attrs(
     return attrs
 
 
+SUMMARY_HEAD = 140
+SUMMARY_TAIL = 50
+
+
+def input_summary(tool_input: Any) -> str:
+    """What the person sees of a call's input in the approval prompt (threat model X7).
+
+    Compact ASCII JSON with runs of spaces folded, so padding cannot push the end of a
+    command out of view. A long input keeps its start and its end and says how much is
+    not shown. The approval itself stays bound to the hash of the full input.
+    """
+    text = json.dumps(tool_input, sort_keys=True, ensure_ascii=True, separators=(",", ":"))
+    text = re.sub(" {2,}", " ", text)
+    if len(text) <= SUMMARY_HEAD + SUMMARY_TAIL:
+        return text
+    hidden = len(text) - SUMMARY_HEAD - SUMMARY_TAIL
+    return f"{text[:SUMMARY_HEAD]} ...[{hidden} characters not shown]... {text[-SUMMARY_TAIL:]}"
+
+
 def _deny_instead(decision: dict[str, Any], reason: str) -> None:
     decision.update(outcome="deny", reason=reason[:600], run_effect="none")
     decision.pop("feedback", None)
@@ -235,7 +255,7 @@ def _confirm(
     if used is not None:
         decision.update(outcome="proceed", reason="")
         return used
-    summary = json.dumps(tool_input, sort_keys=True, ensure_ascii=True)[:200]
+    summary = input_summary(tool_input)
     approval = approvals.create(
         run_id=run.run_id,
         agent_ref=agent_ref,

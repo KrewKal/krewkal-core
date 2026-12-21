@@ -91,7 +91,7 @@ class ApprovalStore:
                 run_id=run_id,
                 agent_ref=agent_ref,
                 tool_name=tool_name,
-                summary=summary[:200],
+                summary=summary[:256],
                 request_sha256=digest,
                 created_at=now,
                 expires_at=now + APPROVAL_TTL,
