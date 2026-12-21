@@ -1,7 +1,8 @@
 """Entry point for the ``krewkal`` command (docs/contracts/cli.md).
 
-Built so far: ``run start|status|pause|kill|resume|end``, ``approve``, ``verify``,
-``doctor`` (first slice) and ``hook`` (the shim). Commands talk to the daemon over the
+Built so far: ``init``, ``connect``, ``disconnect``, ``uninstall``,
+``run start|status|pause|kill|resume|end``, ``policy``, ``approve``, ``deny``, ``verify``,
+``doctor`` and ``hook`` (the shim). Commands talk to the daemon over the
 admin socket, except ``hook`` (decision socket, its own fast path), ``doctor`` without
 ``--fix`` and ``run kill`` with the daemon down (kill file only).
 

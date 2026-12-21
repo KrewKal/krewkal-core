@@ -42,6 +42,10 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - Normalized tool name `board` for KrewKal's own board tools as sent by the SDK adapter.
 - False-alert harness in `proof/harness/`: a fixed-seed synthetic drift dataset (60 runs, dev and held-out splits, labels pending human review), a runner that reports false alerts per 1,000 benign posts, recall per class and detection latency, and reference detectors; S1 to S11 scenario and control skeletons, all NOT RUN.
 - ADR 0014 (contract edits from the live tool spikes). Hook payload fixtures shaped from live Claude Code, Kiro CLI, Kiro Crew and Cursor CLI payloads.
+- Tool connectors (ADR 0015): `krewkal connect [<tool>...] [--scope] [--dry-run]`, `krewkal disconnect` and `krewkal uninstall [--keep-data] [--purge]`, served by the daemon methods `connector.connect`, `connector.disconnect` and `uninstall` behind one presence check per call. Claude Code gets a plugin (PreToolUse with `onFailure: "block"`, observe and context hooks, a `krewkal` skill) from a local git source pinned by commit SHA; Kiro CLI gets a v3 hook file and a v2 default agent; Kiro Crew one `hooks.json` entry; Cursor `failClosed` policy hooks; Codex a `hooks.json` labelled not live-tested.
+- `krewkal init` connects every agent tool it finds in the same step (`--no-connect`, `--tools`).
+- `krewkal doctor` reports each tool's level and findings (`disableAllHooks`, plugin pin, double registration, missing `failClosed`, Kiro default agent and untrusted workspace, Codex trust); `doctor --fix` re-runs connect for the connected tools.
+- Live connector run in `proof/live/`: a policy deny and a kill each blocked a real tool call in Claude Code, Kiro CLI (v2 and v3), Kiro Crew and the Cursor CLI.
 
 ### Changed
 

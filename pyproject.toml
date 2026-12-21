@@ -76,6 +76,8 @@ known-first-party = ["krewkal", "proof"]
 "src/krewkal/guard/patterns.py" = ["E501"]
 # Labelled corpus rows and evaluation scripts (data, loaded by path).
 "proof/safety-corpus/**" = ["E501", "PLC0415", "S311"]
+# Live tool runs: fixed tool commands from PATH, asserts as checks, /tmp worlds.
+"proof/live/**" = ["S101", "S108", "S603", "S607", "S608"]
 # Synthetic data generation, not cryptography.
 "proof/harness/generate.py" = ["S311"]
 

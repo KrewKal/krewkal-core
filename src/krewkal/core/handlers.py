@@ -9,7 +9,9 @@ before it is returned. If the record cannot be written the call fails with
 ``recorder_unavailable``, and the hook shim turns any error into a deny, so a call is
 never allowed without its record.
 
-Presence-gated methods here: ``approval.grant``, ``policy.apply`` and ``doctor.fix``.
+Presence-gated methods here: ``approval.grant`` and ``policy.apply``;
+``doctor.fix``, ``connector.connect``, ``connector.disconnect`` and ``uninstall`` come from
+:mod:`krewkal.connectors.handlers`.
 Refusing (``approval.deny``) never needs presence.
 """
 
@@ -25,6 +27,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from krewkal.board.run import Run, RunState, StateReason
+from krewkal.connectors.handlers import HANDLERS as CONNECTOR_HANDLERS
 from krewkal.connectors.shim.killfiles import kill_reason
 from krewkal.core.errors import ApiError
 from krewkal.core.ids import iso_ms
@@ -588,21 +591,6 @@ def recorder_verify(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any
     return report.to_json()
 
 
-def doctor_fix(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
-    """``doctor.fix``: presence first; repairs arrive with the connectors."""
-    raw_tools = params.get("tools")
-    tools: list[Any] = raw_tools if isinstance(raw_tools, list) else []
-    daemon.runs.presence.require(
-        action="doctor_fix",
-        target="hooks",
-        summary="Repair KrewKal hooks for the connected tools.",
-        facts={"tools": [str(t)[:32] for t in tools[:16]]},
-        client_kind=ctx.client_kind,
-        peer_pid=ctx.peer.pid,
-    )
-    return {"repaired": []}
-
-
 EXTRA_HANDLERS: Mapping[str, Handler] = {
     "hook.decide": hook_decide,
     "hook.context": hook_context,
@@ -612,5 +600,5 @@ EXTRA_HANDLERS: Mapping[str, Handler] = {
     "policy.status": policy_status,
     "policy.apply": policy_apply,
     "recorder.verify": recorder_verify,
-    "doctor.fix": doctor_fix,
+    **CONNECTOR_HANDLERS,
 }

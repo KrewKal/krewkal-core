@@ -4,7 +4,7 @@ Safeguard your software factories and internal multi-agent workflows.
 
 KrewKal is a local program for multi-agent coding workflows. It gives the agents one shared run memory, plus the guardrails that make that memory trustworthy.
 
-**Status: in development, not released.** The run lifecycle, the hook shim, the human-presence check, policy rules and the flight recorder are built and tested here (`krewkal init`, `run`, `policy`, `approve`, `verify`, `doctor`, `hook`). The shared board, lessons, judges, tool connectors and the sandbox are not built yet, and no agent tool has been run live against KrewKal. See [docs/STATUS.md](docs/STATUS.md) for exactly what exists today.
+**Status: in development, not released.** The run lifecycle, the hook shim, the human-presence check, policy rules, the flight recorder and the tool connectors are built and tested here (`krewkal init`, `connect`, `disconnect`, `uninstall`, `run`, `policy`, `approve`, `verify`, `doctor`, `hook`). `krewkal init` connects the agent tools it finds after one approval. A policy deny and a kill were checked live in Claude Code, Kiro CLI, Kiro Crew and the Cursor CLI ([proof/live/](proof/live/README.md)); Codex is configuration only. The shared board, lessons, judges and the sandbox are not built yet. See [docs/STATUS.md](docs/STATUS.md) for exactly what exists today.
 
 ## What it is for
 
