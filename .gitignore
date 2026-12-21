@@ -28,3 +28,6 @@ htmlcov/
 
 # Recording scratch (finished clips go in videos/library/ with a manifest entry)
 videos/scratch/
+
+# Test tools
+.hypothesis/

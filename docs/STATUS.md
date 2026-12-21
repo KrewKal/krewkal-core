@@ -15,11 +15,12 @@ Nothing in the product is built yet. This repository contains the package layout
 | Package layout, packaging, CI | built, tested | CI runs ruff, mypy, pytest, pip-audit and a gitleaks scan of the full history |
 | Repository hygiene checks | built, tested | ASCII, banned names and clean-room identifiers over every text file. The check for copied Agent Mail identifiers (spec section 4.6) is not built: it needs a source list that does not come from reading Agent Mail source |
 | `krewkal --help`, `--version` | built, tested | Smoke tests only |
+| `krewkal verify` | built, tested | Offline, local chain or bundle; `--anchors` reads `[anchor]` from `config.toml` |
 | Contracts (`docs/contracts/`) | written; schemas tested against examples | Not implemented. Items marked [verify] need the live tool matrix |
 | core (daemon, run object, store, keychain) | planned | |
 | policy (decision engine, caps, deadline, rules) | planned | |
 | board (posts, inbox, lessons) | planned | |
-| recorder (chain, checkpoints, anchor, verify, bundles) | planned | Chain format and signer are clean-room rewrites |
+| recorder (chain, checkpoints, anchor, verify, bundles) | built, tested | Clean-room implementation of `recorder.md`. Tamper and property-based tests; anchor tested against a local bare repository only, no hosted remote yet. Not built: new chain segment after corruption, anchor credential from the keychain, bundle encryption (P1). Not yet wired into a daemon |
 | guard (safety checks) | planned | Injection families and base64 detector are clean-room rewrites |
 | judge (anthropic, openai_compatible, bedrock, decider) | planned | Off by default |
 | connectors (Claude Code, Codex, Cursor, Kiro, Kiro Crew) | planned | No tool is live-tested in this repository yet |

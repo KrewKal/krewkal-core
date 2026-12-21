@@ -12,7 +12,16 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SKIP_DIRS = frozenset(
-    {".git", ".venv", ".mypy_cache", ".pytest_cache", ".ruff_cache", "__pycache__", "dist"}
+    {
+        ".git",
+        ".venv",
+        ".mypy_cache",
+        ".pytest_cache",
+        ".ruff_cache",
+        ".hypothesis",
+        "__pycache__",
+        "dist",
+    }
 )
 # LICENSE is the verbatim Apache text; uv.lock is generated.
 SKIP_FILES = frozenset({"LICENSE", "uv.lock", ".coverage", "coverage.xml"})

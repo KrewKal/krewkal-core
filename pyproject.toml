@@ -13,7 +13,9 @@ classifiers = [
     "Operating System :: MacOS",
     "Operating System :: POSIX :: Linux",
 ]
-dependencies = []
+dependencies = [
+    "cryptography>=44",
+]
 
 [project.scripts]
 krewkal = "krewkal.cli.main:main"
@@ -34,6 +36,7 @@ dev = [
     "pyyaml>=6.0.2",
     "types-jsonschema>=4.23",
     "types-pyyaml>=6.0.12",
+    "hypothesis>=6.120",
 ]
 
 [build-system]
