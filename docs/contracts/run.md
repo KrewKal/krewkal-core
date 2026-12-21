@@ -37,7 +37,7 @@ States: `active`, `paused`, `killed`, `expired`, `ended`. The last three are ter
 | active | paused | a drift rule in enforce mode with action `pause` | `drift_threshold` | no |
 | active | paused | a policy rule with action `pause` | `policy_rule` | no |
 | active | paused | a high-severity detection (policy `pause_on_severity`, default `high`) | `high_severity_detection` | no |
-| active | paused | the daemon finds a heartbeat gap longer than `heartbeat.max_gap` (default 60 s) when it starts or resumes | `heartbeat_gap` | no |
+| active | paused | the daemon finds a heartbeat gap longer than `heartbeat.max_gap_s` (policy, default 60) when it starts or resumes | `heartbeat_gap` | no |
 | paused | active | `krewkal run resume`, console Resume | `person_resume` | yes |
 | active, paused | killed | `krewkal run kill`, console Kill | `person_kill` | no |
 | active, paused | killed | a kill-switch file is seen (section 4) | `kill_file` | no |
@@ -92,7 +92,7 @@ Counters are incremented only for calls that pass step 6. A denied call is recor
 
 ## 6. Heartbeat
 
-The daemon writes a `heartbeat` record every 30 s while any run is active. On start it compares the last heartbeat with the clock. A gap longer than `heartbeat.max_gap` (policy, default 60 s) while a run was active writes a `heartbeat.gap` record and pauses that run. On a user install an agent can stop the daemon; this check makes the gap visible and does not prevent it ([ADR 0003](../adr/0003-local-daemon-and-unix-socket.md)).
+The daemon writes a `heartbeat` record every 30 s while any run is active. On start it compares the last heartbeat with the clock. A gap longer than `heartbeat.max_gap_s` (policy, default 60) while a run was active writes a `heartbeat.gap` record and pauses that run. On a user install an agent can stop the daemon; this check makes the gap visible and does not prevent it ([ADR 0003](../adr/0003-local-daemon-and-unix-socket.md)).
 
 ## 7. Errors
 

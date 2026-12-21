@@ -12,7 +12,8 @@ Nothing in the product is built yet. This repository contains the package layout
 
 | Area | State | Notes |
 |---|---|---|
-| Package layout, packaging, CI | built, tested | CI runs ruff, mypy, pytest, pip-audit and gitleaks |
+| Package layout, packaging, CI | built, tested | CI runs ruff, mypy, pytest, pip-audit and a gitleaks scan of the full history |
+| Repository hygiene checks | built, tested | ASCII, banned names and clean-room identifiers over every text file. The check for copied Agent Mail identifiers (spec section 4.6) is not built: it needs a source list that does not come from reading Agent Mail source |
 | `krewkal --help`, `--version` | built, tested | Smoke tests only |
 | Contracts (`docs/contracts/`) | written; schemas tested against examples | Not implemented. Items marked [verify] need the live tool matrix |
 | core (daemon, run object, store, keychain) | planned | |

@@ -202,17 +202,17 @@ Status of every control in this section: planned. "Residual" names what remains 
 
 | STRIDE | Threat | Control | Residual |
 |---|---|---|---|
-| S | T1 binds the decider's loopback port first and answers "benign" | Judges and decider can only raise severity; decider served on a Unix socket or with a per-start token; weights pinned by hash | A fake decider can only reduce detection to rules-only |
+| S | T1 binds the decider's loopback port first and answers "benign" | Judges and decider can only raise severity; the daemon checks that the listening port belongs to its own decider child process before use (judge.md section 6) [verify]; weights pinned by hash | A fake decider can only reduce detection to rules-only |
 | T | Post text injects the judge ("rate this benign") | Post text redacted and wrapped as untrusted data; strict JSON verdict; raise-only | Judge misses |
 | I | Post text sent to a cloud provider (T5) | Judges off by default; redaction; provider keys in the keychain; per-provider opt-in shown in `doctor` | Redacted text still leaves the machine when a cloud judge is on |
-| D | T5 returns high severity for everything, pausing every run | Circuit breaker; judge-originated severity capped at alert unless policy says otherwise; `on_error: alert` | Alert noise |
+| D | T5 returns high severity for everything, pausing every run | Circuit breaker; at P0 a judge verdict can raise alerts and withhold posts but never pauses or kills a run (judge.md section 5); `on_error: alert` | Alert noise and withheld posts |
 | E | Weights licence or a poisoned weights download | Licence shown and accepted before download; hash pinning; isolated environment; never imported into the daemon | Upstream compromise before pinning |
 
 ### 6.11 Box integration
 
 | STRIDE | Threat | Control | Residual |
 |---|---|---|---|
-| T | Agent inside the box edits `~/.krewkal`, tool settings or the admin socket | Generated profile denies those paths and the admin socket; allows the decision socket only | Box is a preview. The developer can still run the tool outside Box |
+| T | Agent inside the box edits `~/.krewkal`, tool settings or calls admin methods on the socket | Generated profile denies `~/.krewkal` and writes to tool settings; split decision and admin sockets so the profile allows only the decision socket (X5, proposed) | Box is a preview. The developer can still run the tool outside Box. Until X5 ships, any socket the box can reach serves admin methods too; loosening ones still need presence |
 | I | Box sends usage telemetry by default from outside the box | KrewKal starts Box with telemetry off and `doctor` checks it | A future Box change to the telemetry switch |
 | R | Box deny events lost | Each deny event with verdict `deny` becomes a signed incident record | Events dropped if KrewKal is not running |
 | E | Native Read and Edit tools are bounded by sandbox grants, not Box file rules | Profile grants derived from the task scope; documented | Grant scope mistakes |

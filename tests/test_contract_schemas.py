@@ -2,7 +2,7 @@
 
 Example files are named ``<schema>[--<def>].<valid|invalid>[.<label>].<ext>``:
 ``<schema>`` is the schema file stem, ``<def>`` an optional ``$defs`` entry to
-validate against, and ``<ext>`` one of json, yml or md (YAML front matter).
+validate against, and ``<ext>`` one of json, yml, toml or md (YAML front matter).
 """
 
 from __future__ import annotations
@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import tomllib
 from pathlib import Path
 from typing import Any
 
@@ -21,20 +22,10 @@ from referencing.jsonschema import DRAFT202012
 
 CONTRACTS = Path(__file__).resolve().parent.parent / "docs" / "contracts"
 EXAMPLES = CONTRACTS / "examples"
-ADR = CONTRACTS.parent / "adr"
 BASE = "https://krewkal.dev/schemas/"
 ZERO = "sha256:" + "0" * 64
-# SHA-256 of lowercased names that must not appear in this repository's docs.
-# Stored as hashes so the names themselves are not written here.
-BANNED_NAME_HASHES = frozenset(
-    {
-        "d3ac671828ec8abced9a68a8835a7b13d69dc6dab3abafb0b6e77fe83be170c7",
-        "7d0436662831748ea45a94e04bb6e952b482b02298808b707d2c930c09aaaa8a",
-        "3dc27fd347c937d43433b805cf3218ff7f1088d880d15a918c15ad277484cf35",
-    }
-)
 NAME = re.compile(
-    r"^(?P<schema>[a-z-]+?)(--(?P<def>[a-z_]+))?\.(?P<kind>valid|invalid)(\..+)?\.(json|yml|md)$"
+    r"^(?P<schema>[a-z-]+?)(--(?P<def>[a-z_]+))?\.(?P<kind>valid|invalid)(\..+)?\.(json|yml|toml|md)$"
 )
 
 
@@ -66,6 +57,8 @@ def _load(path: Path) -> Any:
         return json.loads(text)
     if path.suffix == ".yml":
         return yaml.safe_load(text)
+    if path.suffix == ".toml":
+        return tomllib.loads(text)
     parts = text.split("---\n")
     assert text.startswith("---\n"), f"{path.name}: no front matter"
     assert len(parts) >= 3, f"{path.name}: front matter not closed"
@@ -164,22 +157,19 @@ def test_policy_example_patterns_compile() -> None:
             re.compile(pattern)
 
 
-def test_contract_docs_are_ascii_and_clean() -> None:
-    docs = [
-        *CONTRACTS.glob("*.md"),
-        *CONTRACTS.glob("*.json"),
-        *EXAMPLES.iterdir(),
-        *ADR.glob("*.md"),
-    ]
-    for path in docs:
-        text = path.read_text(encoding="utf-8")
-        assert text.isascii(), f"non-ASCII in {path.name}"
-        words = {w.lower() for w in re.findall(r"[A-Za-z]+", text)}
-        hits = {w for w in words if hashlib.sha256(w.encode()).hexdigest() in BANNED_NAME_HASHES}
-        assert not hits, f"banned name in {path.name}"
-
-
 def test_schema_links_in_readme_exist() -> None:
     readme = (CONTRACTS / "README.md").read_text()
     for link in re.findall(r"\]\(([a-z-]+\.(?:md|schema\.json))\)", readme):
         assert (CONTRACTS / link).exists(), link
+
+
+def test_record_example_attrs_are_named_in_recorder_contract() -> None:
+    named = set(
+        re.findall(
+            r"`((?:gen_ai|krewkal|file|process|server|error)\.[a-z0-9_.]+)`",
+            (CONTRACTS / "recorder.md").read_text(),
+        )
+    )
+    for path in EXAMPLES.glob("record.valid.*.json"):
+        attrs = set(_load(path)["attrs"])
+        assert attrs <= named, f"{path.name}: {sorted(attrs - named)} not in recorder.md"

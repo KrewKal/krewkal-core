@@ -1,0 +1,133 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://krewkal.dev/schemas/user-config.schema.json",
+  "title": "KrewKal user config",
+  "description": "The parsed content of $KREWKAL_HOME/config.toml: judge profiles, the anchor remote, presence fallback and Box provider packs. Credentials are never stored here, only keychain references. Contract: docs/contracts/user-config.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema"],
+  "properties": {
+    "schema": {"const": "krewkal.config/1"},
+    "judge": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "allowed_hosts": {
+          "description": "Extra hosts an openai_compatible profile may call. Changed only with presence.",
+          "type": "array",
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": {"$ref": "common.schema.json#/$defs/host_pattern"}
+        },
+        "profiles": {
+          "type": "object",
+          "maxProperties": 32,
+          "propertyNames": {"pattern": "^[a-z][a-z0-9_-]{0,31}$"},
+          "additionalProperties": {"$ref": "#/$defs/profile"}
+        }
+      }
+    },
+    "anchor": {
+      "description": "Protected git remote for chain-head anchors (recorder.md section 5). Changed only with presence.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["remote", "branch"],
+      "properties": {
+        "remote": {
+          "description": "An https or ssh git URL. Never the working repository.",
+          "type": "string",
+          "maxLength": 512,
+          "pattern": "^(https://[A-Za-z0-9.-]+(:[0-9]{1,5})?/[A-Za-z0-9._~/-]+|ssh://[A-Za-z0-9._-]+@[A-Za-z0-9.-]+(:[0-9]{1,5})?/[A-Za-z0-9._~/-]+|[A-Za-z0-9._-]+@[A-Za-z0-9.-]+:[A-Za-z0-9._~/-]+)$"
+        },
+        "branch": {"type": "string", "pattern": "^anchors/[A-Za-z0-9._-]{1,64}$"},
+        "credential_ref": {"$ref": "#/$defs/key_ref"}
+      }
+    },
+    "presence": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "linux_fallback": {
+          "description": "Off by default. 'sudo' is weaker than polkit (human-presence.md section 3.2).",
+          "enum": ["none", "sudo"],
+          "default": "none"
+        }
+      }
+    },
+    "box": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "provider_packs": {
+          "description": "Provider pack added to the tool pack in generated Box profiles, chosen at connect time (box.md section 2).",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "claude_code": {"$ref": "#/$defs/box_pack"},
+            "codex": {"$ref": "#/$defs/box_pack"},
+            "kiro_cli": {"$ref": "#/$defs/box_pack"}
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "key_ref": {
+      "description": "A reference to an OS keychain item, never the secret itself.",
+      "type": "string",
+      "pattern": "^keychain:[a-z0-9._-]{1,64}/[a-z0-9._-]{1,64}$"
+    },
+    "model": {"type": "string", "minLength": 1, "maxLength": 200, "pattern": "^[A-Za-z0-9._:/@-]+$"},
+    "box_pack": {"type": "string", "pattern": "^@[a-z0-9_-]{1,32}/[a-z0-9_.-]{1,64}$"},
+    "loopback_or_https_url": {
+      "description": "https for remote hosts; plain http only for loopback. Host allowlists are checked at call time (judge.md section 3).",
+      "type": "string",
+      "maxLength": 512,
+      "pattern": "^(https://[a-z0-9.-]+(:[0-9]{1,5})?|http://(127\\.0\\.0\\.1|localhost|\\[::1\\])(:[0-9]{1,5})?)(/[A-Za-z0-9._~/-]*)?$"
+    },
+    "profile": {
+      "type": "object",
+      "required": ["type"],
+      "properties": {"type": {"enum": ["anthropic", "openai_compatible", "bedrock", "decider"]}},
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "required": ["type", "model", "key_ref"],
+          "properties": {
+            "type": {"const": "anthropic"},
+            "model": {"$ref": "#/$defs/model"},
+            "key_ref": {"$ref": "#/$defs/key_ref"}
+          }
+        },
+        {
+          "additionalProperties": false,
+          "required": ["type", "base_url", "model"],
+          "properties": {
+            "type": {"const": "openai_compatible"},
+            "base_url": {"$ref": "#/$defs/loopback_or_https_url"},
+            "model": {"$ref": "#/$defs/model"},
+            "key_ref": {"$ref": "#/$defs/key_ref"}
+          }
+        },
+        {
+          "additionalProperties": false,
+          "required": ["type", "region", "model"],
+          "properties": {
+            "type": {"const": "bedrock"},
+            "region": {"type": "string", "pattern": "^[a-z]{2}(-[a-z]+)+-[0-9]$"},
+            "model": {"$ref": "#/$defs/model"},
+            "aws_profile": {"type": "string", "pattern": "^[A-Za-z0-9_.-]{1,64}$"}
+          }
+        },
+        {
+          "additionalProperties": false,
+          "required": ["type", "model"],
+          "properties": {
+            "type": {"const": "decider"},
+            "model": {"$ref": "#/$defs/model"}
+          }
+        }
+      ]
+    }
+  }
+}

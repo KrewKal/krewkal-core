@@ -1,0 +1,35 @@
+schema = "krewkal.config/1"
+
+[judge]
+allowed_hosts = ["llm.internal.example.com"]
+
+[judge.profiles.local-decider]
+type = "decider"
+model = "StrandsAgents/strands-decider-E2B-gemma4-v2-2611"
+
+[judge.profiles.claude]
+type = "anthropic"
+model = "example-model-id"
+key_ref = "keychain:krewkal/judge-claude"
+
+[judge.profiles.local-llm]
+type = "openai_compatible"
+base_url = "http://127.0.0.1:11434/v1"
+model = "example-model-id"
+
+[judge.profiles.bedrock]
+type = "bedrock"
+region = "us-east-1"
+model = "example.model-id-v1:0"
+aws_profile = "default"
+
+[anchor]
+remote = "git@github.com:example-org/krewkal-anchors.git"
+branch = "anchors/host-01"
+credential_ref = "keychain:krewkal/anchor"
+
+[presence]
+linux_fallback = "none"
+
+[box.provider_packs]
+claude_code = "@box/anthropic"

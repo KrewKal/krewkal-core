@@ -24,7 +24,7 @@
   "scan": {
     "result": "quarantine",
     "families": [
-      "instruction_override"
+      "example_family"
     ],
     "score_pct": 91
   },

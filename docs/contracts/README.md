@@ -19,10 +19,11 @@ These files define the formats and interfaces that the phase 1 to 4 work builds 
 | [Judge](judge.md): adapters, refusals, verdict, decider | `krewkal.judge/1` | [judge-verdict.schema.json](judge-verdict.schema.json) | judge |
 | [Box](box.md): profile generation, telemetry off, deny ingest | `krewkal.box/1` | | integrations |
 | [Human presence](human-presence.md): which actions, macOS and Linux | `krewkal.presence/1` | | core |
+| [User config](user-config.md): `config.toml` judge profiles, anchor remote, presence fallback, Box packs | `krewkal.config/1` | [user-config.schema.json](user-config.schema.json) | core |
 
 Shared definitions (ids, timestamps, hashes, caps, globs, host patterns) are in [common.schema.json](common.schema.json). Examples used by the tests are in [examples/](examples/).
 
-Design records: [ADR 0003](../adr/0003-local-daemon-and-unix-socket.md) (daemon and socket), [ADR 0004](../adr/0004-decision-engine.md) (decision engine).
+Design records: [ADR 0003](../adr/0003-local-daemon-and-unix-socket.md) (daemon and socket), [ADR 0004](../adr/0004-decision-engine.md) (decision engine), [ADR 0005](../adr/0005-phase-0-review-fixes.md) (phase 0 review fixes).
 
 ## Conventions
 

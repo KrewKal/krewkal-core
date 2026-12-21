@@ -39,7 +39,7 @@ What KrewKal does:
 
 - PreToolUse and equivalent rules deny writes to known KrewKal and tool-settings paths and deny KrewKal admin commands. These are pattern rules and can be evaded.
 - Policy hooks fail closed where the tool supports it, so killing the daemon blocks the agent's next tool call on those tools.
-- Loosening actions (approve, resume, policy change, uninstall, key rotation) need a human-presence check through OS authentication: macOS LocalAuthentication, Linux polkit without credential caching. A y/n on stdin or a `sudo` exit code is never accepted.
+- Loosening actions (approve, resume, policy change, uninstall, key rotation) need a human-presence check through OS authentication: macOS LocalAuthentication, Linux polkit without credential caching. A y/n on stdin is never accepted. The optional Linux `sudo` fallback is off by default, clears cached credentials first, and refuses when `sudo` needs no password ([human-presence.md](contracts/human-presence.md) section 3.2).
 - Heartbeat gaps and chain gaps are recorded. The remote anchor shows truncation of anything anchored before it.
 - `doctor` reports what it finds: hooks missing, `disableAllHooks` set, Codex hooks awaiting trust, mods that can override hook blocks, shim hash mismatch.
 
@@ -68,7 +68,8 @@ Honest level: **enforced** for hook presence on Claude Code PreToolUse and on Co
 
 What changes:
 
-- The generated profile denies writes to `~/.krewkal`, the tools' settings and the daemon's admin socket, and allows only the decision socket. The agent inside the box cannot reach those paths through the box's shell or Python.
+- The generated profile denies access to `~/.krewkal` and writes to the tools' settings ([box.md](contracts/box.md) section 2). The agent inside the box cannot reach those paths through the box's shell or Python.
+- The local API has one socket today ([local-api.md](contracts/local-api.md)). Splitting it into a decision socket and an admin socket, so the profile can allow only the decision socket, is proposed abuse-case fix X5 in [threat-model.md](threat-model.md) section 9 and is not yet in the contracts. How a boxed tool reaches the host socket at all is **[verify]**; if it cannot, the box run is advisory for posts and hooks and `doctor` says so.
 - Destructive deletes and writes outside the profile grants are denied by the sandbox itself, so command-pattern evasion does not help.
 - Each Box deny event becomes a signed incident record.
 
@@ -101,7 +102,7 @@ Per-control view, for a hooked tool that supports fail-closed:
 | Policy deny at PreToolUse | Guarded | Enforced (Claude Code, Codex shell) | Enforced inside the box for denied paths; hook level otherwise |
 | Policy hooks deny when the daemon is down | Guarded (hook entry can be removed) | Enforced | As managed or user |
 | Self-protection of KrewKal files and tool settings | Guarded (pattern rules) | Enforced for settings on tools with a managed lock; guarded for daemon files | Enforced for profile-denied paths |
-| Loosening actions need a person (approve, resume, policy, uninstall) | Enforced against the agent's shell where OS authentication is used; guarded overall because the store can be edited directly | Same | Enforced: the admin socket is outside the profile |
+| Loosening actions need a person (approve, resume, policy, uninstall) | Enforced against the agent's shell where OS authentication is used; guarded overall because the store can be edited directly | Same | Enforced against the boxed agent for store edits (`~/.krewkal` denied); the admin methods stay reachable through any socket the box can reach until X5 ships |
 | Pause, kill, caps, deadline | Guarded (daemon can be killed; fail-closed hooks then deny all calls) | Guarded for the daemon until the service user ships | Enforced for the boxed agent |
 | Scan on write and delivery, quoted delivery | Guarded | Guarded | Guarded |
 | Drift and encoding alerts | Guarded (detection only) | Guarded | Guarded |

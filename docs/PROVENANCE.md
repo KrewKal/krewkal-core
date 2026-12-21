@@ -11,7 +11,7 @@ Status at this commit: the repository contains scaffolding and design contracts 
 | KrewKal's own earlier code (agent, hub, harness and an earlier internal guard package) | Proprietary today, relicensed to Apache-2.0 by the copyright holder for this repository (founder decision, 2026-12-21) | KrewKal | Reused with fixes, except the parts listed in section 2 | Nothing copied yet |
 | Strands Agents projects (`harness-sdk`, `stash`, `agent-sop`, `evals`, `ai-functions`, `harness-optimizer`, `benchmark-harnesses`, `extension-template`) | Apache-2.0 (LICENSE and NOTICE present in each repo, checked 2026-12-21) | Amazon.com, Inc. or its affiliates | Code or ideas reused with attribution in `NOTICE` and a row in section 3 | Nothing copied yet |
 | Strands Box | Apache-2.0 | Amazon.com, Inc. or its affiliates | Invoked as an external binary; not bundled | Not integrated yet |
-| Strands Decider | Apache-2.0 for code; model weights under their own terms, possibly Gemma terms [verify on the model cards] | Amazon.com, Inc. or its affiliates; weights per model card | Installed and served in a separate environment, called over HTTP; never imported | Not integrated yet |
+| Strands Decider | Apache-2.0 for code (LICENSE checked; no NOTICE file); model weights under their own terms, possibly Gemma terms [verify on the model cards] | Not stated in its repository [verify]; weights per model card | Installed and served in a separate environment, called over HTTP; never imported | Not integrated yet |
 | MCP Agent Mail | MIT plus a rider that grants no rights to named parties | Its authors | Feature names only, from public documentation, clean-room (section 4). No code, no text. | Clean-room rule in force |
 
 ## 2. Clean-room rewrites
@@ -30,6 +30,7 @@ Rules for these parts:
 - The implementer does not open the earlier implementation of these four parts. Its public-facing docs and contracts may be read for requirements only.
 - The design for each part is written in `docs/contracts/` first, then implemented from that design.
 - The pull request that adds each part states that the rule was followed.
+- `tests/test_repo_hygiene.py` fails if an identifier from these four parts (pattern family names, chain entry field names, the signer class) appears anywhere in the repository. The list was taken from the earlier package's public contract document and is stored as hashes.
 
 Other parts of the earlier guard package (for example Unicode category handling, the content-free audit field validator and offline verify) are KrewKal's own code and may be reused, once checked not to depend on the four parts above.
 

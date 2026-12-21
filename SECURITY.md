@@ -4,7 +4,11 @@ KrewKal is in development and has no released version. Reports about code in thi
 
 ## Reporting a vulnerability
 
-Email **security@krewkal.dev**. Please include:
+Email **security@krewkal.dev**.
+
+> The security mailbox is not yet confirmed to receive mail. Confirming it, and publishing `security.txt`, are launch gates. While this repository is private, people with access should report to the maintainers directly and not in an issue.
+
+Please include:
 
 - what you found and where (file, commit or command),
 - steps to reproduce,

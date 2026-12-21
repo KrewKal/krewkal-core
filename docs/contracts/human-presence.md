@@ -49,7 +49,7 @@ An agent can make the daemon show a prompt (it can call the API). It cannot answ
 
 - polkit: the daemon runs `pkcheck --action-id dev.krewkal.presence.<action> --process <daemon pid> --allow-user-interaction`. The action file installed by the package sets `allow_active`, `allow_inactive` and `allow_any` to `auth_self`, so the person's own password is required each time. KrewKal never uses `auth_self_keep` or `yes`.
 - A polkit authentication agent must be running in the session (desktop sessions have one). On a headless machine without an agent, the method is `unavailable`.
-- sudo fallback, only if the person has turned it on in user config (`[presence] linux_fallback = "sudo"`, itself set with polkit): the daemon runs `sudo -k` then `sudo -v` on the controlling terminal of the CLI that made the request, found through the peer pid. It refuses if that process has no controlling terminal. This is weaker than polkit and `doctor` says so.
+- sudo fallback, only if the person has turned it on in user config (`[presence] linux_fallback = "sudo"`, itself set with polkit): the daemon runs `sudo -k` then `sudo -v` on the controlling terminal of the CLI that made the request, found through the peer pid. It refuses if that process has no controlling terminal, and it refuses with `presence_failed` if `sudo -k; sudo -n true` succeeds, because then `sudo` needs no password (`NOPASSWD`) and an agent's shell could pass the check (threat model X8). This is weaker than polkit and `doctor` says so.
 
 ### 3.3 Not available
 
@@ -62,3 +62,4 @@ If no method is available, every action in section 1 fails with `presence_requir
 - A cancelled prompt leaves the run paused and writes `presence.checked` with `cancelled`.
 - A grant is used once: replaying the same request after success prompts again.
 - The polkit action file in the package uses `auth_self` for all three settings.
+- With the sudo fallback on and a `NOPASSWD` rule for the user, every section 1 action fails with `presence_failed`.

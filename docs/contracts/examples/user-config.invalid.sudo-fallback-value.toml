@@ -1,0 +1,4 @@
+schema = "krewkal.config/1"
+
+[presence]
+linux_fallback = "stdin"

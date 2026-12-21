@@ -58,7 +58,7 @@ For each post, at delivery time:
 
 1. The reader is still an active member of the run, and the run is active.
 2. The post is re-checked with the current safety checks. A post the current checks would quarantine or reject is withheld even if it passed on write.
-3. If a judge verdict is pending, delivery waits for it up to `judge.delivery_wait` (default 3 s), then delivers with `judge="pending"`.
+3. If a judge verdict is pending, delivery waits for it up to the policy's `judge.posts.delivery_wait_ms` (default 3000), then delivers with `judge="pending"`.
 4. Withheld posts are delivered as a withheld marker (section 5.3), never silently dropped, so readers and the recorder see that something was held back.
 
 ## 5. Quoted delivery format

@@ -2,7 +2,7 @@
 
 Contract: `krewkal` command line. Owner: cli. Status: planned (only `--help` and `--version` exist).
 
-All commands talk to the daemon over the local socket ([local-api.md](local-api.md)) except `init` (before a daemon exists), `hook` (the shim), `verify <bundle>` (offline) and `doctor` (which must work when the daemon is broken).
+All commands talk to the daemon over the local socket ([local-api.md](local-api.md)) except `hook` (the shim), `verify <bundle>` (offline) and `doctor` without `--fix` (which must work when the daemon is broken). `init` first creates `$KREWKAL_HOME` and starts the daemon, then does every step that needs presence (creating the signing key, applying the starter policy) through the socket like any other command.
 
 ## 1. Global rules
 

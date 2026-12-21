@@ -1,0 +1,7 @@
+schema = "krewkal.config/1"
+
+[judge.profiles.claude]
+type = "anthropic"
+model = "example-model-id"
+key_ref = "keychain:krewkal/judge-claude"
+api_key = "not-a-real-key"

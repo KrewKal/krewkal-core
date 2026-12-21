@@ -1,8 +1,7 @@
 """Entry point for the ``krewkal`` command.
 
-Only ``--help`` and ``--version`` work today. Subcommands from the spec (init, connect,
-run, board, policy, verify, export, doctor) are listed in the help text as planned and
-are added as each one is built.
+Only ``--help`` and ``--version`` work today. The commands in docs/contracts/cli.md are
+listed in the help text as planned and are added as each one is built.
 """
 
 from __future__ import annotations
@@ -18,8 +17,9 @@ DESCRIPTION = (
 )
 
 EPILOG = (
-    "Planned commands: init, connect, run, board, policy, verify, export, doctor. "
-    "See docs/STATUS.md for what is built."
+    "Planned commands (docs/contracts/cli.md): init, connect, disconnect, run, board, "
+    "policy, approve, deny, alerts, verify, export, doctor, judge, box, console, recorder, "
+    "uninstall, mcp, hook. See docs/STATUS.md for what is built."
 )
 
 

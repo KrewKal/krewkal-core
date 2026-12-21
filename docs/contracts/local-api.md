@@ -35,11 +35,12 @@ The daemon `krewkald` serves one API on a Unix domain socket. The hook shim, the
 | `run.kill` | cli, console, mcp, sdk | optional | no | `{run_id, reason?}` | run |
 | `run.resume` | cli, console | no | yes | `{run_id}` | run |
 | `run.end` | cli, console | no | no | `{run_id}` | run |
-| `post.create` | mcp, sdk | yes | no | `{post: post_input}` | `{post_id, thread_id, scan}` |
-| `inbox.read` | mcp, sdk | yes | no | `{cursor?, limit?}` | `{items, next_cursor, preamble, text}` ([mcp-tools.md](mcp-tools.md)) |
-| `lesson.keep` | mcp, sdk | yes | no | `{lesson}` | `{lesson_id, status: "proposed"}` |
+| `post.create` | mcp, sdk | yes | no | `{post: post_input}` | `{post_id, thread_id, scan, redacted}` |
+| `inbox.read` | mcp, sdk | yes | no | `{cursor?, limit?, thread_id?}` | `{items, next_cursor, more, text}`; `text` starts with the preamble ([mcp-tools.md](mcp-tools.md) section 3) |
+| `lesson.keep` | mcp, sdk | yes | no | `{lesson}` | `{lesson_id, status: "proposed", scan}` |
 | `lesson.recall` | mcp, sdk | yes | no | `{query?, limit?}` | `{items, text}` |
 | `lesson.promote` | cli, console | no | yes | `{lesson_id}` | `{lesson_id, status: "approved"}` |
+| `lesson.reject` | cli, console | no | no | `{lesson_id}` | `{lesson_id, status: "rejected"}` |
 | `approval.list` | cli, console | no | no | `{run_id?}` | `{items}` |
 | `approval.grant` | cli, console | no | yes | `{approval_id}` | `{approval_id, granted_at}` |
 | `approval.deny` | cli, console | no | no | `{approval_id}` | `{approval_id}` |
@@ -50,13 +51,28 @@ The daemon `krewkald` serves one API on a Unix domain socket. The hook shim, the
 | `recorder.verify` | cli, console | no | no | `{from_seq?, anchors: bool}` | verify report ([recorder.md](recorder.md) section 7) |
 | `recorder.export` | cli, console | no | only for scrub preset `none` | `{run_id, scrub: "standard" \| "strict" \| "none", out_path}` | `{bundle_id, path, manifest_sha256}` |
 | `judge.status` | cli, console | no | no | none | `{profiles: [{name, type, healthy, breaker}]}` |
+| `judge.add`, `judge.remove`, `judge.set_key` | cli | no | yes | `{name, profile?}` ([judge.md](judge.md) section 1) | `{name, config_sha256}` |
+| `judge.allowed_hosts` | cli | no | yes | `{add?: [host], remove?: [host]}` | `{allowed_hosts}` |
+| `judge.test` | cli | no | no | `{name}` | `{ok, latency_ms, error?}` |
+| `judge.decider_install` | cli | no | yes | `{model?}` | `{model, lock_sha256}` |
+| `judge.decider_serve`, `judge.decider_stop`, `judge.decider_status` | cli | no | no | none | `{state, port?, model?}` |
+| `connector.connect`, `connector.disconnect` | cli | no | yes (not for `dry_run`) | `{tool, scope, dry_run}` | `{tool, files_changed, level}` |
+| `doctor.fix` | cli | no | yes | `{tools?}` | `{repaired}` |
+| `uninstall` | cli | no | yes | `{keep_data}` | `{bundle_path?}` |
+| `box.profile` | cli | no | no | `{run_id, tool}` | `{profile_dir, profile_sha256}` |
+| `box.run` | cli | no | yes | `{run_id, tool, args}` | `{box_pid}` |
 | `box.ingest` | cli | no | no | `{run_id, records_path}` | `{ingested, denies}` |
+| `recorder.init` | cli | no | yes | none | `{chain_id, key_id}`; refused once a chain exists |
+| `recorder.rotate_key` | cli | no | yes | none | `{old_key_id, new_key_id}` |
+| `recorder.anchor_set` | cli | no | yes | `{remote, branch}` | `{remote, branch}` |
+| `recorder.anchor_push`, `recorder.anchor_status` | cli, console | no | no | none | `{last_anchor_seq, last_anchor_at}` |
 
 Rules:
 
 - `run.pause` and `run.kill` are open to agents through MCP and the SDK on purpose: stopping is always allowed. With a token, only the caller's own run can be paused or killed.
 - A method not listed for a client kind fails with `not_permitted`.
 - Methods that change policy, approvals, lessons' approval state, judge configuration, connected tools or keys exist only for `cli` and `console`, and all of them need presence.
+- A command that needs presence always goes through one of the methods above: the daemon runs the presence check and then makes the change. The CLI never writes tool settings, keys, judge configuration or the anchor setting itself.
 - `client.kind` is self-declared. It limits mistakes, not attackers: an agent with shell access can claim to be `cli`. What it cannot do is complete a presence check.
 
 ## 4. What the socket does and does not protect

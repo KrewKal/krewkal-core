@@ -1,0 +1,6 @@
+schema = "krewkal.config/1"
+
+[judge.profiles.local-decider]
+type = "decider"
+model = "StrandsAgents/strands-decider-E2B-gemma4-v2-2611"
+base_url = "http://127.0.0.1:8000"

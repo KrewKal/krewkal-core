@@ -6,7 +6,7 @@ A judge is an optional model that reviews posts after the rules have. It is **of
 
 ## 1. Profiles
 
-Profiles live only in the user config `$KREWKAL_HOME/config.toml`. The workspace policy names a profile and nothing else ([policy.md](policy.md) section 6).
+Profiles live only in the user config `$KREWKAL_HOME/config.toml` ([user-config.md](user-config.md), schema [`user-config.schema.json`](user-config.schema.json)). The workspace policy names a profile and nothing else ([policy.md](policy.md) section 6).
 
 ```toml
 [judge.profiles.local-decider]
@@ -16,7 +16,7 @@ model = "StrandsAgents/strands-decider-E2B-gemma4-v2-2611"
 [judge.profiles.claude]
 type = "anthropic"
 model = "<model id>"
-key_ref = "keychain:krewkal/judge/claude"
+key_ref = "keychain:krewkal/judge-claude"
 
 [judge.profiles.local-llm]
 type = "openai_compatible"
@@ -76,7 +76,8 @@ For `decider`, KrewKal asks one request with `noul` questions (`is_off_task`, `i
 ## 5. Effect and failure
 
 - **The judge can only raise severity.** Final severity is the maximum of the rules result and the judge. A judge `ok` never clears a scan flag, a drift alert, a withheld post or a denial. A judge never makes a decision `proceed`.
-- A verdict at or above `medium` raises an alert. At or above `high` it also sets `withheld: judge` on the post. At or above the policy's `pause_on_severity`, the run pauses.
+- A verdict at or above `medium` raises an alert. At or above `high` it also sets `withheld: judge` on the post.
+- **At P0 a judge verdict alone never pauses or kills a run.** The policy's `pause_on_severity` counts only rules-based detections. A faulty or hostile provider can therefore cause alerts and withheld posts, but cannot stop every run ([threat model](../threat-model.md) section 6.10). Letting judge verdicts pause a run waits until their false-alert rate is published (P1).
 - `on_error: alert` for posts: on timeout (default 5 s), HTTP error, refused host or invalid verdict, the post keeps its rules result, delivery proceeds after `delivery_wait_ms` with `judge="pending"` shown, and a `judge.error` record and an alert are written.
 - **Circuit breaker:** 5 consecutive errors on a profile open it for 60 s, then one trial call. While open, calls are skipped and recorded as errors.
 - The judge is never called on the hook path at P0.
@@ -95,6 +96,7 @@ For `decider`, KrewKal asks one request with `noul` questions (`is_off_task`, `i
 
 - The daemon runs `strands-decider serve <model> --host 127.0.0.1 --port <free port>` from the venv as a child process with `HF_HOME` as above, `HF_HUB_OFFLINE=1`, `DO_NOT_TRACK=1`, and a minimal environment (no provider keys).
 - It polls `GET /health` until ready (timeout 120 s), restarts the server on exit with backoff, and stops it when no run uses it for 30 minutes.
+- **Port ownership.** Any local process can bind a loopback port. Before sending requests, and after every restart, the daemon checks that the listening socket on the chosen port belongs to its own child process (by pid, from the OS socket table) **[verify the check on macOS and Linux]**. If the check fails, the profile is in error and posts keep their rules result. A process that wins the port can at worst answer "benign", which reduces detection to rules-only, because a judge can only raise severity.
 - Requests go to `POST /v1/systemone` with `{"state": "<wrapped post>", "questions": {...}}`. The response's `answers` are parsed strictly; anything else is a judge error.
 - Model files are re-hashed on each serve start; a mismatch refuses to serve.
 

@@ -1,0 +1,60 @@
+# User config
+
+Contract: `krewkal.config/1`. Schema: [`user-config.schema.json`](user-config.schema.json). Owner: core. Status: planned.
+
+`$KREWKAL_HOME/config.toml` holds the settings that must not travel with a repository an agent can edit: judge providers and endpoints, the anchor remote, the Linux presence fallback and Box provider packs. The workspace policy ([policy.md](policy.md)) refers to judge profiles by name only.
+
+## 1. Rules
+
+- The file is TOML, at most 64 KiB, mode 0600 inside `$KREWKAL_HOME` (0700). The parsed object must validate against `user-config.schema.json`.
+- **No secrets.** Keys, tokens and passwords are never stored here. Profiles and the anchor carry `keychain:<service>/<account>` references, read from the OS keychain at call time. The schema has `additionalProperties: false` at every level, so keys such as `api_key` or `token` fail validation.
+- **Changed only through the daemon with presence.** `krewkal judge add|remove|set-key`, `[judge] allowed_hosts` changes, `krewkal recorder anchor set` and `[presence] linux_fallback` changes go through local API methods that run the human-presence check ([local-api.md](local-api.md) section 3). The daemon writes the file and records its hash.
+- **Hand edits are detected.** The daemon keeps the hash of the last file it wrote. A different hash on start turns every judge profile off and keeps the last approved anchor and presence settings until a person confirms the new file with presence ([judge.md](judge.md) section 1).
+- `KREWKAL_*` and vendor environment variables never override this file ([judge.md](judge.md) section 3).
+
+## 2. Example
+
+```toml
+schema = "krewkal.config/1"
+
+[judge]
+allowed_hosts = ["llm.internal.example.com"]
+
+[judge.profiles.local-decider]
+type = "decider"
+model = "StrandsAgents/strands-decider-E2B-gemma4-v2-2611"
+
+[judge.profiles.claude]
+type = "anthropic"
+model = "<model id>"
+key_ref = "keychain:krewkal/judge-claude"
+
+[anchor]
+remote = "git@github.com:example-org/krewkal-anchors.git"
+branch = "anchors/host-01"
+credential_ref = "keychain:krewkal/anchor"
+
+[presence]
+linux_fallback = "none"
+```
+
+The full example used by the tests is [`examples/user-config.valid.toml`](examples/user-config.valid.toml).
+
+## 3. Profile types
+
+| `type` | Required | Optional | Not allowed |
+|---|---|---|---|
+| `anthropic` | `model`, `key_ref` | | `base_url`, `region` |
+| `openai_compatible` | `base_url`, `model` | `key_ref` (none for loopback) | `region` |
+| `bedrock` | `region`, `model` | `aws_profile` | `key_ref`, `base_url` |
+| `decider` | `model` | | `base_url`, `key_ref`: the daemon serves it on loopback itself ([judge.md](judge.md) section 6) |
+
+`base_url` is `https://` for remote hosts and plain `http://` only for loopback. The host allowlist per type is checked at call time, not by the schema.
+
+## 4. Acceptance checks
+
+- `examples/user-config.valid.toml` validates; each `examples/user-config.invalid.*.toml` fails.
+- A profile with an inline `api_key` fails validation.
+- An `openai_compatible` profile with an `http://` URL to a non-loopback host fails validation.
+- A `decider` profile with a `base_url` fails validation.
+- Editing the file by hand turns judges off on the next daemon start and raises an alert.
