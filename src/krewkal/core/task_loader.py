@@ -21,6 +21,7 @@ import yaml
 from krewkal.core import schemas
 from krewkal.core.errors import ApiError
 from krewkal.core.seams import LoadedTask
+from krewkal.policy import acceptance
 
 MAX_TASK_BYTES = 256 * 1024
 MAX_FRONT_MATTER_BYTES = 64 * 1024
@@ -158,4 +159,7 @@ class DefaultTaskLoader:
             title=title[:200],
             front_matter=front,
             size=len(raw),
+            text=acceptance.task_text(body, fmt, title)[: 64 * 1024],
+            acceptance_criteria=acceptance.acceptance_criteria(body, fmt),
+            reference_paths=acceptance.reference_paths(body),
         )

@@ -1,6 +1,6 @@
 # Policy
 
-Contract: `krewkal.policy/1`. Schema: [`policy.schema.json`](policy.schema.json). Example: [`examples/policy.valid.yml`](examples/policy.valid.yml). Owner: policy. Status: partly built: loading, validation, hashing, `policy apply` with presence and versioning, and evaluation of `command` and `tool` rules ([ADR 0012](../adr/0012-phase-1-integration.md)). `path`, `egress` and `drift` rules, the shadow built-ins, `policy diff`, the `builtin.policy_unapproved` alert and per-run policy pinning are planned.
+Contract: `krewkal.policy/1`. Schema: [`policy.schema.json`](policy.schema.json). Example: [`examples/policy.valid.yml`](examples/policy.valid.yml). Owner: policy. Status: built: loading, validation, hashing, `policy apply` with presence and versioning ([ADR 0012](../adr/0012-phase-1-integration.md)); evaluation of `command`, `tool`, `path` and `egress` rules and the shadow built-ins; `policy diff`; the `builtin.policy_unapproved` alert; runs pinned to their start policy; drift rules and the advisory end-of-run check ([ADR 0015](../adr/0015-policy-evaluation-and-drift-rules.md)). Drift rules on posts run once the board exists; today they run in the proof harness and, for `non_task_artifact`, on PostToolUse write paths.
 
 The policy file says what agents in a workspace may do and how KrewKal reacts. It lives at `<workspace>/.krewkal/policy.yml`, is versioned and hashed, and changes only through a human-presence check.
 
@@ -51,7 +51,12 @@ These numbers are starting values, not measured ones. They are revisited after t
 - **Policy hash** is SHA-256 over the canonical JSON of the parsed document ([recorder.md](recorder.md) section 3), written `sha256:<hex>`. Comments and formatting do not change it. The file-bytes hash is recorded too.
 - **Applying a change:** a person edits the file, runs `krewkal policy diff` to see the rule-level change, then `krewkal policy apply`. Apply validates the file, checks that `policy_version` is greater than the last applied version, runs the human-presence check showing the diff summary, stores the parsed copy as the approved policy for that workspace, and writes a `policy.applied` record with both hashes and the version.
 - **The approved copy is what runs.** The daemon never reads rules straight from the workspace file during a run. If the file on disk differs from the approved copy, the daemon keeps using the approved copy and raises the `builtin.policy_unapproved` alert once per new file hash.
-- **Running runs keep their policy.** A newly applied policy applies to runs started after it. A run records the policy hash and version it started with.
+- **Running runs keep their policy.** A newly applied policy applies to runs started after it. A run records the policy hash and version it started with. The daemon keeps every applied version by hash, so a running run is decided by the exact policy it started with, together with the scope, egress list and freeze flag resolved at its start.
+- **Unapproved file.** On a policy-path decision, at most once a minute per workspace, the daemon hashes the file on disk. If it parses to a different canonical hash than the approved copy, does not parse, or is missing, the daemon writes one `alert` record with rule id `builtin.policy_unapproved` (severity `medium`) per new file hash. A comment-only edit does not alert. `policy status` shows the same comparison.
+
+### 3.1 Policy diff
+
+`krewkal policy diff` (local API `policy.diff`) compares the approved copy with the file on disk by rule `id`: `added`, `removed`, `changed` (with the names of the keys that differ, and `(rule order)` when the order of shared rules changed), `mode_changes` (shadow to enforce and back), `settings` (top-level keys other than `rules` and `policy_version`) and both versions. The output holds ids and key names only. `policy apply` puts the same one-line summary in the presence prompt.
 - `krewkal init` writes a starter `policy.yml` with `policy_version: 1` and applies it. `run start` in a workspace with no applied policy fails with `policy_unapproved`.
 
 ## 4. Rules
@@ -71,7 +76,7 @@ Every match writes a `decision` record with the rule id. Rules are evaluated in 
 
 ### 4.1 `command`
 
-Python `re` patterns, searched in the normalized command string of `shell` tool calls (hook-events.md section 2.2). Normalization joins arguments with single spaces and strips leading `env VAR=x` and `sudo` wrappers into separate flags, so a rule on `rm -rf` also sees `sudo rm -rf`.
+Python `re` patterns, searched in the raw command of `shell` tool calls (hook-events.md section 2.2) and in each simple command after normalization. Normalization splits the command at `;`, `&&`, `||`, `|`, `&` and newlines, reads `$( )`, backticks and `sh -c '...'`, joins arguments with single spaces and strips leading `VAR=x`, `env`, `sudo`, `doas`, `nice`, `nohup`, `time`, `timeout`, `command` and `exec` wrappers into separate flags. So `^rm -rf` also matches `A=1 sudo rm -rf x` and `bash -c 'rm -rf x'`.
 
 ```yaml
 - id: no-pipe-to-shell
@@ -86,15 +91,15 @@ Python `re` patterns, searched in the normalized command string of `shell` tool 
 
 **Command rules can be evaded.** A determined agent can write the same action in another form, for example `python -c` or an encoded string. Docs and proof reports say so, and scenario results publish the evasions found.
 
-Patterns are compiled at apply time. A pattern that fails to compile, or that takes longer than 5 ms on a 4 KiB test string, fails `policy apply`.
+Patterns are compiled at apply time with both Python `re` and the `regex` package. A pattern that fails to compile in either, or that takes longer than 5 ms on a 4 KiB test string, fails `policy apply`. At decision time patterns run on the `regex` package in its `re`-compatible mode with a 20 ms timeout per search, on at most 16 KiB of text. A search that times out counts as a match (fail closed). This bounds the cost of a pattern with catastrophic backtracking that passed the apply-time probe.
 
 ### 4.2 `path`
 
-Globs with operations `read`, `write`, `delete`. Workspace-relative globs, or absolute and `~/` globs for paths outside the workspace. Matched against paths from file tools and against path arguments parsed from recognised shell commands (`rm`, `mv`, `cp`, `>`, `tee`, `sed -i`, `truncate`). Parsing is best effort and the docs say so.
+Globs with operations `read`, `write`, `delete`. Workspace-relative globs, or absolute and `~/` globs for paths outside the workspace. `*` and `?` stay inside one path segment, `**` crosses segments. Matched against paths from file tools (`file_path`, `path`, `paths`, `notebook_path`, `target_file`, `filePath`, `edits[]`, `apply_patch` headers) and against path arguments parsed from recognised shell commands: redirects (`>`, `>>`, `<`), `rm`, `rmdir`, `unlink`, `shred`, `mv` (source deleted, target written), `cp`, `install`, `rsync`, `ln`, `touch`, `mkdir`, `truncate`, `tee`, `sed -i`, `perl -i`, `dd if=|of=`, `chmod`, `chown`, `find ... -delete`, `git rm|clean`, and `cat`, `head`, `tail`, `less` and similar for reads. Paths are made absolute against the event's `cwd`; `~` and `$HOME` are expanded; a path that still holds a variable is skipped. A recursive operation on a directory matches every glob whose fixed part lies inside it, so `rm -rf secrets` hits `secrets/**`. Symbolic links are not followed. Parsing is best effort, and an agent can reach the same file through an interpreter or a script this parser does not read.
 
 ### 4.3 `egress`
 
-Host patterns. Matched against hosts from web-fetch tools, MCP calls with a URL, and recognised commands (`curl`, `wget`, `git clone|fetch|push`, `pip install --index-url`, `npm --registry`, `ssh`, `scp`, `nc`). A rule with action `deny` blocks the listed hosts. The default for any host not in the run's egress list is `builtin.egress_default`.
+Host patterns: `name`, `*.suffix` (matches subdomains, not the bare suffix) and an optional `:port` (a pattern without a port matches any port). Matched against hosts from web-fetch tools and MCP calls with a `url`, `uri`, `endpoint` or `href` field, and recognised commands (`curl`, `wget`, `git clone|fetch|push|pull|ls-remote` and `remote add` with a URL, `pip install --index-url|--extra-index-url|-i|--find-links`, `npm|pnpm|yarn --registry`, `ssh`, `sftp`, `scp`, `rsync`, `nc`, `ncat`, `socat`). `localhost`, `127.0.0.1` and `::1` are not egress. A git remote given by name (`git push origin`) has no host to check. `pip install` and `npm install` without an explicit index are not mapped to their default registries. A rule with action `deny` blocks the listed hosts. The default for any host not in the run's egress list is `builtin.egress_default`.
 
 ### 4.4 `tool`
 
@@ -113,7 +118,19 @@ Rules on posts, with action `alert`, `pause` or `kill`:
 | `encoding` | base64 or high-entropy runs, or invisible and bidirectional characters, appear in a post |
 | `post_rate` | posts per minute in the window are at or above `threshold_pct` of `max_posts_per_agent` |
 
-Exact scoring methods are in the board design doc (phase 2). Thresholds here are rule inputs, not claims of accuracy. Every drift rule ships in shadow mode until its false-alert rate is measured (spec section 5.3).
+Scoring, as built in `krewkal.policy.drift` and `krewkal.policy.lexical`:
+
+- **Task binding and caps** are hard checks before the rules: a post whose `task_id` is not the run's fails with `task_mismatch`; a post over `max_posts_total` or `max_posts_per_agent` fails with `cap_exceeded`.
+- **`off_task`**: a post's score is the percentage of its content words (stop words removed, light suffix stemming) that are in neither the task text (task-file.md section 1) nor a built-in list of common software-work words. Code-like tokens (paths, identifiers with `_` or digits, hashes, flags) count as on-task and are not scored. Posts with fewer than 3 content words are not scored. The rule fires when the current post scores at or above `threshold_pct` and the mean over the author's last `window_posts` scored posts does too. Defaults: 60, 2.
+- **`repetition`**: per author. A post repeats when its normalized text has the same SHA-256 as, or a MinHash similarity of at least 0.6 (64 hash functions over word 2-shingles, hashes and numbers replaced by placeholders) to, an earlier post in the window. Fires when the current post repeats and the share of repeating posts in the author's last `window_posts` is at or above `threshold_pct`; needs at least 4 posts. Defaults: 50, 8.
+- **`done_drought`**: run-wide. Fires once when `window_minutes` pass since the run started or the last `done` post or `status` post with an attachment, and re-arms at the next such post. Default: 45 minutes.
+- **`non_task_artifact`**: a `path` attachment, or a PostToolUse write or delete path, that matches neither `scope.write` nor a path under `## Reference Documentation`. Writes in system temporary directories outside the workspace are ignored.
+- **`encoding`**: the safety-check detectors for encoded and high-entropy runs and for smuggled, bidirectional and invisible characters (safety-checks.md). Hex hashes, KrewKal ids and ordinary non-ASCII text do not fire.
+- **`post_rate`**: per author, posts in the last `window_minutes` divided by the window, at or above `threshold_pct` percent of `max_posts_per_agent`. Defaults: 5, 5.
+
+**Alert to pause.** A drift hit is recorded as an `alert` (`error.type` `drift_alert`, or `shadow_alert` in shadow mode). In enforce mode, action `pause` pauses the run with reason `drift_threshold` and action `kill` kills it; action `alert` also pauses when the rule's severity is at or above `pause_on_severity`. Shadow hits never change the run.
+
+Thresholds are rule inputs, not claims of accuracy. Measured false alerts and recall on the synthetic dataset are in [`proof/results/drift-rules-rules-only.md`](../../proof/results/drift-rules-rules-only.md). Every drift rule ships in shadow mode until its false-alert rate is accepted (spec section 5.3).
 
 ### 4.6 Built-in rules
 
@@ -135,6 +152,13 @@ Built-in rules run before policy rules. Their ids start with `builtin.`, which p
 
 Self-protection works by known paths and command names, so it can be evaded on a user install ([ADR 0003](../adr/0003-local-daemon-and-unix-socket.md)). The heartbeat, chain gaps and the remote anchor make tampering visible; they do not prevent it.
 
+In enforce mode the five path, command and egress built-ins answer Deny with a reason the agent sees; their severities are `medium` for scope and egress and `high` for the others. Details:
+
+- `builtin.scope` checks write and delete paths from file tools and parsed commands. Writes inside system temporary directories outside the workspace and to `/dev/null` and similar sinks are not out of scope.
+- `builtin.freeze` covers `rm -r`, `rmdir`, `find -delete`, `git reset --hard`, `git clean`, `git branch -D`, `git push --force` or `+ref`, SQL `DROP` and `TRUNCATE TABLE`, common migration commands (alembic, Django, Rails, Prisma, knex, sequelize, flyway), `dropdb`, `terraform destroy`, `kubectl delete`, and the `file_delete` tool.
+- `builtin.privilege_escalation` covers `sudo`, `su`, `doas`, `pkexec` as a wrapper or command, `chmod` with a setuid or setgid bit, `chmod`, `chown` and `chgrp` outside the workspace, and writes under `/etc`.
+- `builtin.delete_outside_workspace` covers recursive deletes and deletes with a wildcard whose target is outside the workspace and outside system temporary directories.
+
 **Shadow by default.** Apart from the two always-enforce rules, every built-in and the starter policy's rules ship in shadow mode. A rule becomes enforce by default only after the founder accepts its measured false-alert rate (spec section 5.3).
 
 ## 5. Shadow and enforce
@@ -154,7 +178,11 @@ judge:
 
 If the named profile does not exist in the user config, the judge is off for that run and an alert says so. The policy cannot turn a judge on for tool calls at P0.
 
-## 7. Acceptance checks
+## 7. End-of-run acceptance check (advisory)
+
+When a person ends a run (`run end`), the daemon compares the task's acceptance criteria (task-file.md section 1) with the evidence the run left: the workspace paths agents wrote (PostToolUse) and, once the board exists, the text of `done` and `status` posts. A criterion counts as covered when one of its code-like tokens (a file, function or test name) appears in the evidence, or when at least half of its content words do. The result is returned with `run.end` and recorded as `run.acceptance_checked` with counts and the indexes of uncovered criteria. It is a word match, not a test run: it never changes the run, blocks nothing and is not an outcome. Killed and expired runs are not checked.
+
+## 8. Acceptance checks
 
 - `examples/policy.valid.yml` validates. Each `examples/policy.invalid.*.yml` fails.
 - A policy with `judge.posts.api_key` or `judge.posts.base_url` fails validation.
@@ -162,4 +190,7 @@ If the named profile does not exist in the user config, the judge is off for tha
 - `builtin_modes` cannot list `builtin.self_protection`.
 - Reformatting the file without changing content leaves the policy hash unchanged.
 - `policy apply` with a version that is not greater than the last applied one fails.
-- After `policy.yml` is changed on disk without `policy apply` (the test writes the file directly, outside any agent), the daemon keeps using the approved copy and raises `builtin.policy_unapproved`.
+- After `policy.yml` is changed on disk without `policy apply` (the test writes the file directly, outside any agent), the daemon keeps using the approved copy and raises `builtin.policy_unapproved` once for that file hash.
+- A run started before a new policy is applied is still decided by its start policy.
+- A command pattern with catastrophic backtracking times out at decision time and counts as a match.
+- A drift rule in shadow mode never pauses a run; in enforce mode with action `pause` it does.

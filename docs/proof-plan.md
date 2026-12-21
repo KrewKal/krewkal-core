@@ -1,6 +1,6 @@
 # Proof plan
 
-Last updated: 2026-12-21. Status: **plan**. The false-alert harness with its synthetic dataset (`proof/harness/`), the shim latency benchmark and the S1 to S11 skeletons exist; no scenario has run, and no KrewKal drift rule has been measured. This turns spec sections 5 and 5.7 into work that can be run. Threats and controls are in [threat-model.md](threat-model.md); levels per tool are in [trust-boundary.md](trust-boundary.md).
+Last updated: 2026-12-21. Status: **plan**. The false-alert harness with its synthetic dataset (`proof/harness/`), the shim latency benchmark and the S1 to S11 skeletons exist; no scenario has run. KrewKal's drift rules have been measured rules-only on the synthetic dataset (`proof/results/drift-rules-rules-only.md`); nothing has been measured on real agent output. This turns spec sections 5 and 5.7 into work that can be run. Threats and controls are in [threat-model.md](threat-model.md); levels per tool are in [trust-boundary.md](trust-boundary.md).
 
 ## 1. Rules
 

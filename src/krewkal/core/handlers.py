@@ -18,8 +18,9 @@ from __future__ import annotations
 import json
 import os
 import re
-from collections.abc import Mapping
-from dataclasses import dataclass
+import time
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -31,10 +32,18 @@ from krewkal.core.ids import iso_ms
 from krewkal.core.runs import root_sha256
 from krewkal.core.seams import DAEMON, Actor
 from krewkal.core.store import ApprovedPolicy
-from krewkal.policy import engine, self_protection
+from krewkal.policy import acceptance, drift, engine, self_protection, targets
+from krewkal.policy import diff as policy_diff
 from krewkal.policy.approvals import ApprovalStore, request_sha256
+from krewkal.policy.outcomes import Severity
 from krewkal.policy.policy_file import PolicyError, read_policy, rule_summary
-from krewkal.policy.rules import alert_rule_ids, evaluate_rules, unevaluated_kinds
+from krewkal.policy.rules import (
+    RuleContext,
+    alert_rule_ids,
+    evaluate_rules,
+    shadow_rule_ids,
+    unevaluated_kinds,
+)
 from krewkal.recorder import verify_local
 
 if TYPE_CHECKING:
@@ -84,6 +93,13 @@ class HookState:
     approvals: ApprovalStore
     user_home: str
     no_run: engine.NoRun = "guide"
+    unapproved: policy_diff.UnapprovedWatch = field(default_factory=policy_diff.UnapprovedWatch)
+    monitors: dict[str, drift.DriftMonitor] = field(default_factory=dict)
+    written: dict[str, set[str]] = field(default_factory=dict)
+    """Workspace paths written per run (PostToolUse), for the end-of-run check."""
+
+
+MAX_WRITTEN_PATHS = 2000
 
 
 def _state(daemon: Daemon) -> HookState:
@@ -164,8 +180,170 @@ def _member_ref(run: Run, event: Mapping[str, Any]) -> str | None:
 
 
 def _policy_doc(daemon: Daemon, run: Run) -> dict[str, Any] | None:
+    """The policy the run started with (policy.md section 3: runs keep their policy)."""
+    pinned = daemon.store.policy_version_doc(run.workspace_root_sha256, run.policy_sha256)
+    if pinned is not None:
+        return pinned
     policy = daemon.store.approved_policy(run.workspace_root_sha256)
-    return policy.doc if policy is not None else None
+    if policy is not None and policy.sha256 == run.policy_sha256:
+        return policy.doc
+    return None
+
+
+def _run_context(daemon: Daemon, run: Run) -> dict[str, Any]:
+    return daemon.store.run_context(run.run_id) or {}
+
+
+def _rule_ctx(daemon: Daemon, run: Run) -> RuleContext:
+    stored = _run_context(daemon, run)
+    return RuleContext(
+        workspace=run.workspace_root,
+        user_home=os.path.normpath(_state(daemon).user_home),
+        scope_write=tuple(stored.get("scope_write") or ("**",)),
+        egress=tuple(stored.get("egress") or ()),
+        freeze=bool(stored.get("freeze", False)),
+    )
+
+
+def _monitor(daemon: Daemon, run: Run) -> drift.DriftMonitor:
+    """The run's drift state, built from its pinned policy on first use."""
+    state = _state(daemon)
+    found = state.monitors.get(run.run_id)
+    if found is None:
+        stored = _run_context(daemon, run)
+        caps = run.caps
+        task = drift.TaskContext(
+            task_id=run.task.task_id,
+            task_text=str(stored.get("task_text", "")),
+            scope_write=tuple(stored.get("scope_write") or ("**",)),
+            reference_paths=tuple(stored.get("reference_paths") or ()),
+            max_posts_total=caps.max_posts_total,
+            max_posts_per_agent=caps.max_posts_per_agent,
+            started_at=run.started_at,
+        )
+        found = drift.DriftMonitor.from_policy(task, _policy_doc(daemon, run))
+        state.monitors[run.run_id] = found
+    return found
+
+
+def _pause_on(doc: Mapping[str, Any] | None) -> Severity:
+    return Severity((doc or {}).get("pause_on_severity", "high"))
+
+
+def apply_drift_hits(daemon: Daemon, run: Run, hits: Sequence[drift.DriftHit]) -> str:
+    """Record drift hits as alerts and pause or kill the run when an enforce hit asks.
+
+    Shadow hits are recorded as shadow alerts and change nothing. Returns the run effect.
+    """
+    if not hits:
+        return "none"
+    for mode in ("enforce", "shadow"):
+        ids = [h.rule_id for h in hits if h.mode == mode]
+        if ids:
+            _record(
+                daemon,
+                "alert",
+                run_id=run.run_id,
+                attrs={
+                    "krewkal.rule.ids": ids[:32],
+                    "krewkal.severity": max(
+                        (h.severity for h in hits if h.mode == mode),
+                        key=list(Severity).index,
+                    ).value,
+                    "error.type": "drift_alert" if mode == "enforce" else "shadow_alert",
+                },
+                required=False,
+            )
+    effect = drift.run_effect(hits, _pause_on(_policy_doc(daemon, run)))
+    if effect == "kill":
+        daemon.runs.system_kill(run.run_id, StateReason.POLICY_RULE)
+    elif effect == "pause":
+        daemon.runs.system_pause(run.run_id, StateReason.DRIFT_THRESHOLD)
+    return effect
+
+
+def _observe(daemon: Daemon, event: Mapping[str, Any]) -> None:
+    """PostToolUse: remember written paths and run ``non_task_artifact`` on them."""
+    if event.get("event") != "post_tool":
+        return
+    cwd = os.path.normpath(str(event["cwd"]))
+    session = event.get("session_id")
+    run = daemon.runs.run_for_hook(
+        cwd, str(event.get("tool")), session if isinstance(session, str) else None
+    )
+    if run is None or run.state is not RunState.ACTIVE:
+        return
+    touched = targets.event_touches(event, os.path.normpath(_state(daemon).user_home))
+    writes = [t.path for t in touched if t.op in ("write", "delete")]
+    if not writes:
+        return
+    seen = _state(daemon).written.setdefault(run.run_id, set())
+    hits: list[drift.DriftHit] = []
+    monitor = _monitor(daemon, run)
+    for path in writes:
+        if len(seen) < MAX_WRITTEN_PATHS:
+            seen.add(path)
+        hits += monitor.check_write(path, run.workspace_root)
+    apply_drift_hits(daemon, run, hits)
+
+
+def _check_unapproved(daemon: Daemon, run: Run) -> None:
+    """Raise ``builtin.policy_unapproved`` once per new differing file hash."""
+    state = _state(daemon)
+    if not state.unapproved.due(run.workspace_root_sha256, time.monotonic()):
+        return
+    approved = daemon.store.approved_policy(run.workspace_root_sha256)
+    if approved is None:
+        return
+    found = policy_diff.file_state(Path(run.workspace_root))
+    if state.unapproved.should_alert(run.workspace_root_sha256, approved.sha256, found):
+        attrs: dict[str, Any] = {
+            "krewkal.rule.ids": [policy_diff.UNAPPROVED],
+            "krewkal.policy.sha256": approved.sha256,
+            "krewkal.severity": "medium",
+            "error.type": "policy_unapproved",
+        }
+        if found.file_sha256 and found.file_sha256.startswith("sha256:"):
+            attrs["krewkal.policy.file_sha256"] = found.file_sha256
+        _record(daemon, "alert", run_id=run.run_id, attrs=attrs, required=False)
+
+
+def run_ended(daemon: Daemon, run: Run) -> dict[str, Any]:
+    """The advisory end-of-run acceptance check (agent-sop criteria), recorded.
+
+    It never changes the run. Evidence today is the paths agents wrote (PostToolUse);
+    post text joins it when the board is built.
+    """
+    state = _state(daemon)
+    stored = _run_context(daemon, run)
+    written = state.written.pop(run.run_id, set())
+    state.monitors.pop(run.run_id, None)
+    rel = [
+        os.path.relpath(p, run.workspace_root)
+        for p in sorted(written)
+        if targets.under(p, run.workspace_root)
+    ]
+    result = acceptance.check(stored.get("acceptance_criteria") or [], [], rel)
+    _record(
+        daemon,
+        "run.acceptance_checked",
+        run_id=run.run_id,
+        attrs={
+            "krewkal.acceptance.passed": result.passed,
+            "krewkal.acceptance.criteria": result.criteria,
+            "krewkal.acceptance.covered": result.covered,
+            "krewkal.acceptance.uncovered": [r.index for r in result.items if not r.covered][:32],
+            "krewkal.task.sha256": run.task.sha256,
+        },
+        required=False,
+    )
+    return {
+        "advisory": True,
+        "passed": result.passed,
+        "criteria": result.criteria,
+        "covered": result.covered,
+        "message": result.message,
+    }
 
 
 def _decision_attrs(
@@ -310,6 +488,8 @@ def hook_decide(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
     sdk_run = _sdk_run(daemon, event, ctx) if ctx.client_kind == "sdk" else None
     now = daemon.clock.now()
     if event["path"] != "policy":
+        if event["path"] == "observe" and sdk_run is None:
+            _observe(daemon, event)
         decision, _ = engine.decide(
             engine.EngineInput(event, None, _places(daemon, None), now, no_run="proceed")
         )
@@ -330,7 +510,8 @@ def hook_decide(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
     matches: tuple[Any, ...] = ()
     if run is not None:
         view = engine.RunView(run.run_id, run.state.value, run.deadline_at, run.workspace_root)
-        matches = tuple(evaluate_rules(_policy_doc(daemon, run), event))
+        matches = tuple(evaluate_rules(_policy_doc(daemon, run), event, _rule_ctx(daemon, run)))
+        _check_unapproved(daemon, run)
     decision, evaluation = engine.decide(
         engine.EngineInput(
             event,
@@ -356,6 +537,15 @@ def hook_decide(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
                 "alert",
                 run_id=run.run_id,
                 attrs={"krewkal.rule.ids": alerts[:32], "error.type": "policy_alert"},
+                required=False,
+            )
+        shadows = shadow_rule_ids(list(evaluation.matches))
+        if shadows:
+            _record(
+                daemon,
+                "alert",
+                run_id=run.run_id,
+                attrs={"krewkal.rule.ids": shadows[:32], "error.type": "shadow_alert"},
                 required=False,
             )
     if evaluation.run_transition != "none" and run is not None:
@@ -510,6 +700,23 @@ def policy_status(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
     }
 
 
+def policy_diff_handler(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
+    """``policy.diff``: rule-level change from the approved policy to the file on disk."""
+    root = _workspace(params)
+    try:
+        loaded = read_policy(root)
+    except PolicyError as exc:
+        raise ApiError(
+            "invalid_params", "the policy file is not valid", problems=exc.problems
+        ) from exc
+    approved = daemon.store.approved_policy(root_sha256(str(root)))
+    result = policy_diff.diff(approved.doc if approved else None, loaded.doc)
+    result["workspace"] = str(root)
+    result["file_matches_approved"] = approved is not None and approved.sha256 == loaded.sha256
+    result["summary"] = policy_diff.summary(result)
+    return result
+
+
 def policy_apply(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
     """``policy.apply`` (policy.md section 3): validate, check the version, presence, store."""
     root = _workspace(params)
@@ -527,13 +734,14 @@ def policy_apply(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
             f"policy_version must be greater than {current.policy_version}, the last applied",
             problems=["policy_version not increased"],
         )
+    change = policy_diff.summary(policy_diff.diff(current.doc if current else None, loaded.doc))
     daemon.runs.presence.require(
         action="policy_apply",
         target=root_hash,
         summary=(
             f"Apply KrewKal policy version {loaded.version} for {root} "
-            f"({rule_summary(loaded.doc)} rules; {loaded.sha256[:19]})"
-        ),
+            f"({rule_summary(loaded.doc)} rules; {loaded.sha256[:19]}). Changes: {change}"
+        )[:600],
         facts={
             "workspace_sha256": root_hash,
             "policy_sha256": loaded.sha256,
@@ -610,6 +818,7 @@ EXTRA_HANDLERS: Mapping[str, Handler] = {
     "approval.grant": approval_grant,
     "approval.deny": approval_deny,
     "policy.status": policy_status,
+    "policy.diff": policy_diff_handler,
     "policy.apply": policy_apply,
     "recorder.verify": recorder_verify,
     "doctor.fix": doctor_fix,

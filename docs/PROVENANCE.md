@@ -54,6 +54,8 @@ From the earlier KrewKal agent (`agent/src/krewkal_agent/`). None of it is from 
 
 Everything else in `src/krewkal/core/` and `src/krewkal/board/run*.py` was written for this repository from the contracts.
 
+The policy evaluation and drift modules (`src/krewkal/policy/shell.py`, `targets.py`, `rules.py`, `safe_regex.py`, `drift.py`, `lexical.py`, `acceptance.py`, `diff.py`) were written for this repository from policy.md and ADR 0015. MinHash follows Broder's published method (1997); no code was copied. The `regex` package (Apache-2.0 AND CNRI-Python) is a runtime dependency used for search timeouts, not copied.
+
 ## 3a. Ideas adopted in the contracts
 
 Ideas, not code. Each will get a row in section 3 if code is adapted when it is implemented.

@@ -1,6 +1,6 @@
 # False-alert harness
 
-Status: harness **built and tested**; no KrewKal rule has been measured with it yet. The dataset is **synthetic**.
+Status: harness **built and tested**. KrewKal's drift rules have been measured with it, rules only: [`../results/drift-rules-rules-only.md`](../results/drift-rules-rules-only.md). The dataset is **synthetic**.
 
 ## Dataset
 
@@ -49,6 +49,13 @@ The report (`krewkal.proof.harness_report/0`) contains:
 ## strands-evals
 
 The plan names strands-evals `Case` objects and a `DriftLabelEvaluator`. `strands-agents-evals` 1.14.0 resolves to 54 packages (including `strands-agents`, boto3, mcp, starlette, uvicorn and opentelemetry; about 93 MB in a fresh venv), so it is not a light dev dependency and is not used. The runner is plain Python with the same shape: each case has `case.{name, session_id, input, expected_output, metadata}` and `output.{score, test_pass, reason, label, metadata}`, the field names of strands-evals `Case` and `EvaluationOutput`, and `DriftLabelEvaluator` grades each post. strands-evals has no false-positive metric, so the aggregate numbers above come from our own post-processor either way.
+
+## KrewKal detectors
+
+`krewkal_rules.py` adapts `krewkal.policy.drift` to the runner:
+
+- `DriftRulesDetector`: the recommended drift rule set plus `builtin.encoding`, all shadow (a shadow hit is an alert here). It reads each task's "Files in scope:" line as `scope.write`, since the synthetic tasks have no front matter.
+- `SafetyChecksDetector`: the same, plus the post safety checks (`krewkal.guard.check_post`) that run before the drift rules on every post write.
 
 ## Reference detectors
 

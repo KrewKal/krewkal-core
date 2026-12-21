@@ -133,6 +133,9 @@ def build_parser() -> argparse.ArgumentParser:
     policy_sub.required = True
     policy_sub.add_parser("status", parents=[common], help="the approved policy for this workspace")
     policy_sub.add_parser(
+        "diff", parents=[common], help="rule-level change from the applied policy to the file"
+    )
+    policy_sub.add_parser(
         "apply", parents=[common], help="apply .krewkal/policy.yml (needs presence)"
     )
     check = policy_sub.add_parser("check", parents=[common], help="validate a policy file offline")
@@ -259,7 +262,11 @@ def cmd_run(args: argparse.Namespace, home: KrewkalHome, out: Out) -> int:
         params["reason"] = args.reason
     run = call(home, method, params, presence=sub == "resume")
     verb = {"pause": "Paused", "resume": "Resumed", "end": "Ended"}[sub]
-    out.result(run, f"{verb} {run['run_id']} ({run['state_reason']}).")
+    text = f"{verb} {run['run_id']} ({run['state_reason']})."
+    check = run.get("acceptance_check")
+    if isinstance(check, dict) and check.get("message"):
+        text += "\n" + str(check["message"])
+    out.result(run, text)
     return EXIT_OK
 
 
@@ -335,8 +342,8 @@ def _workspace_arg(value: str | None) -> Path:
     return Path(os.path.realpath(value or os.getcwd()))
 
 
-def cmd_policy(args: argparse.Namespace, home: KrewkalHome, out: Out) -> int:
-    """``krewkal policy status|apply|check``."""
+def cmd_policy(args: argparse.Namespace, home: KrewkalHome, out: Out) -> int:  # noqa: PLR0911
+    """``krewkal policy status|diff|apply|check``."""
     from krewkal.policy.policy_file import (  # noqa: PLC0415
         POLICY_REL_PATH,
         PolicyError,
@@ -378,6 +385,12 @@ def cmd_policy(args: argparse.Namespace, home: KrewkalHome, out: Out) -> int:
         if not status["file_matches_approved"]:
             text += " The file on disk differs from the applied copy."
         out.result(status, text)
+        return EXIT_OK
+    if sub == "diff":
+        change = call(home, "policy.diff", {"workspace": str(workspace)})
+        text = f"Policy file version {change['version']['file']}"
+        text += f" against applied version {change['version']['approved']}: {change['summary']}."
+        out.result(change, text)
         return EXIT_OK
     if not (out.as_json or out.quiet):
         out.stderr.write("Waiting for your approval in the system prompt...\n")
