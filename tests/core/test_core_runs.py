@@ -13,6 +13,7 @@ from krewkal.board.run import RunState, StateReason
 from krewkal.core import schemas
 from krewkal.core.errors import ApiError
 from krewkal.core.paths import KrewkalHome
+from krewkal.core.presence_gate import PresenceGate
 from krewkal.core.runs import TOKEN_TTL, Caller, Registration, RunManager
 from krewkal.core.seams import DAEMON, Actor, MemoryRecordSink, PresenceResult
 from krewkal.core.store import Store
@@ -169,6 +170,40 @@ def test_presence_rate_limit(
     clock.advance(seconds=61)
     presence.result = PresenceResult.OK
     start(manager, workspace)
+
+
+def test_presence_rate_limit_holds_across_targets(
+    manager: RunManager, presence: ScriptedPresence, clock: StepClock
+) -> None:
+    """X7: changing the target (a new approval id each time) must not reset the limit."""
+    gate = manager.presence
+    presence.result = PresenceResult.CANCELLED
+    refused = 0
+    for n in range(20):
+        try:
+            gate.require(
+                action="approve",
+                target=f"apr_{n}",
+                summary="Approve one call",
+                facts={"n": n},
+                client_kind="cli",
+                peer_pid=None,
+            )
+        except ApiError as exc:
+            if exc.data.get("reason") == "rate_limited":
+                refused += 1
+    assert len(presence.requests) == PresenceGate.MAX_TOTAL_PROMPTS
+    assert refused == 20 - PresenceGate.MAX_TOTAL_PROMPTS
+    clock.advance(seconds=PresenceGate.TOTAL_WINDOW_S + 1)
+    presence.result = PresenceResult.OK
+    gate.require(
+        action="approve",
+        target="apr_late",
+        summary="Approve one call",
+        facts={},
+        client_kind="cli",
+        peer_pid=None,
+    )
 
 
 # -- person transitions ----------------------------------------------------------------
