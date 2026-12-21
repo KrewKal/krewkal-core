@@ -149,8 +149,14 @@ def test_connection_from_other_uid_closed_before_reading(daemon: Daemon) -> None
     daemon.uid = os.getuid() + 1  # the daemon now treats this test process as another user
     c = Client(daemon.home.decision_socket)
     try:
-        c.sock.sendall(b'{"jsonrpc":"2.0","id":1,"method":"daemon.health"}\n')
-        assert c.file.readline() == b""
+        # The daemon closes without reading. If our bytes arrived first, Linux answers the
+        # close with a reset instead of end-of-file; either way no reply may come back.
+        try:
+            c.sock.sendall(b'{"jsonrpc":"2.0","id":1,"method":"daemon.health"}\n')
+            reply = c.file.readline()
+        except (ConnectionResetError, BrokenPipeError):
+            reply = b""
+        assert reply == b""
     finally:
         c.close()
         daemon.uid = os.getuid()
