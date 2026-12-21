@@ -1,6 +1,6 @@
 # Decision
 
-Contract: `krewkal.decision/1`. Schema: [`decision.schema.json`](decision.schema.json). Owner: policy. Status: planned. Design record: [ADR 0004](../adr/0004-decision-engine.md).
+Contract: `krewkal.decision/1`. Schema: [`decision.schema.json`](decision.schema.json). Owner: policy. Status: first slice built (run checks and always-enforced built-ins, [ADR 0008](../adr/0008-hook-shim-and-first-decision-slice.md)). Design record: [ADR 0004](../adr/0004-decision-engine.md).
 
 One decision engine in the daemon answers every adapter: the hook shim, the MCP server, the SDK adapter and, later, the git guards. Adapters translate its answer into each tool's format ([hook-events.md](hook-events.md) section 5). No adapter makes its own policy decision.
 

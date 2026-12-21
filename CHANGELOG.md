@@ -16,7 +16,15 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - ADR 0005 (phase 0 review fixes).
 - Repository-wide checks for ASCII text, banned names and identifiers from clean-room sources.
 
+- Human-presence check: macOS LocalAuthentication helper compiled with `swiftc` at install time, Linux polkit with an `auth_self` action file and an opt-in sudo fallback that refuses password-less sudo, a prompt rate limit, single-use grants and a test-only scripted mode that cannot apply to a real home (ADR 0007).
+- Hook shim `krewkal hook <tool> <event>` for Claude Code, Codex, Cursor and Kiro CLI: normalizes payloads to `krewkal.hook_event/1`, fails closed on policy hooks and open on context hooks, checks kill files without the daemon, and logs calls over the latency budget (ADR 0008).
+- Decision engine first slice: run-state checks, `builtin.self_protection` and `builtin.team_inbox_write`, Strands-aligned composition, Confirm approvals bound to the request hash.
+- Daemon slice with separate decision and admin sockets (ADR 0006), and CLI commands `run start|status|pause|kill|resume|end`, `approve`, `verify` and `doctor`.
+- Shim latency benchmark with results in `proof/benchmarks/`.
+
 ### Changed
+
+- The local API is served on two sockets, a decision socket and an admin socket (threat model X5).
 
 - CI runs a pinned, checksum-verified gitleaks binary instead of gitleaks-action, which needs a licence key for organization repositories.
 - Local API gains the methods that presence-gated CLI commands call; results now match the MCP tools.

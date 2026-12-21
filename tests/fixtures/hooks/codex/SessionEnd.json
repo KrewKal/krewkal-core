@@ -1,0 +1,7 @@
+{
+  "cwd": "/Users/dev/src/email-validator",
+  "hook_event_name": "SessionEnd",
+  "model": "gpt-5",
+  "session_id": "codex-s1",
+  "transcript_path": "/Users/dev/.codex/s.jsonl"
+}

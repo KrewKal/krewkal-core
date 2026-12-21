@@ -1,38 +1,30 @@
-"""Entry point for the ``krewkal`` command.
+"""Entry point for the ``krewkal`` command (docs/contracts/cli.md).
 
-Only ``--help`` and ``--version`` work today. The commands in docs/contracts/cli.md are
-listed in the help text as planned and are added as each one is built.
+Built so far: ``run start|status|pause|kill|resume|end``, ``approve``, ``verify``,
+``doctor`` (first slice) and ``hook`` (the shim). Commands talk to the daemon over the
+admin socket, except ``hook`` (decision socket, its own fast path), ``doctor`` without
+``--fix`` and ``run kill`` with the daemon down (kill file only).
+
+Commands marked P in the contract run the human-presence check inside the daemon. The CLI
+never asks y/n on stdin and cannot pass a presence result.
 """
 
 from __future__ import annotations
 
-import argparse
+import sys
 from collections.abc import Sequence
 
-from krewkal import __version__
-
-DESCRIPTION = (
-    "Shared run memory, guardrails and a signed flight recorder for multi-agent coding "
-    "workflows. In development: no subcommands are implemented yet."
-)
-
-EPILOG = (
-    "Planned commands (docs/contracts/cli.md): init, connect, disconnect, run, board, "
-    "policy, approve, deny, alerts, verify, export, doctor, judge, box, console, recorder, "
-    "uninstall, mcp, hook. See docs/STATUS.md for what is built."
-)
-
-
-def build_parser() -> argparse.ArgumentParser:
-    """Return the top-level argument parser."""
-    parser = argparse.ArgumentParser(prog="krewkal", description=DESCRIPTION, epilog=EPILOG)
-    parser.add_argument("--version", action="version", version=f"krewkal {__version__}")
-    return parser
+HOOK_COMMAND = "hook"
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     """Parse arguments and run. Returns a process exit code."""
-    parser = build_parser()
-    parser.parse_args(argv)
-    parser.print_help()
-    return 0
+    args = list(sys.argv[1:] if argv is None else argv)
+    if args[:1] == [HOOK_COMMAND]:
+        # Fast path: the shim imports only the standard library and its own modules.
+        from krewkal.connectors.shim.main import main as shim_main  # noqa: PLC0415
+
+        return shim_main(args[1:])
+    from krewkal.cli.commands import run_cli  # noqa: PLC0415  (keeps the hook path fast)
+
+    return run_cli(args)

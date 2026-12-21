@@ -1,0 +1,8 @@
+{
+  "cwd": "/Users/dev/src/email-validator",
+  "hook_event_name": "SessionStart",
+  "permission_mode": "default",
+  "session_id": "9d1c2b7e-0001",
+  "source": "startup",
+  "transcript_path": "/Users/dev/.claude/projects/p/t.jsonl"
+}

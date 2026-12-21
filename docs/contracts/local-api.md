@@ -6,7 +6,8 @@ The daemon `krewkald` serves one API on a Unix domain socket. The hook shim, the
 
 ## 1. Socket
 
-- Path: `$KREWKAL_HOME/run/krewkald.sock`. `$KREWKAL_HOME/run/` is mode 0700, the socket is mode 0600, both owned by the daemon's user.
+- Two sockets ([ADR 0006](../adr/0006-split-decision-and-admin-sockets.md), threat model X5): the **decision socket** `$KREWKAL_HOME/run/krewkald.sock` for the hook shim, MCP and SDK, and the **admin socket** `$KREWKAL_HOME/run/krewkald-admin.sock` for the CLI and console. `$KREWKAL_HOME/run/` is mode 0700, each socket is mode 0600, all owned by the daemon's user.
+- The decision socket serves `daemon.health`, `hook.decide`, `hook.context`, `agent.register`, `run.status`, `run.pause`, `run.kill`, `post.create`, `inbox.read`, `lesson.keep`, `lesson.recall` and `policy.status`. The admin socket serves every method. A method not served on a socket fails with `not_permitted` there. A Box profile allows the decision socket only.
 - On start the daemon refuses to run if `$KREWKAL_HOME` or `run/` is group- or world-writable, or owned by another user.
 - **Peer check.** On each connection the daemon reads the peer's credentials (`SO_PEERCRED` on Linux, `getpeereid` / `LOCAL_PEERCRED` on macOS) and closes the connection unless the peer uid equals the daemon uid. The peer pid is recorded where the OS gives it.
 - There is no bearer token in a file. The socket permission and the peer check are the access control. On a user install, an agent running as the same user passes both; section 4 and the trust boundary say what that means.

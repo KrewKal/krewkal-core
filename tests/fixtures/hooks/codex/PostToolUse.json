@@ -1,0 +1,12 @@
+{
+  "cwd": "/Users/dev/src/email-validator",
+  "hook_event_name": "PostToolUse",
+  "model": "gpt-5",
+  "session_id": "codex-s1",
+  "tool_input": {
+    "command": "ls"
+  },
+  "tool_name": "Bash",
+  "tool_use_id": "c1",
+  "transcript_path": "/Users/dev/.codex/s.jsonl"
+}

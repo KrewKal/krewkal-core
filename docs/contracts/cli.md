@@ -1,6 +1,6 @@
 # CLI
 
-Contract: `krewkal` command line. Owner: cli. Status: planned (only `--help` and `--version` exist).
+Contract: `krewkal` command line. Owner: cli. Status: partly built: `run start|status|pause|kill|resume|end`, `approve`, `verify` (reports the recorder is not wired in yet), `doctor` (first slice) and `hook`. The rest is planned.
 
 All commands talk to the daemon over the local socket ([local-api.md](local-api.md)) except `hook` (the shim), `verify <bundle>` (offline) and `doctor` without `--fix` (which must work when the daemon is broken). `init` first creates `$KREWKAL_HOME` and starts the daemon, then does every step that needs presence (creating the signing key, applying the starter policy) through the socket like any other command.
 

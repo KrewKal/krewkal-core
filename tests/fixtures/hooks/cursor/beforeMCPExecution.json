@@ -1,0 +1,12 @@
+{
+  "command": "krewkal mcp",
+  "conversation_id": "conv-42",
+  "generation_id": "gen-1",
+  "hook_event_name": "beforeMCPExecution",
+  "mcp_server_name": "krewkal",
+  "tool_input": "{\"subject\": \"hi\"}",
+  "tool_name": "post",
+  "workspace_roots": [
+    "/Users/dev/src/email-validator"
+  ]
+}

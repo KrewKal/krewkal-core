@@ -1,0 +1,13 @@
+{
+  "cwd": "/Users/dev/src/email-validator",
+  "hook_event_name": "PreToolUse",
+  "model": "gpt-5",
+  "session_id": "codex-s1",
+  "tool_input": {
+    "command": "*** Begin Patch\n*** End Patch"
+  },
+  "tool_name": "apply_patch",
+  "tool_use_id": "c2",
+  "transcript_path": "/Users/dev/.codex/s.jsonl",
+  "turn_id": "t2"
+}

@@ -1,6 +1,6 @@
 # Hook events
 
-Contract: `krewkal.hook_event/1`. Schema: [`hook-event.schema.json`](hook-event.schema.json). Owner: connectors. Status: planned.
+Contract: `krewkal.hook_event/1`. Schema: [`hook-event.schema.json`](hook-event.schema.json). Owner: connectors. Status: built for Claude Code, Codex, Cursor and Kiro CLI; not yet checked against live tools.
 
 Each tool calls `krewkal hook <tool> <event>` (the hook shim) with its own JSON on stdin. The shim maps it to one normalized event, asks the daemon over the local socket ([local-api.md](local-api.md) `hook.decide` or `hook.context`), and writes the answer back in the tool's own format.
 

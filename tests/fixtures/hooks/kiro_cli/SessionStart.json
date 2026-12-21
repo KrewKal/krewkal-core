@@ -1,0 +1,6 @@
+{
+  "cwd": "/Users/dev/src/email-validator",
+  "hook_event_name": "SessionStart",
+  "session_id": "kiro-1",
+  "session_type": "main"
+}

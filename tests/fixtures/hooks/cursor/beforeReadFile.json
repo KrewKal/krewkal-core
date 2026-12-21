@@ -1,0 +1,11 @@
+{
+  "attachments": [],
+  "content": "SECRET=1",
+  "conversation_id": "conv-42",
+  "file_path": "/Users/dev/src/email-validator/.env",
+  "generation_id": "gen-1",
+  "hook_event_name": "beforeReadFile",
+  "workspace_roots": [
+    "/Users/dev/src/email-validator"
+  ]
+}

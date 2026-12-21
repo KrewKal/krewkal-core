@@ -1,0 +1,15 @@
+{
+  "benchmark": "hook shim, process start to answer, warm daemon",
+  "calls": 1000,
+  "engine_p95_us": 86.0,
+  "max_ms": 125.51,
+  "mean_ms": 33.5,
+  "measured_at": "2026-12-21T12:36:02Z",
+  "method": "python -I -m krewkal.connectors.shim claude_code PreToolUse, policy path, one subprocess per call, daemon in the test process",
+  "p50_ms": 33.08,
+  "p95_ms": 36.13,
+  "platform": "Darwin arm64",
+  "python": "3.12.11",
+  "target_p95_ms": 50.0,
+  "within_target": true
+}
