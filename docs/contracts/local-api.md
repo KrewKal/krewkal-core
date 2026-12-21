@@ -1,6 +1,6 @@
 # Local API
 
-Contract: `krewkal.local_api/1`. Owner: core. Status: built for the daemon, run and agent methods; other methods are registered by their owners. Design records: [ADR 0003](../adr/0003-local-daemon-and-unix-socket.md), [ADR 0006](../adr/0006-core-sockets-store-and-keys.md).
+Contract: `krewkal.local_api/1`. Owner: core. Status: built for `daemon.health`, `agent.register`, `run.*`, `hook.decide`, `hook.context`, `approval.list|grant|deny`, `policy.status|apply`, `recorder.verify` and `doctor.fix` ([ADR 0012](../adr/0012-phase-1-integration.md)); the other methods answer `method_not_found` with `planned: true` until their owners register them. Design records: [ADR 0003](../adr/0003-local-daemon-and-unix-socket.md), [ADR 0006](../adr/0006-core-sockets-store-and-keys.md).
 
 The daemon `krewkald` serves one API on two Unix domain sockets: a decision socket for agent-side clients and an admin socket for the person's tools ([ADR 0006](../adr/0006-core-sockets-store-and-keys.md), threat model X5). The hook shim, the MCP server, the CLI, the SDK adapter and the console's server side all use it. Nothing listens on a TCP port except the console on 127.0.0.1 ([cli.md](cli.md) `console`), and the console talks to the same daemon in-process.
 

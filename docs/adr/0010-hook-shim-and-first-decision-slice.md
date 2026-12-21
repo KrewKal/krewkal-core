@@ -4,7 +4,7 @@ Date: 2026-12-21
 
 ## Status
 
-Accepted
+Accepted. The daemon slice (point 4) is superseded by [ADR 0012](0012-phase-1-integration.md): its handlers now run in the core daemon and `krewkal.daemon` is removed.
 
 ## Context
 

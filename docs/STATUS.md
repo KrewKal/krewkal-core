@@ -2,38 +2,35 @@
 
 Last updated: 2026-12-21.
 
-Labels: **built** means code exists in this repository. **tested** means our own automated tests cover it. **planned** means nothing is written yet.
+Labels: **built** means code exists in this repository. **tested** means our own automated tests cover it. **planned** means nothing is written yet. **unmeasured** means a number is a starting value, not a measured one.
 
 ## Summary
 
-The core package (daemon, run object, store, keys) is built and tested. This repository also contains the package layout, the build and CI setup, licence and provenance files, a `krewkal --help` command, and the design contracts in `docs/contracts/` that the build phases implement. Their schemas are checked against examples. The run, local API (core methods) and user config contracts are implemented; the others are designs.
+Phase 1 is integrated on `main`. A person can run `krewkal init`, apply a policy, start a run from a task file, have the hook shim decide each tool call, kill the run, and check the signed flight recorder with `krewkal verify`. The daemon writes every run event, decision, presence check, approval and policy apply to the hash chain. This journey is covered by an end-to-end test from the source checkout and by a new-user test that installs the built wheel into a fresh virtual environment.
+
+What these tests do not show: no real OS presence prompt (Touch ID, password dialog, polkit agent) has been answered by a person; presence in tests uses the guarded test mode. No agent tool has been connected or run live; hook payloads come from fixtures built from vendor documentation. There is no `krewkal connect` yet, so a person would have to write hook settings by hand.
 
 ## By area
 
 | Area | State | Notes |
 |---|---|---|
-| Package layout, packaging, CI | built, tested | CI runs ruff, mypy, pytest, pip-audit and a gitleaks scan of the full history |
-| Repository hygiene checks | built, tested | ASCII, banned names and clean-room identifiers over every text file. The check for copied Agent Mail identifiers (spec section 4.6) is not built: it needs a source list that does not come from reading Agent Mail source |
-| `krewkal --help`, `--version` | built, tested | Smoke tests only |
-| `krewkal verify` | built, tested | Offline, local chain or bundle; `--anchors` reads `[anchor]` from `config.toml` |
-| Contracts (`docs/contracts/`) | written; schemas tested against examples | Not implemented. Items marked [verify] need the live tool matrix |
-| core (daemon, run object, store, keychain) | built, tested | Two sockets, run state machine, caps, deadlines, kill files, encrypted store, keys. The recorder, policy engine and presence helpers are separate parts and are not wired into the daemon yet; the daemon uses an in-memory record sink and refuses presence-gated actions until a presence mechanism is connected |
-| policy (decision engine, caps, deadline, rules) | planned | |
-| CLI: `run start\|status\|pause\|kill\|resume\|end`, `approve`, `verify`, `doctor` (first slice) | built, tested | Through the admin socket; `run kill` works with the daemon down; `verify` reports that the recorder is not wired in yet |
-| Human presence (macOS helper, Linux polkit and sudo fallback, test mode) | built, tested | The macOS helper is compiled and probed in tests; no test shows a real OS prompt. Linux paths are tested against stand-in `pkcheck` and `sudo` scripts, not a live polkit agent |
-| Hook shim (`krewkal hook`) | built, tested | Claude Code, Codex, Cursor, Kiro CLI mappings from documentation; fixtures are not captured from live sessions yet. Shim p95 36 ms on one Apple M4 Pro (`proof/benchmarks/`) |
-| Decision engine, first slice | built, tested | Run-state checks, self-protection and team-inbox built-ins, composition. Policy-file rules, caps and drift are planned |
-| Daemon slice (split sockets, run registry, approvals) | built, tested | Interim run registry in JSON files; replaced by the core daemon and store at integration |
-| Contracts (`docs/contracts/`) | written; schemas tested against examples | Not implemented. Items marked [verify] need the live tool matrix |
-| core (daemon, run object, store, keychain) | planned | |
-| policy (policy files, caps, rules beyond the built-ins) | planned | The engine slice above is built |
-| board (posts, inbox, lessons) | planned | |
-| recorder (chain, checkpoints, anchor, verify, bundles) | built, tested | Clean-room implementation of `recorder.md`. Tamper and property-based tests; anchor tested against a local bare repository only, no hosted remote yet. Not built: new chain segment after corruption, anchor credential from the keychain, bundle encryption (P1). Not yet wired into a daemon |
-| guard (safety checks) | planned | Injection families and base64 detector are clean-room rewrites |
-| recorder (chain, checkpoints, anchor, verify, bundles) | planned | Chain format and signer are clean-room rewrites |
-| guard (safety checks) | built, tested | Clean-room design in `docs/contracts/safety-checks.md`. Held-out results on our own single-author test set are in `proof/safety-checks-eval.md`. Thresholds unmeasured; not yet wired to the board |
+| Package layout, packaging, CI | built, tested | CI runs ruff, mypy, pytest, pip-audit and a gitleaks scan of the full history on macOS and Linux. The wheel carries the contract schemas |
+| Repository hygiene checks | built, tested | ASCII, banned names and clean-room identifiers over every text file. The check for copied Agent Mail identifiers (spec section 4.6) is not built |
+| Daemon `krewkald` | built, tested | Decision and admin sockets (X5), peer-uid check, framing limits, pid lock, timer. Hosts the run, agent, hook, approval, policy, `recorder.verify` and `doctor.fix` methods. Other local API methods answer `method_not_found` with `planned: true`. Per-request time limits are left to clients |
+| Run lifecycle, caps, deadlines, kill files | built, tested | State machine per run.md; presence for start and resume; X1 and X2; kill files latched; a killed or expired run keeps its workspace blocked until a new run starts. Tool calls from hooks are counted against total caps; per-agent counting needs registered agents (MCP, planned) |
+| Encrypted store and keys | built, tested | AES-256-GCM content fields, blind FTS5 index, wrong-key refusal, key rotation. OS keychain through `keyring`, or 0600 files only with `--insecure-file-keys`. The real OS keychain test is opt-in (`KREWKAL_TEST_OS_KEYCHAIN=1`) and has not passed on a developer machine yet: it waited on a keychain prompt |
+| Human presence | built, tested | macOS LocalAuthentication helper (built with `swiftc`, hash-pinned, signature-checked), Linux polkit and an opt-in sudo fallback, prompt rate limit (3 per 60 s per target, unmeasured), guarded test mode. No test answers a real OS prompt |
+| Hook shim (`krewkal hook`) | built, tested | Claude Code, Codex, Cursor, Kiro CLI mappings from documentation, fail-closed policy path, kill files checked without the daemon. Fixtures are not captured from live sessions. Shim p95 36 ms on one Apple M4 Pro (`proof/benchmarks/`); in the end-to-end test a denied call after a kill takes about 35 ms on the same kind of machine |
+| Decision engine | built, tested | Run checks, `builtin.self_protection`, `builtin.team_inbox_write`, `command` and `tool` policy rules, composition with shadow results, Confirm approvals bound to the request hash and single use. `path`, `egress` and `drift` rules and the shadow built-ins (`builtin.scope`, `builtin.freeze` and so on) are planned |
+| Policy files | built, tested | Load, schema validation, hash, version check, pattern timing in a child process, `policy apply` with presence, `policy status`, `policy check`. Not built: `policy diff`, the `builtin.policy_unapproved` alert, pinning a run to the policy version it started with |
+| Flight recorder | built, tested | Hash chain, signed checkpoints after every state change, key rotation, git anchor, bundles, offline verify; wired into the daemon. Anchor tested against a local bare repository only. Not built: new chain segment after a corrupt last line, anchor credential from the keychain, daemon handlers for export, key rotation and anchor commands, bundle encryption (P1) |
+| CLI | built, tested | `init`, `run start\|status\|pause\|kill\|resume\|end`, `policy status\|apply\|check`, `approve`, `deny`, `verify`, `doctor` (first slice: home, sockets, presence, shim hash), `hook`. `doctor --fix` repairs nothing yet. Not built: `connect`, `disconnect`, `board`, `alerts`, `export`, `judge`, `box`, `console`, `recorder`, `uninstall`, `mcp` |
+| Task files | built, tested | Code task and SOP formats, front matter merged tighten-only with the policy |
+| User config | built, tested | Load, validate, hand-edit detection that turns judges off |
+| guard (safety checks) | built, tested | Clean-room design in `docs/contracts/safety-checks.md`. Held-out results on our own single-author test set in `proof/safety-checks-eval.md`. Thresholds unmeasured. Not wired to anything yet: it is for posts, which are planned |
+| board (posts, inbox, lessons) | planned | The run object lives in `krewkal.board.run` |
 | judge (anthropic, openai_compatible, bedrock, decider) | planned | Off by default |
-| connectors (Claude Code, Codex, Cursor, Kiro, Kiro Crew) | planned | No tool is live-tested in this repository yet |
+| connectors (`krewkal connect` for each tool) | planned | No tool is live-tested in this repository |
 | mcp server | planned | |
 | console | planned | |
 | integrations (Box, decider setup) | planned | |
@@ -42,4 +39,6 @@ The core package (daemon, run object, store, keys) is built and tested. This rep
 
 ## Evidence
 
-One benchmark exists: hook shim latency on one machine (`proof/benchmarks/shim-latency-darwin.json`). No scenario results, live tool runs or recordings exist yet. `videos/library/MANIFEST.md` lists recorded clips; it has no entries.
+- `tests/e2e/test_phase1_demo.py` and `tests/journeys/test_new_user_phase1.py` run the phase 1 journey with real processes in a temporary HOME and print their timings (kill to first denied call, denied-call latency). These are our own tests on our own machines, not independent measurements.
+- One benchmark file: hook shim latency on one machine (`proof/benchmarks/shim-latency-darwin.json`).
+- No scenario results, live tool runs or recordings exist yet. `videos/library/MANIFEST.md` has no entries.

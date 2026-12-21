@@ -1,6 +1,6 @@
 # Task file
 
-Contract: task file format `code_task` and `sop`, front matter `krewkal` version 1. Schema: [`task-frontmatter.schema.json`](task-frontmatter.schema.json). Owner: policy. Status: planned.
+Contract: task file format `code_task` and `sop`, front matter `krewkal` version 1. Schema: [`task-frontmatter.schema.json`](task-frontmatter.schema.json). Owner: policy. Status: built in `krewkal.core.task_loader` (format, required sections, front matter, size and control-character checks); used by `run start`.
 
 Every run is bound to one task file. The task file says what the agents are meant to do, and the optional front matter says what they may touch. KrewKal reads two formats from the Strands agent-sop project (Apache-2.0) and adds one front-matter block for the fields agent-sop does not have.
 

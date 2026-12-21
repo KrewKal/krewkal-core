@@ -1,6 +1,6 @@
 # Policy
 
-Contract: `krewkal.policy/1`. Schema: [`policy.schema.json`](policy.schema.json). Example: [`examples/policy.valid.yml`](examples/policy.valid.yml). Owner: policy. Status: planned.
+Contract: `krewkal.policy/1`. Schema: [`policy.schema.json`](policy.schema.json). Example: [`examples/policy.valid.yml`](examples/policy.valid.yml). Owner: policy. Status: partly built: loading, validation, hashing, `policy apply` with presence and versioning, and evaluation of `command` and `tool` rules ([ADR 0012](../adr/0012-phase-1-integration.md)). `path`, `egress` and `drift` rules, the shadow built-ins, `policy diff`, the `builtin.policy_unapproved` alert and per-run policy pinning are planned.
 
 The policy file says what agents in a workspace may do and how KrewKal reacts. It lives at `<workspace>/.krewkal/policy.yml`, is versioned and hashed, and changes only through a human-presence check.
 

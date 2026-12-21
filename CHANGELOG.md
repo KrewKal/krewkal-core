@@ -22,7 +22,6 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - Flight recorder (`src/krewkal/recorder/`): append-only hash chain with the content-free attribute rule, Ed25519-signed checkpoints, key entries and rotation, anchoring to a separate git remote, signed incident bundles with `strict`, `standard` and `none` scrub presets, and offline verify that detects edits, deletions, reordering and truncation (truncation after re-signing only against the anchor). Clean-room implementation of `docs/contracts/recorder.md`.
 - `krewkal verify [--local | <bundle>] [--pin <key_id>] [--anchors] [--json]`.
 - ADR 0007 (recorder implementation decisions). Recorder test vectors in `tests/vectors/recorder/`.
-
 - Human-presence check: macOS LocalAuthentication helper compiled with `swiftc` at install time, Linux polkit with an `auth_self` action file and an opt-in sudo fallback that refuses password-less sudo, a prompt rate limit, single-use grants and a test-only scripted mode that cannot apply to a real home (ADR 0009).
 - Hook shim `krewkal hook <tool> <event>` for Claude Code, Codex, Cursor and Kiro CLI: normalizes payloads to `krewkal.hook_event/1`, fails closed on policy hooks and open on context hooks, checks kill files without the daemon, and logs calls over the latency budget (ADR 0010).
 - Decision engine first slice: run-state checks, `builtin.self_protection` and `builtin.team_inbox_write`, Strands-aligned composition, Confirm approvals bound to the request hash.
@@ -31,16 +30,30 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - Safety checks design (`docs/contracts/safety-checks.md`) and ADR 0011, written from public sources only.
 - Safety checks in `src/krewkal/guard/`: injection-pattern families, encoded-text and high-entropy detection with re-scanning of decoded payloads, invisible, bidi, tag and look-alike character checks, a secret scanner with redaction, the post `scan` result shape and the quoted delivery format.
 - Labelled safety-check corpus in `proof/safety-corpus/` with development and held-out splits, and an evaluation report on our own test set in `proof/safety-checks-eval.md`.
+- Phase 1 integration (ADR 0012): the daemon writes every run event, decision, presence check, approval and policy apply to the flight recorder, signs a checkpoint after each state change, and keeps the recorder's signing key in the same key store as its other secrets.
+- `krewkal init [<workspace>] [--no-service] [--insecure-file-keys]`: home, daemon (user service or background process), recorder chain, starter policy applied with presence.
+- `krewkal policy status|apply|check` and the `policy.status` and `policy.apply` methods; `command` and `tool` policy rules are evaluated on hook calls; command patterns are timed in a child process so a runaway pattern cannot hang the daemon.
+- `krewkal deny <approval_id>`; Confirm approvals write `approval.requested`, `approval.granted` and `approval.denied` records; the `recorder.verify` method.
+- Tool calls under a run are counted against its caps from the hook path.
+- End-to-end test of the phase 1 demo (`tests/e2e/test_phase1_demo.py`) and a new-user journey that installs the built wheel into a fresh virtual environment (`tests/journeys/test_new_user_phase1.py`).
 
 ### Changed
 
 - Recorder contract: record strings are printable ASCII and integers stay within 2^53 - 1, so canonical JSON matches RFC 8785; verify exit codes follow `cli.md`; bundle content line format and verify finding codes are specified.
 - `cryptography` is a runtime dependency; `hypothesis` is a dev dependency.
 - The local API is served on two sockets, a decision socket and an admin socket (threat model X5).
-
+- The hook, approval and doctor handlers from the presence branch run in the core daemon; the interim `krewkal.daemon` package and its JSON run registry are removed (ADR 0012).
+- `krewkal verify` is the recorder's offline verifier and no longer reports that the recorder is missing.
+- `doctor` probes the decision socket as a shim client, which is the only kind that socket serves.
+- ADRs from the phase 1 branches are numbered 0006 to 0011 in merge order.
+- Test folders are Python packages so mypy can check every area's `conftest.py`.
 - CI runs a pinned, checksum-verified gitleaks binary instead of gitleaks-action, which needs a licence key for organization repositories.
 - Local API gains the methods that presence-gated CLI commands call; results now match the MCP tools.
 - Setting names aligned across contracts; judge verdicts no longer pause runs at launch; the Linux sudo fallback refuses password-less sudo.
 - Trust boundary and threat model no longer claim a split admin socket for Box (proposal X5).
 - X5 accepted: the local API contract, threat model and trust boundary describe the decision and admin sockets.
 - SECURITY.md says the security mailbox is not yet confirmed. NOTICE lists every planned Strands source and no longer states an unconfirmed copyright holder for Decider.
+
+### Fixed
+
+- A killed run's per-run kill file no longer blocks a later run in the same workspace: the daemon removes `runs/<run_id>/workspace` once the run's final state is stored. Hooks in a workspace whose last run was killed or expired are still denied until a new run starts.
