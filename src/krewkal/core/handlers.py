@@ -233,10 +233,13 @@ def _pause_on(doc: Mapping[str, Any] | None) -> Severity:
     return Severity((doc or {}).get("pause_on_severity", "high"))
 
 
-def apply_drift_hits(daemon: Daemon, run: Run, hits: Sequence[drift.DriftHit]) -> str:
+def apply_drift_hits(
+    daemon: Daemon, run: Run, hits: Sequence[drift.DriftHit], *, post_id: str | None = None
+) -> str:
     """Record drift hits as alerts and pause or kill the run when an enforce hit asks.
 
-    Shadow hits are recorded as shadow alerts and change nothing. Returns the run effect.
+    Shadow hits are recorded as shadow alerts and change nothing. ``post_id`` names the
+    board post the hits came from, when they came from one. Returns the run effect.
     """
     if not hits:
         return "none"
@@ -254,6 +257,8 @@ def apply_drift_hits(daemon: Daemon, run: Run, hits: Sequence[drift.DriftHit]) -
                         key=list(Severity).index,
                     ).value,
                     "error.type": "drift_alert" if mode == "enforce" else "shadow_alert",
+                    "krewkal.drift.source": "post" if post_id is not None else "write",
+                    **({"krewkal.post.id": post_id} if post_id is not None else {}),
                 },
                 required=False,
             )
@@ -275,7 +280,7 @@ def post_drift(daemon: Daemon, run: Run, post: Mapping[str, Any], text: Mapping[
     check = _monitor(daemon, run).check_post({**post, **text})
     if check.refused is not None:
         return "none"
-    return apply_drift_hits(daemon, run, check.hits)
+    return apply_drift_hits(daemon, run, check.hits, post_id=post.get("post_id"))
 
 
 MAX_EVIDENCE_POSTS = 500

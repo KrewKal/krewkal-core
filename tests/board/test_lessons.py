@@ -53,7 +53,12 @@ def test_kept_lesson_is_proposed_and_never_recalled_until_promoted(board: Board)
     assert got["text"].startswith(LESSON_PREAMBLE)
     assert f'<krewkal_lesson id="{kept["lesson_id"]}"' in got["text"]
     assert 'approved_by="self"' in got["text"]
-    assert board.records("lesson.recalled")[0]["attrs"]["krewkal.lesson.id"] == kept["lesson_id"]
+    recalls = board.records("lesson.recalled")
+    # One record per recall call, also when nothing matched (the two before promotion).
+    assert [r["attrs"]["krewkal.lesson.count"] for r in recalls] == [0, 0, 1]
+    assert recalls[-1]["attrs"]["krewkal.lesson.ids"] == [kept["lesson_id"]]
+    assert recalls[-1]["attrs"]["krewkal.lesson.withheld_count"] == 0
+    assert recalls[-1]["actor"]["agent_ref"] == alice.agent_ref
     assert "idna package" not in board.all_record_text()
 
 
