@@ -43,7 +43,7 @@
       "description": "Shared-memory totals for the period. Counts only: no post or lesson text.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["posts_shared", "authors", "posts_delivered", "readers", "inbox_reads", "withheld_markers_delivered", "posts_withheld", "secrets_kept_out", "items_with_secrets", "lessons_proposed", "lessons_approved", "lessons_rejected", "lesson_recalls", "lessons_handed_out", "copies_tracked", "max_copy_depth", "drift_alerts_on_posts", "withheld_by_reason"],
+      "required": ["posts_shared", "authors", "posts_delivered", "readers", "inbox_reads", "withheld_markers_delivered", "posts_withheld", "secrets_kept_out", "items_with_secrets", "lessons_proposed", "lessons_approved", "lessons_rejected", "lesson_recalls", "lesson_injections", "lessons_handed_out", "copies_tracked", "max_copy_depth", "drift_alerts_on_posts", "withheld_by_reason"],
       "properties": {
         "posts_shared": {"type": "integer", "minimum": 0},
         "authors": {"type": "integer", "minimum": 0},
@@ -58,6 +58,7 @@
         "lessons_approved": {"type": "integer", "minimum": 0},
         "lessons_rejected": {"type": "integer", "minimum": 0},
         "lesson_recalls": {"type": "integer", "minimum": 0},
+        "lesson_injections": {"type": "integer", "minimum": 0},
         "lessons_handed_out": {"type": "integer", "minimum": 0},
         "copies_tracked": {"type": "integer", "minimum": 0},
         "max_copy_depth": {"type": "integer", "minimum": 0},

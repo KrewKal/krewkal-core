@@ -73,8 +73,8 @@ Paths: **context** hooks fail open; **policy** hooks fail closed where the tool 
 
 | Raw event | Normalized | Path | Blocks | Notes |
 |---|---|---|---|---|
-| `SessionStart` | `session_start` | context | no | answer `hookSpecificOutput.additionalContext` (capped by Claude Code at 10,000 characters) |
-| `SubagentStart` | `subagent_start` | context | no ("context only" per docs) | spawn caps use `PreToolUse` on `Agent` instead |
+| `SessionStart` | `session_start` | context | no | answer `hookSpecificOutput.additionalContext` (capped by Claude Code at 10,000 characters); carries approved lessons (section 5) |
+| `SubagentStart` | `subagent_start` | context | no ("context only" per docs) | spawn caps use `PreToolUse` on `Agent` instead; carries approved lessons (section 5) |
 | `PreToolUse` | `pre_tool` | policy | yes | all tools, matcher `*`; `onFailure: "block"` (v2.1.295+) |
 | `PermissionRequest` | `permission_request` | policy | yes | fields observed on 2.1.353: `session_id, transcript_path, cwd, prompt_id, permission_mode, model, context_window, hook_event_name, tool_name, tool_input, permission_suggestions`. There is no `tool_use_id` |
 | `PostToolUse` | `post_tool` | observe | no | counts and records |
@@ -212,7 +212,7 @@ If the shim cannot write a JSON answer in full (section 1, stdout rule), it fall
 
 - KrewKal never answers `allow` to Claude Code or Codex, so it never skips the tool's own permission prompt. Proceed means "no objection".
 - `ask` and `defer` are not used at P0 ([decision.md](decision.md) section 6).
-- Context answers: Claude Code `hookSpecificOutput.additionalContext`; Kiro CLI plain stdout (observed); Codex plain stdout **[verify]**; Cursor and Kiro Crew have no session context hook in this contract.
+- Context answers: Claude Code `hookSpecificOutput.additionalContext`; Kiro CLI plain stdout (observed); Codex plain stdout **[verify]**; Cursor and Kiro Crew have no session context hook in this contract. For an active run the context holds the run line, a line asking agents to keep lessons and post findings, and the workspace's approved lessons as quoted data ([mcp-tools.md](mcp-tools.md) section 5.1, [ADR 0023](../adr/0023-lesson-injection-at-session-start.md)). Cursor fires `sessionStart` in the CLI (section 3.3), but whether its answer reaches the model is not checked, so the Cursor connector does not use it.
 
 ## 6. Acceptance checks
 
