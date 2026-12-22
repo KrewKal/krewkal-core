@@ -25,6 +25,9 @@ egress:
 
 board:
   max_body_chars: 3000
+  inject_lessons:
+    max_lessons: 5
+    max_chars: 4000
 
 pause_on_severity: high
 

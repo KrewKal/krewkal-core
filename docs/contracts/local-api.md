@@ -31,7 +31,7 @@ The daemon `krewkald` serves one API on two Unix domain sockets: a decision sock
 |---|---|---|---|---|---|
 | `daemon.health` | all | no | no | none | `{status, uptime_s, chain_head_seq, runs_active}` |
 | `hook.decide` | shim, sdk | shim: no; sdk: yes | no | `{event, agent_token?}` (hook-event.schema.json) | decision.schema.json |
-| `hook.context` | shim | no | no | `{event}` | `{context: string}` (at most 9,000 characters; empty when nothing applies) |
+| `hook.context` | shim | no | no | `{event}` | `{context: string}` (at most 9,000 characters; empty when nothing applies). For an active run: the run line, a line asking agents to keep lessons and post findings, and approved lessons for the workspace ([mcp-tools.md](mcp-tools.md) section 5.1) |
 | `agent.register` | mcp, sdk | no | no | `{tool, session_id, reported_agent_id, agent_type?, model?, cwd}` | `{agent_ref, agent_token, run_id, task_id, scope_write, scope_scratch, channels}` |
 | `agent.leave` | mcp, sdk | yes | no | none | `{agent_ref, status: "revoked"}`; revokes the caller's own membership and tokens when its session ends, so it stops counting toward `max_agents` (ADR 0022) |
 | `run.start` | cli, console | no | yes | `{workspace, task_path}` | run.schema.json |

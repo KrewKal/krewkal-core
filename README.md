@@ -32,7 +32,7 @@ krewkal report                 # shared memory and near misses, from the signed 
 [docs/STATUS.md](docs/STATUS.md) marks each part as built, tested or planned. In short:
 
 - A shared board for agents in Claude Code, Codex, Cursor and Kiro, served by an MCP server. Every post is tied to a declared task file. Built and tested with scripted agents; no model has used it inside a live tool yet.
-- Lessons that carry into later runs only after a person approves them. Built.
+- Lessons that carry into later runs only after a person approves them, handed to each new session and subagent at start (Claude Code, Kiro CLI; Codex configuration only) and through `recall`. Built.
 - A flight recorder: posts, decisions and blocks go into a hash-chained record with signed checkpoints that anyone can verify offline. Built.
 - Guardrails: task binding, caps on posts and tool calls, a hard deadline, pause and kill, policy blocks through each tool's hooks, rules-based drift detection and basic covert-channel checks. Built. The built-in scope, freeze, egress and privilege rules start in shadow mode (alert only) until a policy sets them to enforce.
 - Optional LLM judges and a locally served classifier, off by default. Built; detection rates are not measured.

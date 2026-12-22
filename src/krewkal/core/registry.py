@@ -5,6 +5,9 @@ module lists those maps and merges them. A method name that two maps both define
 bug, so :func:`build_handlers` raises instead of letting one silently replace the other.
 A handler for a method that is not in ``METHODS`` (docs/contracts/local-api.md) is also
 refused: a method is added to the contract first.
+
+It also lists the context providers that add text to ``hook.context`` (approved lessons
+from the board), so core does not import the board.
 """
 
 from __future__ import annotations
@@ -12,14 +15,18 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from typing import Any
 
+from krewkal.board.injection import lesson_context
 from krewkal.board.service import BOARD_HANDLERS
 from krewkal.connectors.handlers import HANDLERS as CONNECTOR_HANDLERS
-from krewkal.core.handlers import EXTRA_HANDLERS
+from krewkal.core.handlers import EXTRA_HANDLERS, ContextProvider
 from krewkal.integrations.box.handlers import BOX_HANDLERS
 from krewkal.judge.handlers import JUDGE_HANDLERS
 from krewkal.roi.handlers import ROI_HANDLERS
 
 HandlerMap = Mapping[str, Callable[..., Any]]
+
+#: Text added to ``hook.context`` for an active run, in this order (ADR 0024).
+CONTEXT_PROVIDERS: tuple[ContextProvider, ...] = (lesson_context,)
 
 
 def handler_maps(core: HandlerMap) -> tuple[tuple[str, HandlerMap], ...]:

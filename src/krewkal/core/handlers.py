@@ -18,10 +18,11 @@ Refusing (``approval.deny``) never needs presence.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -51,6 +52,8 @@ from krewkal.roi.handlers import trial_policy
 
 if TYPE_CHECKING:
     from krewkal.core.daemon import Context, Daemon, Handler
+
+log = logging.getLogger(__name__)
 
 EVENTS = frozenset(
     {
@@ -89,6 +92,16 @@ MAX_CONTEXT = 9000
 REASON_CAP = "A KrewKal cap for this run was reached ({cap}). Stop and tell the person."
 
 
+ContextProvider = Callable[["Daemon", Run, Mapping[str, Any], int], str]
+"""Adds text to ``hook.context`` for a run: (daemon, run, event, character budget)."""
+
+KEEP_NUDGE = (
+    "When you hit and solve a quirk of this repository, propose a lesson with the KrewKal "
+    "keep tool so a person can approve it for later runs, and post findings the other "
+    "agents need to the board with the KrewKal post tool."
+)
+
+
 @dataclass
 class HookState:
     """State the hook and approval handlers keep in the daemon process."""
@@ -100,6 +113,8 @@ class HookState:
     monitors: dict[str, drift.DriftMonitor] = field(default_factory=dict)
     written: dict[str, set[str]] = field(default_factory=dict)
     """Workspace paths written per run (PostToolUse), for the end-of-run check."""
+    context_providers: tuple[ContextProvider, ...] = ()
+    """Extra context for active runs, such as approved lessons (krewkal.core.registry)."""
 
 
 MAX_WRITTEN_PATHS = 2000
@@ -665,6 +680,7 @@ def hook_context(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
                 f"KrewKal run {run.run_id} is active for task '{run.task.title}' until "
                 f"{iso_ms(run.deadline_at)}. The deadline cannot be extended."
             )
+            lines.append(KEEP_NUDGE)
         else:
             lines.append(f"KrewKal run {run.run_id} is {run.state.value}. Tool calls are blocked.")
     if event.get("tool") == "claude_code":
@@ -675,6 +691,16 @@ def hook_context(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
                 + ", ".join(sources)
                 + ", which turns KrewKal's hooks off. Run `krewkal doctor`."
             )
+    if run is not None and run.state is RunState.ACTIVE:
+        for provider in _state(daemon).context_providers:
+            budget = MAX_CONTEXT - len("\n".join(lines)) - 2
+            try:
+                extra = provider(daemon, run, event, budget)
+            except Exception:  # the context path fails open (hook-events.md section 4)
+                log.warning("context provider %s failed", getattr(provider, "__name__", "?"))
+                continue
+            if extra and len(extra) <= budget:
+                lines.append(extra)
     return {"context": "\n".join(lines)[:MAX_CONTEXT]}
 
 

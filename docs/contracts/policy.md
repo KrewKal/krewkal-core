@@ -27,6 +27,7 @@ YAML 1.2 subset, parsed with a safe loader (no tags, anchors or aliases), at mos
 | `limits` | maxima for `caps` and `deadline`; task values above them are lowered | caps in section 2.1, `deadline: 8h` |
 | `egress.permitted` | upper bound for task-file egress lists | `[]` |
 | `board.max_body_chars` | lower the post body limit | `4000` |
+| `board.inject_lessons` | `max_lessons` (0 to 20) and `max_chars` (0 to 8,000) for the approved lessons handed to each new session and subagent through context hooks ([mcp-tools.md](mcp-tools.md) section 5.1); 0 for either turns injection off | `max_lessons: 5`, `max_chars: 4000` (starting values, unmeasured) |
 | `pause_on_severity` | detections at or above this severity pause the run | `high` |
 | `heartbeat.max_gap_s` | gap that pauses a run ([run.md](run.md) section 6) | `60` |
 | `builtin_modes` | `shadow` or `enforce` for built-in rules that allow it (section 4.6) | all `shadow` |
