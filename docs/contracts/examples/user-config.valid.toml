@@ -33,3 +33,9 @@ linux_fallback = "none"
 
 [box.provider_packs]
 claude_code = "@box/anthropic"
+
+[surfaces]
+notify = true
+notify_lessons = false
+run_summary = true
+quiet_hours = "22:00-07:00"

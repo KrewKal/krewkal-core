@@ -389,17 +389,21 @@ def collect(
     return sections, flagged
 
 
-def collect_all(
-    records: Iterable[dict[str, Any]],
-    keep: Callable[[dict[str, Any]], bool],
-) -> tuple[dict[str, Section], dict[str, list[str]], Memory]:
-    """:func:`collect`, plus the shared-memory totals."""
-    sections = _new_sections()
-    memory = Memory()
-    flagged: dict[str, list[str]] = {}
-    for record in records:
-        if not keep(record):
-            continue
+class Collector:
+    """Counts records one at a time, so the daemon can keep a live tally per run.
+
+    :func:`collect_all` feeds a whole list; the run summary (``krewkal.surfaces``) feeds
+    records as the daemon writes them. Both give the same sections.
+    """
+
+    def __init__(self) -> None:
+        self.sections = _new_sections()
+        self.memory = Memory()
+        self.flagged: dict[str, list[str]] = {}
+
+    def add(self, record: dict[str, Any]) -> None:
+        """Count one record."""
+        sections, memory, flagged = self.sections, self.memory, self.flagged
         attrs = _attrs(record)
         kind = record.get("type")
         if kind == "decision":
@@ -419,7 +423,18 @@ def collect_all(
         elif kind == "box.denied":
             rule = str(attrs.get("krewkal.box.rule") or attrs.get("krewkal.box.cause") or "box")
             sections["box"].item(rule, f"blocked by the Box sandbox ({rule})").add(record)
-    return sections, flagged, memory
+
+
+def collect_all(
+    records: Iterable[dict[str, Any]],
+    keep: Callable[[dict[str, Any]], bool],
+) -> tuple[dict[str, Section], dict[str, list[str]], Memory]:
+    """:func:`collect`, plus the shared-memory totals."""
+    collector = Collector()
+    for record in records:
+        if keep(record):
+            collector.add(record)
+    return collector.sections, collector.flagged, collector.memory
 
 
 def _count(sections: dict[str, Section], section_id: str, key: str) -> int:
@@ -683,6 +698,7 @@ def summarize_counts(doc: dict[str, Any]) -> dict[str, int]:
 
 __all__ = [
     "SCHEMA",
+    "Collector",
     "build_report",
     "collect",
     "collect_all",

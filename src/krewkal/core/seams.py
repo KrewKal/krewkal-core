@@ -12,7 +12,7 @@ and for a daemon started before the recorder is wired in.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any, Literal, Protocol
@@ -71,6 +71,8 @@ class MemoryRecordSink:
 
     records: list[dict[str, Any]] = field(default_factory=list)
     fail: bool = False
+    #: Called with each record after it is kept (the daemon's surfaces watcher).
+    observer: Callable[[object], None] | None = None
 
     def append(
         self,
@@ -91,6 +93,8 @@ class MemoryRecordSink:
             "attrs": dict(attrs or {}),
         }
         self.records.append(record)
+        if self.observer is not None:
+            self.observer(record)
         return record
 
     def of_type(self, record_type: str) -> list[dict[str, Any]]:

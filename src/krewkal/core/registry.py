@@ -18,6 +18,7 @@ from krewkal.core.handlers import EXTRA_HANDLERS
 from krewkal.integrations.box.handlers import BOX_HANDLERS
 from krewkal.judge.handlers import JUDGE_HANDLERS
 from krewkal.roi.handlers import ROI_HANDLERS
+from krewkal.surfaces.handlers import SURFACE_HANDLERS
 
 HandlerMap = Mapping[str, Callable[..., Any]]
 
@@ -32,6 +33,7 @@ def handler_maps(core: HandlerMap) -> tuple[tuple[str, HandlerMap], ...]:
         ("integrations.box", BOX_HANDLERS),
         ("judge", JUDGE_HANDLERS),
         ("roi", ROI_HANDLERS),
+        ("surfaces", SURFACE_HANDLERS),
     )
 
 
