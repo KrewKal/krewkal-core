@@ -4,7 +4,7 @@ Safeguard your software factories and internal multi-agent workflows.
 
 KrewKal is a local program for multi-agent coding workflows. It gives the agents one shared run memory, plus the guardrails that make that memory trustworthy.
 
-**Status: in development, not released.** The run lifecycle, the hook shim, the human-presence check, policy and drift rules, the shared board with lessons and an MCP server, the flight recorder, the tool connectors, the Strands Box sandbox runner and the judges are built and tested here (`krewkal init`, `connect`, `disconnect`, `uninstall`, `run`, `policy`, `approve`, `deny`, `board`, `verify`, `doctor`, `hook`, `mcp`, `box`, `judge`). `krewkal init` connects the agent tools it finds after one approval. A policy deny and a kill were checked live in Claude Code, Kiro CLI, Kiro Crew and the Cursor CLI ([proof/live/](proof/live/README.md)); Codex is configuration only. Claude Code also ran inside Box once. Box telemetry is forced off for every Box run KrewKal starts; Box runs you start yourself follow your own Box setting. See [docs/STATUS.md](docs/STATUS.md) for exactly what exists today.
+**Status: launching soon; not released yet.** The run lifecycle, the hook shim, the human-presence check, policy and drift rules, the shared board with lessons and an MCP server, the flight recorder, the tool connectors, the Strands Box sandbox runner and the judges are built and tested here (`krewkal init`, `connect`, `disconnect`, `uninstall`, `run`, `policy`, `approve`, `deny`, `board`, `verify`, `doctor`, `hook`, `mcp`, `box`, `judge`, `report`, `trial`, `statusline`, `notify`; every command and option is in [docs/contracts/cli.md](docs/contracts/cli.md)). `krewkal init` connects the agent tools it finds after one approval. A policy deny and a kill were checked live in Claude Code, Kiro CLI, Kiro Crew and the Cursor CLI ([proof/live/](proof/live/README.md)); Codex is configuration only. Claude Code also ran inside Box once. Box telemetry is forced off for every Box run KrewKal starts; Box runs you start yourself follow your own Box setting. See [docs/STATUS.md](docs/STATUS.md) for exactly what exists today.
 
 ## What it is for
 
@@ -31,8 +31,8 @@ krewkal report                 # shared memory and near misses, from the signed 
 
 [docs/STATUS.md](docs/STATUS.md) marks each part as built, tested or planned. In short:
 
-- A shared board for agents in Claude Code, Codex, Cursor and Kiro, served by an MCP server. Every post is tied to a declared task file. Built and tested with scripted agents; no model has used it inside a live tool yet.
-- Lessons that carry into later runs only after a person approves them, handed to each new session and subagent at start (Claude Code, Kiro CLI; Codex configuration only) and through `recall`. Built.
+- A shared board for agents in Claude Code, Codex, Cursor and Kiro, served by an MCP server. Every post is tied to a declared task file. Live Claude Code agents used the board in one factory run ([ADR 0022](docs/adr/0022-post-addressing-and-membership-from-a-factory-run.md)); the other tools are tested with scripted agents.
+- Lessons that carry into later runs only after a person approves them, handed to each new session and subagent at start (Claude Code, Kiro CLI; Codex configuration only) and through `recall`. Built. No live agent session has yet been shown acting on an injected lesson.
 - A flight recorder: posts, decisions and blocks go into a hash-chained record with signed checkpoints that anyone can verify offline. Built.
 - Guardrails: task binding, caps on posts and tool calls, a hard deadline, pause and kill, policy blocks through each tool's hooks, rules-based drift detection and basic covert-channel checks. Built. The built-in scope, freeze, egress and privilege rules start in shadow mode (alert only) until a policy sets them to enforce.
 - Optional LLM judges and a locally served classifier, off by default. Built; detection rates are not measured.

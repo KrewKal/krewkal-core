@@ -204,6 +204,8 @@ def test_report_shows_shared_memory() -> None:  # noqa: PLR0915 - one story, in 
             "lesson_recalls": 2,
             "lesson_injections": 0,
             "lessons_handed_out": 1,
+            "lessons_injected": 0,
+            "lessons_recalled": 1,
             "copies_tracked": 1,
             "max_copy_depth": 1,
             "drift_alerts_on_posts": len(drift_on_posts),

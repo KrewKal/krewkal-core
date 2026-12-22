@@ -23,7 +23,7 @@ from krewkal.policy.outcomes import (
 )
 from krewkal.policy.self_protection import (
     INBOX_REASON,
-    REASON,
+    SHELL_REASON,
     Places,
     admin_command,
     shell_violation,
@@ -86,7 +86,7 @@ def test_admin_commands_are_denied(command: str) -> None:
     decision = _decide(_event("shell", {"command": command}))
     assert decision["outcome"] == "deny"
     assert decision["rule_ids"] == ["builtin.self_protection"]
-    assert decision["reason"] == REASON
+    assert decision["reason"] == SHELL_REASON
     assert decision["severity"] == "high"
 
 

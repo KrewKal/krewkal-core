@@ -93,6 +93,9 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Changed
 
+- A `builtin.self_protection` deny of a shell call now adds "If you are writing text that mentions KrewKal commands or paths, use your file-edit tool instead of a shell command." (ADR 0027). Four real calls whose data only mentioned KrewKal (a Python heredoc writing page copy, a `sed` edit of a status file, a Python one-liner editing a skill, a `git commit -m` message) are still denied and are pinned as tests; telling data from commands in shell text is designed but not wired in.
+- The end-of-run summary no longer calls lessons handed to new sessions at start "recalled": it says "handed to agents at session start", "recalled", or both counts (ADR 0027). `krewkal report --json` memory gains `lessons_injected` and `lessons_recalled`; the `run.summarized` record's `krewkal.summary.lessons_recalled` counts recall only and `krewkal.summary.lessons_injected` is new.
+- README: status reads "launching soon; not released yet", the board line says live Claude Code agents used it in one factory run (ADR 0022), the lesson line says no live agent session has yet been shown acting on an injected lesson, and the command list adds `report`, `trial`, `statusline`, `notify` and points to `docs/contracts/cli.md`.
 - The Strands Box shim launcher imports KrewKal only from the pinned package folder: a `krewkal` found elsewhere on `sys.path` counts as not importable, and on the policy path the launcher exits 2 (blocked) instead of running another copy. It also exits 2 when the shim raises, where it used to exit 1, which Claude Code treats as non-blocking (ADR 0023). The launcher tests no longer depend on whether the test interpreter can import this checkout.
 - `lesson.recalled` is written once per recall call, also when nothing matched, with the lesson ids handed out (`krewkal.lesson.ids`) and counts, instead of once per lesson. The report reads both forms.
 - `krewkal report` no longer counts a redacted secret twice (once on the post record and once on its `secret_redacted` alert).
@@ -118,6 +121,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Fixed
 
+- Self-protection missed admin commands inside a quoted string or an argument list: `bash -c 'krewkal run resume'`, `os.system('krewkal run resume')` and `['krewkal', 'approve', ...]` are now denied (ADR 0027).
 - Post addressing from a real factory run (ADR 0022): the MCP `post` tool and `post.create` read `to` as `"run"`, `["run"]`, a quoted `"\"run\""` or a JSON-encoded list; a handoff without named agents, or a recipient outside the run, fails with a message that says to call `run_status`; the `post` tool, `to` and `kind` descriptions explain addressing.
 - `max_agents` counts active memberships, and the MCP server calls the new `agent.leave` when its session ends, so sessions that run one after another no longer hit `cap_exceeded`. Hook calls never created memberships; the cap was used up by memberships that were never released.
 - False denies from a real multi-agent factory run (ADR 0021). `sed -i` and `perl -i` scripts, BSD backup suffixes and `-e` expressions are no longer parsed as write paths, so `builtin.scope` no longer denies `sed -i '' 's/a/b/' file` on the script text. Self-protection no longer counts `2>/dev/null`, `>/dev/null` or `2>&1` as a write, so read-only commands that mention the workspace `.krewkal/policy.yml` proceed; writes, deletes and moves there stay denied.

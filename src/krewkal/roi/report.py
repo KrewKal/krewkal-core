@@ -223,6 +223,9 @@ class Memory:
     readers: set[str] = field(default_factory=set)
     secrets: int = 0
     lessons_handed_out: int = 0
+    #: ``lessons_handed_out`` split by how: at session start, or by an agent's recall.
+    lessons_injected: int = 0
+    lessons_recalled: int = 0
     max_copy_depth: int = 0
     drift_on_posts: set[str] = field(default_factory=set)
     #: post and lesson ids already counted for secrets and copies, so the alert that
@@ -348,24 +351,31 @@ def _lesson(
     elif kind == "lesson.rejected":
         lessons.item("rejected", "lessons rejected by a person").add(record)
     elif kind == "lesson.recalled":
-        if attrs.get("krewkal.lesson.source") == "injection":
+        injected = attrs.get("krewkal.lesson.source") == "injection"
+        if injected:
             item = lessons.item(
                 "injections", "times KrewKal handed approved lessons to a new session"
             )
         else:
             item = lessons.item("recalls", "times agents recalled approved lessons")
         ids = attrs.get("krewkal.lesson.ids")
+        handed = 0
         if isinstance(ids, list):
             # One record per recall call: the ids handed out.
             item.add(record)
             for lesson_id in ids:
                 item.detail[str(lesson_id)] += 1
-            memory.lessons_handed_out += _int(attrs.get("krewkal.lesson.count"))
+            handed = _int(attrs.get("krewkal.lesson.count"))
         else:
             # Older chains: one record per lesson handed out.
             item.add(record, str(attrs.get("krewkal.lesson.id", "")))
             if attrs.get("krewkal.post.withheld") is None:
-                memory.lessons_handed_out += 1
+                handed = 1
+        memory.lessons_handed_out += handed
+        if injected:
+            memory.lessons_injected += handed
+        else:
+            memory.lessons_recalled += handed
 
 
 def _new_sections() -> dict[str, Section]:
@@ -467,6 +477,8 @@ def memory_summary(sections: dict[str, Section], memory: Memory) -> dict[str, An
         "lesson_recalls": _count(sections, "lessons", "recalls"),
         "lesson_injections": _count(sections, "lessons", "injections"),
         "lessons_handed_out": memory.lessons_handed_out,
+        "lessons_injected": memory.lessons_injected,
+        "lessons_recalled": memory.lessons_recalled,
         "copies_tracked": _count(sections, "board", "copies"),
         "max_copy_depth": memory.max_copy_depth,
         "drift_alerts_on_posts": len(memory.drift_on_posts),
