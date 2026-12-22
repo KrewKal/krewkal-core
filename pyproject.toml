@@ -1,17 +1,27 @@
 [project]
 name = "krewkal"
-version = "0.0.0.dev0"
+# The version lives in src/krewkal/__init__.py; the release workflow checks the tag
+# against it. The PyPI readme is README.md with relative links made absolute (below).
+dynamic = ["version", "readme"]
 description = "Shared run memory, guardrails and a signed flight recorder for multi-agent coding workflows."
-readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
 requires-python = ">=3.12,<3.13"
 authors = [{ name = "KrewKal" }]
+keywords = ["agents", "multi-agent", "mcp", "guardrails", "claude-code", "audit-log"]
 classifiers = [
     "Development Status :: 2 - Pre-Alpha",
-    "Programming Language :: Python :: 3.12",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
     "Operating System :: MacOS",
     "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Security",
+    "Topic :: Software Development",
+    "Topic :: Software Development :: Quality Assurance",
+    "Typing :: Typed",
 ]
 dependencies = [
     "cryptography>=51.0.1",
@@ -31,7 +41,11 @@ krewkald = "krewkal.core.daemon:main"
 
 [project.urls]
 Homepage = "https://krewkal.dev"
+Documentation = "https://github.com/KrewKal/krewkal-core/blob/main/docs/STATUS.md"
 Repository = "https://github.com/KrewKal/krewkal-core"
+Issues = "https://github.com/KrewKal/krewkal-core/issues"
+Changelog = "https://github.com/KrewKal/krewkal-core/blob/main/CHANGELOG.md"
+Security = "https://github.com/KrewKal/krewkal-core/blob/main/SECURITY.md"
 
 [dependency-groups]
 dev = [
@@ -50,8 +64,26 @@ dev = [
 ]
 
 [build-system]
-requires = ["hatchling>=1.26"]
+requires = ["hatchling>=1.26", "hatch-fancy-pypi-readme>=25.1"]
 build-backend = "hatchling.build"
+
+[tool.hatch.version]
+path = "src/krewkal/__init__.py"
+
+[tool.hatch.metadata.hooks.fancy-pypi-readme]
+content-type = "text/markdown"
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.fragments]]
+path = "README.md"
+
+# Relative links do not resolve on PyPI; point them at the repository.
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = '\]\((?!https?://|#|mailto:)([^)\s]+)\)'
+replacement = '](https://github.com/KrewKal/krewkal-core/blob/main/\1)'
+
+# The sdist carries what a wheel build and the tests need, not the recorded clips.
+[tool.hatch.build.targets.sdist]
+exclude = ["/videos", "/.github", "/dist"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/krewkal"]

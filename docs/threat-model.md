@@ -227,7 +227,7 @@ Status of every control in this section: planned. "Residual" names what remains 
 
 | STRIDE | Threat | Control | Residual |
 |---|---|---|---|
-| T | Compromised dependency or release (T9) | Pinned lockfile; `pip-audit` in CI; cosign-signed releases; CycloneDX SBOM; published install-script hash; CI actions pinned by commit SHA | Compromise upstream of the pin |
+| T | Compromised dependency or release (T9) | Pinned lockfile; `pip-audit` in CI; Sigstore keyless build provenance for every release asset; CycloneDX SBOM; `SHA256SUMS` covering the install script; install script checks the wheel SHA-256; PyPI trusted publishing behind a manual approval; CI actions pinned by commit SHA (ADR 0023) | Compromise upstream of the pin |
 | T | Plugin marketplace entry altered | Marketplace pinned to a signed tag; `doctor` checks the plugin version and hash | Marketplace host compromise |
 
 ## 7. Out of scope

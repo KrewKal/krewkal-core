@@ -1,0 +1,191 @@
+name: Release
+
+# A version tag (v0.1.0, v0.1.0rc1) builds the wheel and sdist, writes a CycloneDX SBOM,
+# a release copy of install.sh and SHA256SUMS, attests them with Sigstore (keyless,
+# through GitHub's OIDC token) and creates a DRAFT GitHub release. Uploading to PyPI
+# waits in the `pypi` environment until the founder approves it; publishing the draft
+# release is a separate manual step. docs/release.md has the steps.
+#
+# Run it by hand (workflow_dispatch) for a dry run: build, SBOM and checksums only, kept
+# as a workflow artifact. Nothing is attested, released or uploaded.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # Pinned tool versions (Apache-2.0); bump them on purpose.
+  CYCLONEDX_BOM_VERSION: "9.0.2"
+  TWINE_VERSION: "7.0.0"
+
+jobs:
+  build:
+    name: build, SBOM, checksums
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+      - name: Read the version and check it against the tag
+        id: version
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          version="$(uv run --no-project python -c 'import re,pathlib; print(re.search(r"^__version__ = \"([^\"]+)\"$", pathlib.Path("src/krewkal/__init__.py").read_text(), re.M).group(1))')"
+          echo "version: $version"
+          if [ "$REF_TYPE" = "tag" ] && [ "$REF_NAME" != "v$version" ]; then
+            echo "::error::tag $REF_NAME does not match src/krewkal/__init__.py version $version"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Test
+        run: |
+          uv sync --locked
+          uv run pytest -q -p no:cacheprovider --no-cov
+      - name: Build wheel and sdist
+        run: uv build --out-dir dist
+      - name: Check metadata and readme rendering
+        run: uvx --from "twine==${TWINE_VERSION}" twine check --strict dist/*
+      - name: Install the wheel into a clean environment
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          uv venv --python 3.12 "$RUNNER_TEMP/smoke"
+          VIRTUAL_ENV="$RUNNER_TEMP/smoke" uv pip install "dist/krewkal-${VERSION}-py3-none-any.whl"
+          "$RUNNER_TEMP/smoke/bin/krewkal" --version | grep -Fx "krewkal ${VERSION}"
+      - name: CycloneDX SBOM of the installed wheel and its dependencies
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          mkdir -p release-assets
+          uvx --from "cyclonedx-bom==${CYCLONEDX_BOM_VERSION}" cyclonedx-py environment \
+            --pyproject pyproject.toml --mc-type application --of JSON \
+            -o "$RUNNER_TEMP/sbom.json" "$RUNNER_TEMP/smoke/bin/python"
+          # The version is dynamic in pyproject.toml, so the root component gets it here.
+          jq --arg v "$VERSION" '.metadata.component.version = $v' "$RUNNER_TEMP/sbom.json" \
+            > "release-assets/krewkal-${VERSION}.cdx.json"
+      - name: Release copy of install.sh and SHA256SUMS
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          wheel="dist/krewkal-${VERSION}-py3-none-any.whl"
+          sha="$(sha256sum "$wheel" | cut -d ' ' -f 1)"
+          sh release/stamp-install.sh "$VERSION" "$sha" release-assets/install.sh
+          cp dist/* release-assets/
+          (cd release-assets && sha256sum -- * > SHA256SUMS && cat SHA256SUMS)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-assets
+          path: release-assets/
+          if-no-files-found: error
+          retention-days: 14
+
+  attest:
+    name: Sigstore build provenance
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-assets
+          path: release-assets
+      - id: attest
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-checksums: release-assets/SHA256SUMS
+      - name: Keep the Sigstore bundle
+        env:
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          mkdir -p attestation
+          cp "$BUNDLE" "attestation/krewkal-${VERSION}.sigstore.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: attestation
+          path: attestation/
+          if-no-files-found: error
+          retention-days: 14
+
+  github-release:
+    name: draft GitHub release
+    needs: [build, attest]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-assets
+          path: release-assets
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: attestation
+          path: release-assets
+      - name: Check the checksums again
+        run: cd release-assets && sha256sum --check --strict SHA256SUMS
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          cat > notes.md <<EOF
+          KrewKal ${VERSION}. See CHANGELOG.md for what changed.
+
+          Verify a download before you install it:
+
+              sha256sum --check --ignore-missing SHA256SUMS
+              gh attestation verify krewkal-${VERSION}-py3-none-any.whl --repo ${GH_REPO}
+
+          Install: sh install.sh  (the copy attached here pins this release's wheel checksum)
+          EOF
+          prerelease=""
+          case "$VERSION" in *a* | *b* | *rc* | *dev*) prerelease="--prerelease" ;; esac
+          gh release create "$TAG" --draft --verify-tag $prerelease \
+            --title "KrewKal ${VERSION}" --notes-file notes.md release-assets/*
+
+  pypi:
+    name: upload to PyPI (needs approval)
+    needs: [build, github-release]
+    if: github.repository == 'KrewKal/krewkal-core'
+    runs-on: ubuntu-latest
+    # Required reviewers on this environment are what stop an unapproved upload.
+    environment:
+      name: pypi
+      url: https://pypi.org/project/krewkal/${{ needs.build.outputs.version }}/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-assets
+          path: release-assets
+      - name: Keep only the wheel and sdist
+        run: |
+          mkdir dist
+          cd release-assets && sha256sum --check --strict --ignore-missing SHA256SUMS
+          cp ./*.whl ./*.tar.gz ../dist/
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          packages-dir: dist/

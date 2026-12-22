@@ -6,6 +6,11 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Added
 
+- Release pipeline, prepared and not yet run (ADR 0023, `docs/release.md`): `.github/workflows/release.yml` on `v*` tags runs the tests, builds the wheel and sdist, checks them with `twine check --strict`, writes a CycloneDX SBOM, `SHA256SUMS` and a release copy of `install.sh`, attests every asset with Sigstore keyless build provenance, creates a draft GitHub release, and uploads to PyPI by trusted publishing only after approval in the `pypi` environment. A manual run is a build-only dry run. Actions pinned by commit SHA.
+- `release/install.sh` checks a SHA-256 (`KREWKAL_SHA256`) for file and https sources, refuses https without one and plain http always, and prints next steps; its release copy (`release/stamp-install.sh`) installs the release wheel from PyPI after checking its SHA-256, else the release's git tag, and never falls back after a mismatch.
+- Draft Homebrew formula `release/homebrew/krewkal.rb` and steps for a future tap.
+- PyPI-ready metadata: one version source (`src/krewkal/__init__.py`), readme with absolute links, classifiers, keywords and project URLs; the sdist leaves out the recorded clips.
+
 - `krewkal report` now leads with shared memory: posts shared and by how many agents, agents that read other agents' posts, inbox checks, posts withheld and why (with the withheld markers readers got), secrets kept out (a count), lessons proposed, approved, rejected and recalled, near-copies tracked between agents, and drift detections on board posts. `--json` adds a `memory` object, a `group` on each section and the sections `board` and `drift` (`docs/contracts/report.md`). Safety follows.
 - Board records for the report, content-free: `post.created` carries `krewkal.scan.secrets_redacted`, `krewkal.post.copy_of` and `krewkal.post.copy_depth`; `post.withheld` carries the reason, the stage (`write` or `delivery`) and the scan result and families; `post.delivered` carries the author's `agent_ref`; a new `inbox.read` record per inbox call (posts delivered and withheld markers, counts only); `lesson.kept` carries the secret count; drift alerts carry `krewkal.drift.source` and, from a post, `krewkal.post.id`.
 
