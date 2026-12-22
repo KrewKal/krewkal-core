@@ -1,0 +1,140 @@
+"""Static checks on the release workflow, package metadata and Homebrew formula draft."""
+
+from __future__ import annotations
+
+import re
+import tomllib
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+import krewkal
+
+ROOT = Path(__file__).resolve().parent.parent.parent
+WORKFLOWS = ROOT / ".github" / "workflows"
+RELEASE = WORKFLOWS / "release.yml"
+FORMULA = ROOT / "release" / "homebrew" / "krewkal.rb"
+REPO = "https://github.com/KrewKal/krewkal-core"
+PINNED = re.compile(r"^[\w.-]+/[\w./-]+@[0-9a-f]{40}$")
+
+
+def _release() -> dict[Any, Any]:
+    data: dict[Any, Any] = yaml.safe_load(RELEASE.read_text())
+    return data
+
+
+def _jobs() -> dict[str, dict[str, Any]]:
+    jobs: dict[str, dict[str, Any]] = _release()["jobs"]
+    return jobs
+
+
+def _uses(path: Path) -> list[str]:
+    return re.findall(r"^\s*-?\s*uses:\s*(\S+)", path.read_text(), re.MULTILINE)
+
+
+def test_every_action_is_pinned_by_commit_sha() -> None:
+    files = sorted(WORKFLOWS.glob("*.yml"))
+    assert RELEASE in files
+    for path in files:
+        for ref in _uses(path):
+            assert PINNED.match(ref), f"{path.name}: {ref} is not pinned to a commit SHA"
+        for line in path.read_text().splitlines():
+            if re.search(r"\buses:", line):
+                assert "# v" in line, f"{path.name}: say which version a SHA is: {line}"
+
+
+def test_release_runs_on_version_tags_and_by_hand() -> None:
+    triggers = _release()[True]  # YAML reads the bare key `on` as true
+    assert triggers["push"] == {"tags": ["v*"]}
+    assert "workflow_dispatch" in triggers
+    assert "pull_request" not in triggers
+
+
+def test_default_token_is_read_only() -> None:
+    assert _release()["permissions"] == {"contents": "read"}
+
+
+def test_only_the_signing_and_upload_jobs_get_an_oidc_token() -> None:
+    jobs = _jobs()
+    with_oidc = {
+        name for name, job in jobs.items() if job.get("permissions", {}).get("id-token") == "write"
+    }
+    assert with_oidc == {"attest", "pypi"}
+    assert jobs["attest"]["permissions"]["attestations"] == "write"
+    writers = {
+        name for name, job in jobs.items() if job.get("permissions", {}).get("contents") == "write"
+    }
+    assert writers == {"github-release"}
+
+
+def test_pypi_upload_waits_for_the_protected_environment() -> None:
+    pypi = _jobs()["pypi"]
+    assert pypi["environment"]["name"] == "pypi"
+    assert "github-release" in pypi["needs"]
+    assert pypi["if"] == "github.repository == 'KrewKal/krewkal-core'"
+    steps = [s.get("uses", "") for s in pypi["steps"]]
+    assert any(s.startswith("pypa/gh-action-pypi-publish@") for s in steps)
+    # Trusted publishing: no stored token anywhere in the workflow.
+    assert "secrets." not in RELEASE.read_text()
+
+
+def test_github_release_is_a_draft_with_checksums_and_attestation() -> None:
+    text = RELEASE.read_text()
+    assert "gh release create" in text
+    assert "--draft" in text
+    assert "sha256sum -- * > SHA256SUMS" in text
+    assert "subject-checksums: release-assets/SHA256SUMS" in text
+    attest = _jobs()["attest"]
+    assert attest["if"] == "github.event_name == 'push' && github.ref_type == 'tag'"
+
+
+def test_release_builds_sbom_and_stamps_the_installer() -> None:
+    text = RELEASE.read_text()
+    assert "cyclonedx-py environment" in text
+    assert 'CYCLONEDX_BOM_VERSION: "9.0.2"' in text
+    assert "sh release/stamp-install.sh" in text
+    assert "twine check --strict" in text
+
+
+def test_version_has_one_source() -> None:
+    meta = tomllib.loads((ROOT / "pyproject.toml").read_text())
+    project = meta["project"]
+    assert "version" not in project
+    assert set(project["dynamic"]) == {"version", "readme"}
+    assert meta["tool"]["hatch"]["version"]["path"] == "src/krewkal/__init__.py"
+    assert re.fullmatch(r"\d+\.\d+\.\d+((a|b|rc)\d+)?(\.dev\d+)?", krewkal.__version__)
+
+
+def test_package_metadata_is_ready_for_pypi() -> None:
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
+    assert project["license"] == "Apache-2.0"
+    assert project["requires-python"] == ">=3.12,<3.13"
+    urls = project["urls"]
+    assert urls["Homepage"] == "https://krewkal.dev"
+    assert urls["Repository"] == REPO
+    assert all(u.startswith(("https://krewkal.dev", REPO)) for u in urls.values())
+    assert project["scripts"] == {
+        "krewkal": "krewkal.cli.main:main",
+        "krewkald": "krewkal.core.daemon:main",
+    }
+    assert "Programming Language :: Python :: 3.12" in project["classifiers"]
+    assert not any(c.startswith("License ::") for c in project["classifiers"])
+
+
+def test_formula_draft() -> None:
+    text = FORMULA.read_text()
+    assert text.isascii()
+    assert "class Krewkal < Formula" in text
+    assert "include Language::Python::Virtualenv" in text
+    assert "virtualenv_install_with_resources" in text
+    assert 'license "Apache-2.0"' in text
+    assert 'depends_on "python@3.12"' in text
+    assert 'homepage "https://krewkal.dev"' in text
+    assert f'head "{REPO}.git"' in text
+
+
+def test_release_scripts_are_ascii() -> None:
+    for path in (ROOT / "release").rglob("*"):
+        if path.is_file():
+            assert path.read_bytes().isascii(), path

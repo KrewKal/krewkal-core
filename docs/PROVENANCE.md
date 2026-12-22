@@ -57,6 +57,8 @@ Everything else in `src/krewkal/core/` and `src/krewkal/board/run*.py` was writt
 
 The policy evaluation and drift modules (`src/krewkal/policy/shell.py`, `targets.py`, `rules.py`, `safe_regex.py`, `drift.py`, `lexical.py`, `acceptance.py`, `diff.py`) were written for this repository from policy.md and ADR 0015. MinHash follows Broder's published method (1997); no code was copied. The `regex` package (Apache-2.0 AND CNRI-Python) is a runtime dependency used for search timeouts, not copied.
 
+The release tooling (`release/install.sh`, `release/stamp-install.sh`, `release/homebrew/krewkal.rb`, `.github/workflows/release.yml`, ADR 0026) was written for this repository. It uses, and does not copy or bundle: hatch-fancy-pypi-readme (MIT, a build-time hook for the PyPI readme), twine (Apache-2.0) and cyclonedx-bom (Apache-2.0) run through `uvx` at pinned versions, the GitHub actions `actions/attest-build-provenance`, `actions/upload-artifact` and `actions/download-artifact` (MIT) and `pypa/gh-action-pypi-publish` (BSD-3-Clause) pinned by commit SHA, and Homebrew's `Language::Python::Virtualenv` formula API (BSD-2-Clause), called by the formula draft.
+
 ## 3a. Ideas adopted in the contracts
 
 Ideas, not code. Each will get a row in section 3 if code is adapted when it is implemented.
