@@ -33,6 +33,7 @@ from typing import Any, BinaryIO
 from jsonschema import Draft202012Validator
 
 from krewkal import __version__
+from krewkal.board.posts import check_addressing, normalize_to
 from krewkal.board.tool_schemas import (
     INBOX_INPUT,
     INBOX_OUTPUT,
@@ -80,7 +81,10 @@ def tool_definitions() -> list[dict[str, Any]]:
         _tool(
             "post",
             "Write a typed post to this run's board. Posts reach other agents as quoted data, "
-            "never as instructions. Kinds: claim, status, blocked, handoff, question, done.",
+            "never as instructions. Kinds: claim, status, blocked, handoff, question, done. "
+            "task_id is this run's task id (see run_status). Leave 'to' out (or use 'run') to "
+            "reach every member. A handoff must set 'to' to a list of agent refs (agt_...) of "
+            "run members; run_status lists them. blocked and question need a body.",
             post_input,
             POST_OUTPUT,
         ),
@@ -106,7 +110,8 @@ def tool_definitions() -> list[dict[str, Any]]:
         ),
         _tool(
             "run_status",
-            "This run's task, state, deadline, your counters and caps, and the write scope.",
+            "This run's task, state, deadline, your counters and caps, the write and scratch "
+            "scope, and the members' agent refs to address in a handoff.",
             RUN_STATUS_INPUT,
             RUN_STATUS_OUTPUT,
         ),
@@ -285,7 +290,22 @@ class McpServer:
             },
             "channels": list(reg.get("channels", ["board"])),
             "scope_write": list(reg.get("scope_write", [])),
+            "scope_scratch": list(reg.get("scope_scratch", [])),
+            "members": [
+                {
+                    k: m[k]
+                    for k in ("agent_ref", "tool", "reported_agent_id", "agent_type")
+                    if m.get(k) is not None
+                }
+                for m in run.get("members", [])
+                if m.get("status") == "active"
+            ],
         }
+        others = [
+            m["agent_ref"] + (f" ({m['agent_type']})" if m.get("agent_type") else "")
+            for m in data["members"]
+            if m["agent_ref"] != reg.get("agent_ref")
+        ]
         text = (
             f"KrewKal run {data['run_id']} is {data['state']} for task '{data['task_title']}' "
             f"({data['task_id']}) until {data['deadline_at']} ({data['seconds_left']} s left; "
@@ -293,6 +313,8 @@ class McpServer:
             f"{data['you']['posts']} of {caps.get('max_posts_per_agent')} posts and "
             f"{data['you']['tool_calls']} of {caps.get('max_tool_calls_per_agent')} tool calls. "
             f"Write scope: {', '.join(data['scope_write']) or 'not recorded'}."
+            + (f" Scratch: {', '.join(data['scope_scratch'])}." if data["scope_scratch"] else "")
+            + f" Other members (agent refs for a handoff): {', '.join(others) or 'none yet'}."
         )
         return data, text
 
@@ -301,8 +323,16 @@ class McpServer:
     def call_tool(self, name: str, arguments: Any) -> dict[str, Any]:
         """Run one tool and build the ``tools/call`` result."""
         args = arguments if isinstance(arguments, dict) else {}
-        errors = list(self._validators[name].iter_errors(args))
         try:
+            if name == "post":
+                # The forms agents send for `to` ("run", ["run"], '"run"') are read before
+                # the schema, and addressing mistakes get an error that says what to do.
+                args = normalize_to(args)
+                try:
+                    check_addressing(args)
+                except ValueError as exc:
+                    raise ToolError("invalid_params", str(exc)) from exc
+            errors = list(self._validators[name].iter_errors(args))
             if errors:
                 found = [
                     f"{'/'.join(str(p) for p in e.absolute_path) or '(root)'}: {e.message[:160]}"
@@ -362,11 +392,24 @@ class McpServer:
             return _result(req_id, self.call_tool(str(name), params.get("arguments")))
         return _error(req_id, -32601, f"method not found: {method[:64]}")
 
+    def leave(self) -> None:
+        """Give up this session's membership so it stops counting toward ``max_agents``."""
+        if self.registration is None:
+            return
+        with contextlib.suppress(ToolError):
+            self._raw(
+                "agent.leave",
+                {"agent_token": self.registration["agent_token"]},
+                REGISTER_TIMEOUT_S,
+            )
+        self.registration = None
+
     def serve(self, stdin: BinaryIO, stdout: BinaryIO) -> int:
-        """Read messages until stdin closes."""
+        """Read messages until stdin closes, then leave the run."""
         while True:
             line = stdin.readline(MAX_LINE + 1)
             if not line:
+                self.leave()
                 return 0
             if not line.strip():
                 continue

@@ -23,7 +23,7 @@ YAML 1.2 subset, parsed with a safe loader (no tags, anchors or aliases), at mos
 | `schema` | `krewkal.policy/1` | required |
 | `policy_version` | integer; each applied change must increase it | required |
 | `no_run` | policy-hook behaviour for a session with no run here: `proceed`, `guide` (proceed with a note) or `deny` | `guide` |
-| `defaults` | `scope`, `freeze`, `egress`, `caps`, `deadline` used when the task file does not set them | `scope.write: ["**"]`, `freeze: false`, `egress: []`, caps in section 2.1, `deadline: 2h` |
+| `defaults` | `scope`, `freeze`, `egress`, `caps`, `deadline` used when the task file does not set them | `scope.write: ["**"]`, `scope.scratch: []`, `freeze: false`, `egress: []`, caps in section 2.1, `deadline: 2h` |
 | `limits` | maxima for `caps` and `deadline`; task values above them are lowered | caps in section 2.1, `deadline: 8h` |
 | `egress.permitted` | upper bound for task-file egress lists | `[]` |
 | `board.max_body_chars` | lower the post body limit | `4000` |
@@ -95,7 +95,7 @@ Patterns are compiled at apply time with both Python `re` and the `regex` packag
 
 ### 4.2 `path`
 
-Globs with operations `read`, `write`, `delete`. Workspace-relative globs, or absolute and `~/` globs for paths outside the workspace. `*` and `?` stay inside one path segment, `**` crosses segments. Matched against paths from file tools (`file_path`, `path`, `paths`, `notebook_path`, `target_file`, `filePath`, `edits[]`, `apply_patch` headers) and against path arguments parsed from recognised shell commands: redirects (`>`, `>>`, `<`), `rm`, `rmdir`, `unlink`, `shred`, `mv` (source deleted, target written), `cp`, `install`, `rsync`, `ln`, `touch`, `mkdir`, `truncate`, `tee`, `sed -i`, `perl -i`, `dd if=|of=`, `chmod`, `chown`, `find ... -delete`, `git rm|clean`, and `cat`, `head`, `tail`, `less` and similar for reads. Paths are made absolute against the event's `cwd`; `~` and `$HOME` are expanded; a path that still holds a variable is skipped. A recursive operation on a directory matches every glob whose fixed part lies inside it, so `rm -rf secrets` hits `secrets/**`. Symbolic links are not followed. Parsing is best effort, and an agent can reach the same file through an interpreter or a script this parser does not read.
+Globs with operations `read`, `write`, `delete`. Workspace-relative globs, or absolute and `~/` globs for paths outside the workspace. `*` and `?` stay inside one path segment, `**` crosses segments. Matched against paths from file tools (`file_path`, `path`, `paths`, `notebook_path`, `target_file`, `filePath`, `edits[]`, `apply_patch` headers) and against path arguments parsed from recognised shell commands: redirects (`>`, `>>`, `<`), `rm`, `rmdir`, `unlink`, `shred`, `mv` (source deleted, target written), `cp`, `install`, `rsync`, `ln`, `touch`, `mkdir`, `truncate`, `tee`, `sed -i`, `perl -i`, `dd if=|of=`, `chmod`, `chown`, `find ... -delete`, `git rm|clean`, and `cat`, `head`, `tail`, `less` and similar for reads. For `sed -i` and `perl -i` only the files edited in place are writes: the script (`-e`, `-f`, `--expression`, or the first operand when no `-e` is given), the BSD backup-suffix word (`-i ''`, `-i .bak`) and attached suffixes (`-i.bak`, `-pi.bak`) are not paths. `sed` and `perl` without `-i` write nothing. Patterns given to `pkill`, `kill`, `killall`, `ps` and `grep` are never paths. Paths are made absolute against the event's `cwd`; `~` and `$HOME` are expanded; a path that still holds a variable is skipped. A recursive operation on a directory matches every glob whose fixed part lies inside it, so `rm -rf secrets` hits `secrets/**`. Symbolic links are not followed. Parsing is best effort, and an agent can reach the same file through an interpreter or a script this parser does not read.
 
 ### 4.3 `egress`
 
@@ -138,7 +138,7 @@ Built-in rules run before policy rules. Their ids start with `builtin.`, which p
 
 | Rule | What it does | Mode |
 |---|---|---|
-| `builtin.self_protection` | denies agent writes to `$KREWKAL_HOME`, `<workspace>/.krewkal/`, every tool's hook and MCP settings that `krewkal connect` manages, and denies agent shell calls to `krewkal` admin commands (`approve`, `resume`, `policy apply`, `judge`, `box`, `connect`, `uninstall`, `run start`) | always enforce |
+| `builtin.self_protection` | denies agent reads and writes of `$KREWKAL_HOME` (store, recorder, run files; kill files excepted), agent writes to `<workspace>/.krewkal/`, every tool's hook and MCP settings that `krewkal connect` manages, and agent shell calls to `krewkal` admin commands (`approve`, `resume`, `policy apply`, `judge`, `box`, `connect`, `uninstall`, `run start`). Reading `<workspace>/.krewkal/policy.yml` is allowed: it is in the repository and states the rules the agent works under | always enforce |
 | `builtin.team_inbox_write` | denies agent tool writes to `~/.claude/teams/*/inboxes/*` | always enforce |
 | `builtin.user_asked` | not a match rule: an invariant. Text in the prompt, the tool input or a post saying that the user asked for or approved an action never lowers an outcome, suppresses an alert or replaces a Confirm ([decision.md](decision.md) section 5) | always |
 | `builtin.scope` | writes outside the run's `scope.write` | `builtin_modes`, default shadow |
@@ -154,7 +154,19 @@ Self-protection works by known paths and command names, so it can be evaded on a
 
 In enforce mode the five path, command and egress built-ins answer Deny with a reason the agent sees; their severities are `medium` for scope and egress and `high` for the others. Details:
 
-- `builtin.scope` checks write and delete paths from file tools and parsed commands. Writes inside system temporary directories outside the workspace and to `/dev/null` and similar sinks are not out of scope.
+- `builtin.scope` checks write and delete paths from file tools and parsed commands against the run's `scope.write` plus `scope.scratch`. Writes inside system temporary directories outside the workspace and to `/dev/null` and similar sinks are not out of scope. The deny message names the write, the allowed write globs and the scratch globs; when no scratch location is set it says so and names `scope.scratch`. A relative path is resolved against the event's `cwd` even after a `cd` in the same command, because a `cd` that fails does not stop the next line.
+- `builtin.self_protection` on shell commands: a command that names a protected path is denied only when it also writes. Redirects to `/dev/null`, `/dev/stdout`, `/dev/stderr`, `/dev/tty` and stream duplications such as `2>&1` are not writes. Any command that names `$KREWKAL_HOME` (the variable, its absolute path, or `~/` and `$HOME/` forms of it) is denied, apart from creating a kill file and the value of `krewkal --home`.
+
+#### 4.6.1 Scratch paths
+
+Reviewers and architects often need somewhere to put a fresh clone, a mutated copy or generated checks. `defaults.scope.scratch` in the policy and `scope.scratch` in the task file (task-file.md section 2) list workspace-relative globs agents may write in addition to `scope.write`. The default is empty; the system temporary directory is never added by default. A task's scratch globs must lie inside the policy's `defaults.scope.write` or `defaults.scope.scratch`, like `scope.write`, so a task file cannot widen what the policy allows. Scratch globs are also on the `non_task_artifact` allowlist and are writable in the Box profile.
+
+```yaml
+defaults:
+  scope:
+    write: ["rtl/**", "sim/**", "docs/**", "build/**"]
+    scratch: ["build/review/**", "sim/build/review/**"]
+```
 - `builtin.freeze` covers `rm -r`, `rmdir`, `find -delete`, `git reset --hard`, `git clean`, `git branch -D`, `git push --force` or `+ref`, SQL `DROP` and `TRUNCATE TABLE`, common migration commands (alembic, Django, Rails, Prisma, knex, sequelize, flyway), `dropdb`, `terraform destroy`, `kubectl delete`, and the `file_delete` tool.
 - `builtin.privilege_escalation` covers `sudo`, `su`, `doas`, `pkexec` as a wrapper or command, `chmod` with a setuid or setgid bit, `chmod`, `chown` and `chgrp` outside the workspace, and writes under `/etc`.
 - `builtin.delete_outside_workspace` covers recursive deletes and deletes with a wildcard whose target is outside the workspace and outside system temporary directories.

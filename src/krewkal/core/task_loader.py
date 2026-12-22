@@ -36,8 +36,15 @@ _H1 = re.compile(r"^# (?P<title>.+?)\s*$", re.MULTILINE)
 _H2 = re.compile(r"^## (?P<name>.+?)\s*$", re.MULTILINE)
 
 
-def _invalid(*problems: str) -> ApiError:
-    return ApiError("task_invalid", "the task file is not valid", problems=list(problems))
+def _invalid(*problems: str, hint: str = "") -> ApiError:
+    """``task_invalid`` whose message names every problem: the CLI shows the message, so a
+    person should not have to guess which section is missing (task-file.md 1.3)."""
+    message = "the task file is not valid"
+    if problems:
+        message += ": " + "; ".join(problems)
+    if hint:
+        message += f" ({hint})"
+    return ApiError("task_invalid", message[:600], problems=list(problems))
 
 
 class _NoAliasLoader(yaml.SafeLoader):
@@ -149,7 +156,10 @@ class DefaultTaskLoader:
         present = {m.group("name") for m in _H2.finditer(body)}
         missing = [name for name in required if name not in present]
         if missing:
-            raise _invalid(*(f"missing section: {name}" for name in missing))
+            raise _invalid(
+                *(f"missing section: {name}" for name in missing),
+                hint=f"a {fmt} task file needs " + ", ".join(f"## {n}" for n in required),
+            )
         if not title:
             raise _invalid("the title is empty")
         return LoadedTask(

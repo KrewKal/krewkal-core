@@ -197,3 +197,31 @@ def test_oversized_and_non_utf8(tmp_path: Path) -> None:
     (tmp_path / "b.md").write_bytes(b"# Task: x\xff\n")
     with pytest.raises(ApiError):
         LOADER.load(str(tmp_path), "b.md")
+
+
+def test_missing_sections_are_named_in_the_message(tmp_path: Path) -> None:
+    # A factory run's task file had only a title and acceptance criteria; the CLI said
+    # only "the task file is not valid" (ADR 0021).
+    (tmp_path / "t.md").write_text("# Task: M1 core\n\n## Acceptance Criteria\n- ok\n", "utf-8")
+    with pytest.raises(ApiError) as exc:
+        LOADER.load(str(tmp_path), "t.md")
+    assert exc.value.data["problems"] == [
+        "missing section: Description",
+        "missing section: Technical Requirements",
+    ]
+    assert "missing section: Description" in exc.value.message
+    assert "missing section: Technical Requirements" in exc.value.message
+    assert "## Acceptance Criteria" in exc.value.message
+    assert str(exc.value) == exc.value.message
+
+
+def test_task_frontmatter_scratch_validates(tmp_path: Path) -> None:
+    text = (
+        '---\nkrewkal:\n  version: 1\n  scope:\n    scratch: ["build/review/**"]\n---\n'
+        "# Task: T\n\n## Description\nd\n\n## Technical Requirements\nr\n\n"
+        "## Acceptance Criteria\n- a\n"
+    )
+    (tmp_path / "t.md").write_text(text, "utf-8")
+    task = LOADER.load(str(tmp_path), "t.md")
+    assert task.front_matter is not None
+    assert task.front_matter["scope"] == {"scratch": ["build/review/**"]}

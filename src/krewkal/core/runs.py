@@ -156,6 +156,7 @@ def start_summary(task_title: str, task_sha256: str, limits: ResolvedLimits) -> 
         f"task {task_sha256[7:19]}",
         f"deadline {limits.deadline}",
         f"scope {', '.join(limits.scope_write)}",
+        *([f"scratch {', '.join(limits.scope_scratch)}"] if limits.scope_scratch else []),
         f"egress {', '.join(limits.egress) or 'none'}",
         f"freeze {'on' if limits.freeze else 'off'}",
         f"caps {caps}",
@@ -340,7 +341,9 @@ class RunManager:
         except LimitsError as exc:
             raise ApiError(
                 "task_invalid",
-                "the task file asks for more than the policy allows",
+                ("the task file asks for more than the policy allows: " + "; ".join(exc.problems))[
+                    :600
+                ],
                 problems=exc.problems,
             ) from exc
         self._refuse_if_busy(root_hash, task.sha256)
@@ -359,6 +362,7 @@ class RunManager:
             "deadline": limits.deadline,
             "egress": list(limits.egress),
             "scope_write": list(limits.scope_write),
+            "scope_scratch": list(limits.scope_scratch),
             "freeze": limits.freeze,
             "channels": list(limits.channels),
         }
@@ -419,6 +423,7 @@ class RunManager:
                 run.run_id,
                 {
                     "scope_write": list(limits.scope_write),
+                    "scope_scratch": list(limits.scope_scratch),
                     "egress": list(limits.egress),
                     "freeze": limits.freeze,
                     "channels": list(limits.channels),
@@ -631,7 +636,13 @@ class RunManager:
             now = self.clock.now()
             if existing is None:
                 if not can_join(run):
-                    raise ApiError("cap_exceeded", "max_agents reached", cap="max_agents")
+                    active = sum(1 for m in run.members if m.status == "active")
+                    raise ApiError(
+                        "cap_exceeded",
+                        f"max_agents reached: {active} active members of "
+                        f"{run.caps.max_agents}; a member leaves when its session ends",
+                        cap="max_agents",
+                    )
                 if parent_agent_ref is not None and run.member(parent_agent_ref) is None:
                     parent_agent_ref = None
                 member = Member(
@@ -745,6 +756,7 @@ class RunManager:
         data = self.store.run_context(run_id) or {}
         return {
             "scope_write": [str(x) for x in data.get("scope_write", [])],
+            "scope_scratch": [str(x) for x in data.get("scope_scratch", [])],
             "channels": [str(x) for x in data.get("channels", ["board"])],
         }
 
@@ -777,6 +789,8 @@ class RunManager:
             member = run.member(agent_ref)
             if member is None:
                 raise ApiError("not_permitted", "no such member")
+            if member.status != "active":
+                return run
             self.store.revoke_tokens(agent_ref=agent_ref)
             run = replace_member(run, replace(member, status="revoked"))
             self.store.put_run(run)

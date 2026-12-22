@@ -59,11 +59,11 @@
   },
   "allOf": [{"$ref": "#/$defs/kind_rules"}],
   "$defs": {
-    "kind": {"enum": ["claim", "status", "blocked", "handoff", "question", "done"]},
+    "kind": {"description": "claim: you are taking work. status: progress for the run. blocked: you need help (body required). handoff: passing work to named agents (to must list agent refs). question: you need an answer (body required). done: work finished.", "enum": ["claim", "status", "blocked", "handoff", "question", "done"]},
     "subject": {"type": "string", "minLength": 1, "maxLength": 120, "pattern": "^[^\\r\\n]+$"},
     "body": {"type": "string", "maxLength": 4000},
     "to": {
-      "description": "Every recipient is visible to every reader. 'run' means the run's members only. There is no hidden-recipient field.",
+      "description": "Who reads the post. Omit it, or use 'run', to reach every member of the run. A handoff needs a list of agent refs (agt_...) of active members; the run_status tool lists them. Every recipient is visible to every reader; there is no hidden-recipient field.",
       "oneOf": [
         {"const": "run"},
         {"type": "array", "minItems": 1, "maxItems": 16, "uniqueItems": true, "items": {"$ref": "common.schema.json#/$defs/agent_ref"}}

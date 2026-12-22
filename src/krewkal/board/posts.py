@@ -57,6 +57,63 @@ def _inside(root: str, rel: str) -> bool:
     return target == real_root or target.startswith(real_root.rstrip("/") + "/")
 
 
+class AddressingError(ValueError):
+    """A ``to`` mistake, with a message that tells the agent what to do."""
+
+    def __init__(self, message: str, problem: str) -> None:
+        super().__init__(message)
+        self.problem = problem
+
+
+HANDOFF_NEEDS_AGENTS = (
+    "a handoff names the agents it hands work to: set 'to' to a list of agent refs "
+    "(agt_...) of this run's members. Call run_status to see the members and their "
+    "agent refs. To tell the whole run, use kind 'status' with to 'run' or no 'to'."
+)
+
+
+def normalize_to(raw: Any) -> Any:
+    """Read the forms agents actually send for ``to`` (ADR 0022).
+
+    ``"run"``, ``["run"]``, a quoted ``'"run"'`` and a JSON-encoded list in a string all
+    mean what they say. Anything else is returned unchanged for the schema to judge.
+    """
+    if not isinstance(raw, Mapping) or "to" not in raw:
+        return raw
+    to = raw["to"]
+    if isinstance(to, str):
+        text = to.strip()
+        if text[:1] in ('"', "["):
+            try:
+                decoded = json.loads(text)
+            except ValueError:
+                decoded = None
+            to = decoded if isinstance(decoded, str | list) else text
+        else:
+            to = text
+        if isinstance(to, str) and to.lower() == "run":
+            to = "run"
+    if isinstance(to, list) and to and all(isinstance(r, str) and r.lower() == "run" for r in to):
+        to = "run"
+    if isinstance(to, list):
+        to = [r.strip() if isinstance(r, str) else r for r in to]
+    return {**raw, "to": to}
+
+
+def check_addressing(post: Mapping[str, Any]) -> None:
+    """Clear errors for the addressing mistakes agents make, before the schema's."""
+    to = post.get("to", "run")
+    if post.get("kind") == "handoff" and (to == "run" or "to" not in post):
+        raise AddressingError(
+            HANDOFF_NEEDS_AGENTS, "to: a handoff needs a list of agent refs, not the whole run"
+        )
+    if isinstance(to, list) and any(isinstance(r, str) and r.lower() == "run" for r in to):
+        raise AddressingError(
+            "'to' is either 'run' (every member) or a list of agent refs, not both",
+            "to: 'run' cannot be mixed with agent refs",
+        )
+
+
 def validate_input(
     raw: Any,
     *,
@@ -75,6 +132,12 @@ def validate_input(
         raise ApiError("invalid_params", "post must be a JSON object") from exc
     if size > MAX_POST_BYTES:
         raise ApiError("too_large", f"the post is {size} bytes; the limit is {MAX_POST_BYTES}")
+    raw = normalize_to(raw)
+    if isinstance(raw, Mapping):
+        try:
+            check_addressing(raw)
+        except AddressingError as exc:
+            raise ApiError("invalid_params", str(exc), problems=[exc.problem]) from exc
     found = problems("post", raw, "post_input")
     if found:
         raise ApiError("invalid_params", "the post is not valid", problems=found[:16])
@@ -96,7 +159,8 @@ def validate_input(
         if outside:
             raise ApiError(
                 "invalid_params",
-                "every recipient must be an active member of this run",
+                "every recipient must be an active member of this run; call run_status to "
+                "see the members' agent refs",
                 problems=[f"to: {ref} is not a member of this run" for ref in outside[:16]],
             )
     for item in post.get("attachments", []):

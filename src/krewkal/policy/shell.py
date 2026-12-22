@@ -249,6 +249,96 @@ def _sink(path: str) -> bool:
     return any(path == s or path.startswith(s) for s in _DEV_SINKS)
 
 
+_SED_VALUE_OPTS = frozenset({"-e", "--expression", "-f", "--file", "-l", "--line-length"})
+_SED_SCRIPT_OPTS = frozenset({"-e", "--expression", "-f", "--file"})
+_BACKUP_SUFFIX = re.compile(r"^\.?[A-Za-z0-9_.~-]{0,16}$")
+
+
+def _sed_files(argv: list[str]) -> list[str]:  # noqa: PLR0912 - one branch per sed option form
+    """Files ``sed -i`` edits in place. Scripts (``-e``, ``-f`` or the first operand) and
+    the backup suffix are never files. Without ``-i`` sed writes nothing."""
+    in_place = False
+    has_script = False
+    operands: list[str] = []
+    i = 1
+    ended = False
+    while i < len(argv):
+        word = argv[i]
+        if ended or word == "-" or not word.startswith("-"):
+            operands.append(word)
+        elif word == "--":
+            ended = True
+        elif word in _SED_VALUE_OPTS:
+            has_script = has_script or word in _SED_SCRIPT_OPTS
+            i += 1
+        elif word.startswith(("--expression=", "--file=")):
+            has_script = True
+        elif word in {"-i", "--in-place"}:
+            in_place = True
+            # BSD sed takes the backup suffix as the next word (``-i ''``, ``-i .bak``).
+            nxt = argv[i + 1] if i + 1 < len(argv) else None
+            if (
+                nxt is not None
+                and word == "-i"
+                and _BACKUP_SUFFIX.match(nxt)
+                and (nxt == "" or nxt.startswith("."))
+            ):
+                i += 1
+        elif word.startswith("--in-place="):
+            in_place = True
+        elif not word.startswith("--"):
+            flags = word[1:]
+            if "i" in flags:
+                in_place = True
+                flags = flags[: flags.index("i")]  # GNU -i.bak: the rest is the suffix
+            for letter in ("e", "f"):
+                if flags.endswith(letter):
+                    has_script = True
+                    i += 1  # -ne 'script'
+                    break
+                if letter in flags:
+                    has_script = True  # -e'script' attached
+        i += 1
+    if not in_place:
+        return []
+    files = operands if has_script else operands[1:]
+    return [f for f in files if f]
+
+
+def _perl_files(argv: list[str]) -> list[str]:
+    """Files ``perl -i`` edits in place. ``-e``/``-E`` code and ``-i`` suffixes are not
+    files; without ``-e`` the first operand is the script, not a target."""
+    in_place = False
+    has_code = False
+    operands: list[str] = []
+    i = 1
+    while i < len(argv):
+        word = argv[i]
+        if word == "--":
+            operands += argv[i + 1 :]
+            break
+        if not word.startswith("-") or word == "-":
+            operands.append(word)
+        else:
+            flags = word[1:]
+            for pos, letter in enumerate(flags):
+                if letter == "i":
+                    in_place = True
+                    break  # the rest is the backup suffix
+                if letter in "eE":
+                    has_code = True
+                    if pos == len(flags) - 1:
+                        i += 1  # code in the next word
+                    break
+                if letter in "IMmCdDlx0" and pos < len(flags) - 1:
+                    break  # these take an attached value
+        i += 1
+    if not in_place:
+        return []
+    files = operands if has_code else operands[1:]
+    return [f for f in files if f]
+
+
 def path_uses(cmd: SimpleCommand) -> list[PathUse]:  # noqa: PLR0912, PLR0915
     """Paths one simple command reads, writes or deletes, as written."""
     uses: list[PathUse] = []
@@ -290,8 +380,10 @@ def path_uses(cmd: SimpleCommand) -> list[PathUse]:  # noqa: PLR0912, PLR0915
                 uses.append(PathUse(word, "write"))
     elif name in ("chmod", "chown", "chgrp", "chflags", "setfacl", "xattr") and len(ops) >= 2:
         uses += [PathUse(p, "write", _recursive(argv)) for p in ops[1:]]
-    elif name in ("sed", "perl") and any(w == "-i" or w.startswith("-i") for w in argv[1:]):
-        uses += [PathUse(p, "write") for p in ops[1:]]
+    elif name == "sed":
+        uses += [PathUse(p, "write") for p in _sed_files(argv)]
+    elif name == "perl":
+        uses += [PathUse(p, "write") for p in _perl_files(argv)]
     elif name == "dd":
         for word in argv[1:]:
             if word.startswith("of="):

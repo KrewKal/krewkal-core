@@ -103,6 +103,25 @@ class RuleContext:
     scope_write: tuple[str, ...] = ("**",)
     egress: tuple[str, ...] = ()
     freeze: bool = False
+    scope_scratch: tuple[str, ...] = ()
+
+
+def scope_reason(detail: str, ctx: RuleContext) -> str:
+    """The ``builtin.scope`` deny message: the write, the allowed globs and where scratch
+    files may go (task-file.md section 2)."""
+    allowed = ", ".join(ctx.scope_write[:8]) or "none"
+    if len(ctx.scope_write) > 8:
+        allowed += ", ..."
+    text = f"This write is outside the task's scope ({detail}). Allowed write paths: {allowed}."
+    if ctx.scope_scratch:
+        text += " For scratch files use " + ", ".join(ctx.scope_scratch[:8]) + "."
+    else:
+        text += (
+            " No scratch location is set; scratch files can go in the system temporary"
+            " directory by absolute path, or the person can add scope.scratch to the task"
+            " file."
+        )
+    return text + " Otherwise ask the person to change the task file."
 
 
 def _action(rule: Mapping[str, Any]) -> Action:
@@ -192,7 +211,9 @@ def scope_violation(touched: list[Touch], ctx: RuleContext) -> str:
             return f"{touch.op} {touch.path} is outside the workspace"
         if rel == ".":
             continue
-        if not any(targets.glob_match(g, rel) for g in ctx.scope_write):
+        globs = (*ctx.scope_write, *ctx.scope_scratch)
+        # `dir/**` also covers creating `dir` itself (`mkdir -p build/review`).
+        if not any(targets.glob_match(g, rel) or g == rel + "/**" for g in globs):
             return f"{touch.op} {rel}"
     return ""
 
@@ -269,7 +290,10 @@ def _builtin_matches(  # noqa: PLR0913, PLR0917 - the parsed parts of one event
         found[DELETE_OUTSIDE] = detail
     out = []
     for rule_id, detail in found.items():
-        reason = BUILTIN_REASONS[rule_id].format(detail=detail[:160])
+        if rule_id == SCOPE:
+            reason = scope_reason(detail[:160], ctx)
+        else:
+            reason = BUILTIN_REASONS[rule_id].format(detail=detail[:160])
         out.append(
             Match(
                 rule_id,
