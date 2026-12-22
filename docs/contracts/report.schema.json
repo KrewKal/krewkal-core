@@ -60,6 +60,8 @@
         "lesson_recalls": {"type": "integer", "minimum": 0},
         "lesson_injections": {"type": "integer", "minimum": 0},
         "lessons_handed_out": {"type": "integer", "minimum": 0},
+        "lessons_injected": {"type": "integer", "minimum": 0, "description": "lessons_handed_out given at session start (context hooks)"},
+        "lessons_recalled": {"type": "integer", "minimum": 0, "description": "lessons_handed_out given by an agent's recall"},
         "copies_tracked": {"type": "integer", "minimum": 0},
         "max_copy_depth": {"type": "integer", "minimum": 0},
         "drift_alerts_on_posts": {"type": "integer", "minimum": 0},

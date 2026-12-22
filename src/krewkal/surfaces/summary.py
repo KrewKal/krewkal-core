@@ -198,7 +198,7 @@ def headline(doc: dict[str, Any]) -> str:
             f"{_plural(mem['posts_shared'], 'post')} shared by {_plural(mem['authors'], 'agent')}"
         )
     if mem["lessons_handed_out"]:
-        parts.append(f"{_plural(mem['lessons_handed_out'], 'approved lesson')} recalled")
+        parts.append(lessons_given_text(mem))
     if doc["lessons_waiting"]:
         parts.append(f"{_plural(doc['lessons_waiting'], 'lesson')} waiting for your approval")
     if doc["blocked"]:
@@ -227,8 +227,28 @@ def _state_text(doc: dict[str, Any]) -> str:
     return f"{word} {why}".strip()
 
 
+def lessons_given_text(mem: dict[str, Any]) -> str:
+    """Approved lessons handed to agents, said by how: at session start or by recall."""
+    total = int(mem["lessons_handed_out"])
+    injected = int(mem.get("lessons_injected", 0))
+    recalled = int(mem.get("lessons_recalled", total - injected))
+    if injected and recalled:
+        return (
+            f"{_plural(total, 'approved lesson')} handed to agents "
+            f"({injected} at session start, {recalled} by recall)"
+        )
+    if injected:
+        return f"{_plural(total, 'approved lesson')} handed to agents at session start"
+    return f"{_plural(total, 'approved lesson')} recalled"
+
+
 def _shared_line(mem: dict[str, Any]) -> str:
-    if not (mem["posts_shared"] or mem["inbox_reads"] or mem["lesson_recalls"]):
+    if not (
+        mem["posts_shared"]
+        or mem["inbox_reads"]
+        or mem["lesson_recalls"]
+        or mem["lessons_handed_out"]
+    ):
         return "nothing posted on the board"
     parts = [f"{_plural(mem['posts_shared'], 'post')} by {_plural(mem['authors'], 'agent')}"]
     if mem["posts_delivered"] or mem["inbox_reads"]:
@@ -236,8 +256,8 @@ def _shared_line(mem: dict[str, Any]) -> str:
             f"{mem['posts_delivered']} delivered to other agents in "
             f"{_plural(mem['inbox_reads'], 'inbox check')}"
         )
-    if mem["lesson_recalls"]:
-        parts.append(f"{_plural(mem['lessons_handed_out'], 'approved lesson')} recalled")
+    if mem["lessons_handed_out"]:
+        parts.append(lessons_given_text(mem))
     return "; ".join(parts)
 
 
@@ -344,7 +364,8 @@ def summarized_attrs(doc: dict[str, Any]) -> dict[str, Any]:
         "krewkal.summary.inbox_reads": int(mem["inbox_reads"]),
         "krewkal.summary.lessons_proposed": int(mem["lessons_proposed"]),
         "krewkal.summary.lessons_waiting": int(doc["lessons_waiting"]),
-        "krewkal.summary.lessons_recalled": int(mem["lessons_handed_out"]),
+        "krewkal.summary.lessons_recalled": int(mem.get("lessons_recalled", 0)),
+        "krewkal.summary.lessons_injected": int(mem.get("lessons_injected", 0)),
         "krewkal.summary.withheld": int(mem["posts_withheld"]),
         "krewkal.summary.blocked": int(doc["blocked"]),
         "krewkal.summary.shadow": int(doc["shadow"]),

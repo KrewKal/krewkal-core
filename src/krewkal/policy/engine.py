@@ -131,11 +131,12 @@ def _rules(inp: EngineInput) -> Evaluation:
         )
         if hit is not None:
             rule_id, _detail = hit
-            reason = (
-                self_protection.REASON
-                if rule_id == self_protection.SELF_PROTECTION
-                else self_protection.INBOX_REASON
-            )
+            if rule_id != self_protection.SELF_PROTECTION:
+                reason = self_protection.INBOX_REASON
+            elif event.get("tool_name") == "shell":
+                reason = self_protection.SHELL_REASON
+            else:
+                reason = self_protection.REASON
             action: Action = Deny(reason)
             matches.append(Match(rule_id, action, Severity.HIGH, "enforce"))
     matches.extend(inp.rule_matches)

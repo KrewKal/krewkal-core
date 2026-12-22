@@ -43,6 +43,11 @@ REASON = (
     "connected tools. An agent cannot do this; ask the person to do it in their own "
     "terminal."
 )
+# Added to shell denials (ADR 0027): most of them come from text that mentions KrewKal.
+SHELL_REASON = (
+    REASON + " If you are writing text that mentions KrewKal commands or paths, use your "
+    "file-edit tool instead of a shell command."
+)
 INBOX_REASON = (
     "Writing into another agent's team inbox is blocked. Post on the KrewKal board instead."
 )
@@ -98,6 +103,7 @@ _SETTINGS_FRAGMENT = re.compile(
 _DISABLE_HOOKS = re.compile(r"disableAllHooks")
 _KREWKAL_WORD = re.compile(r"(?<![\w.$-])krewkal(?![\w.-])")
 _SEGMENT_END = re.compile(r"[;&|\n`)]|\$\(")
+_LIST_PUNCT = re.compile(r"[\"'\[\],]")
 
 # Options of the krewkal CLI that take a value, so the next token is not a subcommand.
 _VALUE_OPTIONS = frozenset({"--home", "--reason", "--port", "-o", "--pin", "--branch"})
@@ -212,22 +218,30 @@ def admin_command(command: str) -> str | None:
             tokens = shlex.split(segment, posix=True)
         except ValueError:
             tokens = segment.split()
-        words: list[str] = []
-        skip = False
-        for token in tokens:
-            if skip:
-                skip = False
-                continue
-            if token in _VALUE_OPTIONS:
-                skip = True
-                continue
-            if token.startswith("-") and token != "--fix" and not token.startswith("--scrub"):  # noqa: S105
-                continue
-            words.append(token)
-        name = _admin_name(words)
-        if name:
-            return name
+        # Also read the words with quotes, brackets and commas removed, so a command
+        # inside a quoted string (``bash -c 'krewkal run resume'``) or an argument list
+        # (``['krewkal', 'approve']``) is found too.
+        for candidate in (tokens, _LIST_PUNCT.sub(" ", segment).split()):
+            name = _admin_name(_admin_words(candidate))
+            if name:
+                return name
     return None
+
+
+def _admin_words(tokens: list[str]) -> list[str]:
+    words: list[str] = []
+    skip = False
+    for token in tokens:
+        if skip:
+            skip = False
+            continue
+        if token in _VALUE_OPTIONS:
+            skip = True
+            continue
+        if token.startswith("-") and token != "--fix" and not token.startswith("--scrub"):  # noqa: S105
+            continue
+        words.append(token)
+    return words
 
 
 def _admin_name(words: list[str]) -> str | None:  # noqa: PLR0911

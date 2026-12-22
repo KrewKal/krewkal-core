@@ -44,7 +44,7 @@ KrewKal, run run_01J... (42 min, 4 agents; ended by you)
   Record:   118 records  ->  krewkal report --run run_01J...
 ```
 
-Only lines with a nonzero count are printed, except `Shared` (which says "nothing posted on the board") and `Record`. The headline sentence lists, in order: posts shared, approved lessons recalled, lessons waiting, tool calls blocked, estimated cost; with none of these it is "This run: nothing to report."
+Only lines with a nonzero count are printed, except `Shared` (which says "nothing posted on the board") and `Record`. The headline sentence lists, in order: posts shared, approved lessons handed to agents, lessons waiting, tool calls blocked, estimated cost; with none of these it is "This run: nothing to report." Lessons are said by how they reached agents: "N approved lessons recalled" when agents asked for them with `recall`, "N approved lessons handed to agents at session start" when the context hooks gave them (ADR 0024), and "N approved lessons handed to agents (A at session start, B by recall)" for both. In the `run.summarized` record `krewkal.summary.lessons_recalled` counts lessons given by recall only and `krewkal.summary.lessons_injected` those given at session start (before this change, `lessons_recalled` held both).
 
 ### 2.3 `krewkal.run_summary/1`
 
@@ -144,7 +144,7 @@ Run ...H8J9K is waiting for you. Resume: krewkal run resume   Kill: krewkal run 
 
 ## 5. Record `run.summarized`
 
-Written once per summarised run by the daemon (actor `daemon`), with integer counts only: `krewkal.summary.records`, `krewkal.summary.agents`, `krewkal.summary.posts`, `krewkal.summary.inbox_reads`, `krewkal.summary.lessons_proposed`, `krewkal.summary.lessons_waiting`, `krewkal.summary.lessons_recalled`, `krewkal.summary.withheld`, `krewkal.summary.blocked`, `krewkal.summary.shadow`, `krewkal.summary.asked`, `krewkal.summary.cost_usd_micros`, plus `krewkal.run.state` and `krewkal.run.state_reason`. It is not counted in any tally or report section. The counts can be checked against the records with `krewkal report --run <run_id> --summary`.
+Written once per summarised run by the daemon (actor `daemon`), with integer counts only: `krewkal.summary.records`, `krewkal.summary.agents`, `krewkal.summary.posts`, `krewkal.summary.inbox_reads`, `krewkal.summary.lessons_proposed`, `krewkal.summary.lessons_waiting`, `krewkal.summary.lessons_recalled`, `krewkal.summary.lessons_injected`, `krewkal.summary.withheld`, `krewkal.summary.blocked`, `krewkal.summary.shadow`, `krewkal.summary.asked`, `krewkal.summary.cost_usd_micros`, plus `krewkal.run.state` and `krewkal.run.state_reason`. It is not counted in any tally or report section. The counts can be checked against the records with `krewkal report --run <run_id> --summary`.
 
 ## 6. User config and local API
 

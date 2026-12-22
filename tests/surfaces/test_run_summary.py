@@ -226,3 +226,68 @@ def test_report_summary_command_rebuilds_it_from_the_chain(tmp_path: Path) -> No
     assert doc["schema"] == "krewkal.run_summary/1"
     assert doc["chain"]["verify"] in ("pass", "pass_with_gaps")
     assert run_cli(["report", "--summary", "--home", str(home)], io.StringIO(), err) == 2
+
+
+def _lesson_doc(tmp_path: Path, sources: list[str]) -> dict[str, Any]:
+    """A run whose agents got one approved lesson per entry of ``sources``."""
+    home = tmp_path / "kh"
+    rec = Recorder.create(home, FileKeyStore(tmp_path / "secrets"), pid=4242, clock=Clock())
+    try:
+        rec.append("run.started", actor=PERSON, attrs={"krewkal.policy.version": 1}, run_id=RUN_A)
+        for source in sources:
+            rec.append(
+                "lesson.recalled",
+                actor=AGENT_A if source == "recall" else {"kind": "daemon"},
+                attrs={
+                    "krewkal.lesson.ids": [L1],
+                    "krewkal.lesson.count": 1,
+                    "krewkal.lesson.withheld_count": 0,
+                    "krewkal.lesson.source": source,
+                },
+                run_id=RUN_A,
+            )
+    finally:
+        rec.close()
+    tally, resolved = tally_from_records(load_chain(home).records, RUN_A)
+    return summary_doc(tally, resolved)
+
+
+def test_lessons_given_at_session_start_are_not_called_recalled(tmp_path: Path) -> None:
+    doc = _lesson_doc(tmp_path, ["injection", "injection"])
+    mem = doc["memory"]
+    assert (mem["lessons_handed_out"], mem["lessons_injected"], mem["lessons_recalled"]) == (
+        2,
+        2,
+        0,
+    )
+    assert "2 approved lessons handed to agents at session start" in doc["headline"]
+    assert "recalled" not in doc["headline"]
+    text = render_summary(doc)
+    assert "Shared:   0 posts by 0 agents; 2 approved lessons handed to agents at session" in text
+    assert "recalled" not in text
+    attrs = summarized_attrs(doc)
+    assert attrs["krewkal.summary.lessons_injected"] == 2
+    assert attrs["krewkal.summary.lessons_recalled"] == 0
+    assert attr_errors(attrs) == []
+
+
+def test_lessons_from_both_sources_are_split(tmp_path: Path) -> None:
+    doc = _lesson_doc(tmp_path, ["injection", "recall", "recall"])
+    assert (
+        "3 approved lessons handed to agents (1 at session start, 2 by recall)" in (doc["headline"])
+    )
+    attrs = summarized_attrs(doc)
+    assert (
+        attrs["krewkal.summary.lessons_injected"],
+        attrs["krewkal.summary.lessons_recalled"],
+    ) == (
+        1,
+        2,
+    )
+
+
+def test_lessons_only_recalled_keep_the_recalled_wording(tmp_path: Path) -> None:
+    doc = _lesson_doc(tmp_path, ["recall"])
+    assert "1 approved lesson recalled" in doc["headline"]
+    assert "1 approved lesson recalled" in render_summary(doc)
+    assert summarized_attrs(doc)["krewkal.summary.lessons_recalled"] == 1
