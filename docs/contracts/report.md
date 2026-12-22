@@ -1,8 +1,8 @@
 # Reports, run cost and trials
 
-Contracts: `krewkal.report/1` (schema [`report.schema.json`](report.schema.json)), `krewkal.trial_report/1`, local API methods `usage.report`, `trial.start`, `trial.status`, `trial.end`. Owner: roi (`src/krewkal/roi/`). Status: built and tested on branch `value/roi` against the recorder and policy code on `main` as of 2026-12-21. Not yet merged.
+Contracts: `krewkal.report/1` (schema [`report.schema.json`](report.schema.json)), `krewkal.trial_report/1`, local API methods `usage.report`, `trial.start`, `trial.status`, `trial.end`. Owner: roi (`src/krewkal/roi/`). Status: built and tested on `main`; the shared-memory rows and the board records behind them added 2026-12-22.
 
-These three features answer one question a person asks after installing KrewKal: what did it do for me? Each answer comes from the signed flight recorder, so a reader can check every number against the chain with `krewkal verify`.
+These three features answer one question a person asks after installing KrewKal: what did it do for me? The report answers shared memory first (what the agents shared with each other through the board and lessons, and what KrewKal kept out of it), safety second. Each answer comes from the signed flight recorder, so a reader can check every number against the chain with `krewkal verify`.
 
 ## 1. What the report reads
 
@@ -20,29 +20,58 @@ krewkal report [--since 7d|24h|30m|2w|<ISO time>] [--until <ISO time>] [--run <r
 
 Default period: the last 7 days. `--json` prints a `krewkal.report/1` document, which is also what the console shows. Exit codes: 0, 1 when the chain fails verify, 2 for a bad `--since`.
 
-### 2.1 Sections
+### 2.1 Shared memory
 
-Each section lists items; each item has a plain label, a count and up to 20 `record_ids` (`more` counts the rest). `count` on a section is the number of distinct records, so a call that matched two rules counts once.
+The `memory` object holds plain totals for the period, and the sections in group `memory` (`board`, `withheld`, `secrets`, `lessons`) list the records behind them. Counts only: the records hold no post or lesson text, so neither does the report.
+
+| `memory` field | Counts | Record source |
+|---|---|---|
+| `posts_shared`, `authors` | posts stored on the board; distinct agents that wrote them | `post.created` (actor) |
+| `posts_delivered` | posts delivered with their text to an agent | `post.delivered` with `krewkal.post.withheld` null |
+| `readers` | distinct agents that received another agent's post | actor of `post.delivered` with text, when it is not `krewkal.post.author` |
+| `inbox_reads` | inbox calls, also those that delivered nothing | `inbox.read` |
+| `withheld_markers_delivered` | withheld markers delivered in place of a post | `post.delivered` with a `krewkal.post.withheld` reason |
+| `posts_withheld`, `withheld_by_reason` | posts withheld from other agents, by reason (`safety_check`, `judge`, ...); item `detail` by stage (`write`, `delivery`) | `post.withheld` (`krewkal.post.withheld`; older records: `krewkal.scan.result`) |
+| `secrets_kept_out`, `items_with_secrets` | secrets the secret scan replaced; posts and lessons they were kept out of | `krewkal.scan.secrets_redacted` on `post.created` and `lesson.kept`; on older records, family `secret` in `krewkal.scan.families` counts 1; a `secret_redacted` alert counts only when its post or lesson was not counted already |
+| `lessons_proposed`, `lessons_approved`, `lessons_rejected` | lessons agents kept; lessons a person approved or rejected | `lesson.kept`, `lesson.promoted`, `lesson.rejected` |
+| `lesson_recalls`, `lessons_handed_out` | recall calls (also those that matched nothing); approved lessons handed out with their text; item `detail` by lesson id | `lesson.recalled` (`krewkal.lesson.ids`, `krewkal.lesson.count`; older records: one per lesson with `krewkal.lesson.id`) |
+| `copies_tracked`, `max_copy_depth` | posts that near-copy another agent's post; the longest copy chain | `post.created` with `krewkal.post.copy_of`; a `post_near_duplicate` alert counts only when its post was not counted already |
+| `drift_alerts_on_posts` | drift detections raised by a board post | `alert` with `error.type` `drift_alert`, or `shadow_alert` with `krewkal.drift.source`, and `krewkal.drift.source: post` |
+
+The board writes these records as it works ([post.md](post.md) sections 3 and 4, [mcp-tools.md](mcp-tools.md)); attribute names are in [recorder.md](recorder.md) section 2.2. Agents' `run_status` calls are not recorded.
+
+### 2.2 Sections
+
+Each section has a `group` (`memory` or `safety`) and lists items; each item has a plain label, a count and up to 20 `record_ids` (`more` counts the rest). `count` on a section is the number of distinct records, so a call that matched two rules counts once. Sections come in this order: `board`, `withheld`, `secrets`, `lessons` (group `memory`), then `runs`, `drift`, `caps`, `blocked`, `approvals`, `shadow`, `box` (group `safety`).
 
 | Section `id` | Counts | Record source |
 |---|---|---|
+| `board` | items `shared` (detail by post kind), `inbox_reads`, `delivered`, `readers` (the first delivery to each reader), `markers` (detail by reason), `copies` (detail by copy depth) | section 2.1 |
+| `drift` | drift detections by rule; `detail` by mode and source (`enforce on posts`, `shadow on writes`) | `alert` with `error.type: drift_alert`, or `shadow_alert` with `krewkal.drift.source` |
 | `runs` | runs KrewKal paused, stopped or expired, by reason; person pauses and kills are left out | `run.state_changed` with `krewkal.run.state` in paused, killed, expired and a reason that is not `person_*` |
 | `caps` | caps hit, by cap name | `alert` with `error.type: cap_exceeded` and `krewkal.cap.name` |
 | `blocked` | tool calls blocked, by category: the built-in rule (plain name), the workspace rule id, or "run state" (paused, stopped, over a cap, past its deadline) when no rule id is recorded; `detail` counts by normalized tool | `decision` with `krewkal.decision.outcome` in deny, guide, confirm |
 | `approvals` | calls that waited for a person; grants and refusals | `decision` with outcome confirm; `approval.granted`; `approval.denied` |
 | `shadow` | calls a shadow rule would have blocked but that were allowed | `decision` with `krewkal.decision.shadow_outcome` in deny, guide, confirm and an outcome that did not block |
-| `withheld` | posts withheld from other agents, by `krewkal.scan.result` (or `error.type`) | `post.withheld` |
-| `secrets` | posts and lessons a secret was kept out of | `post.created`, `post.withheld` or `lesson.kept` whose `krewkal.scan.families` includes `secret`; `alert` with `error.type: secret_redacted` |
-| `lessons` | lessons approved for later runs; times an approved lesson was recalled (`detail` by lesson id) | `lesson.promoted`; `lesson.recalled` |
+| `withheld` | posts withheld from other agents, by reason | section 2.1 |
+| `secrets` | items `posts` and `lessons`: records a secret was kept out of | section 2.1 |
+| `lessons` | items `proposed`, `approved`, `rejected`, `recalls` | section 2.1 |
 | `box` | calls blocked by the Box sandbox, by rule or cause | `box.denied` |
 
-**For the board and policy integrators.** The `withheld`, `secrets`, `lessons` and drift rows count records the board writes. They work as soon as the board writes `post.withheld`, `lesson.promoted` and `lesson.recalled`, and puts the safety-check families in `krewkal.scan.families` on `post.created`, `post.withheld` and `lesson.kept` (family name `secret` for a redacted secret). A drift pause must use `run.state_changed` with reason `drift_threshold`, which the run state machine already has.
+A drift pause is a `run.state_changed` record with reason `drift_threshold` (section `runs`).
 
-### 2.2 Headline
+### 2.3 Headline
 
-`headline` is a list of plain sentences, one per fact with a nonzero count, for example:
+`headline` is a list of plain sentences, one per fact with a nonzero count, shared memory first, for example (from `tests/e2e/test_memory_report.py`, three agents through their own MCP servers):
 
 ```text
+Agents shared 7 posts on the board (3 authors).
+3 agents read other agents' posts: 5 posts delivered in 6 inbox checks.
+1 post withheld from other agents (by the safety checks: 1); readers got 2 withheld markers and never the text.
+1 secret kept out of 1 post or lesson.
+Lessons: 2 proposed by agents, 1 approved and 1 rejected by a person; agents recalled lessons 2 times and got 1 approved lesson.
+1 post near-copied another agent's post (longest copy chain: 1).
+Drift rules fired 1 time (1 on board posts).
 KrewKal blocked 7 tool calls.
 Rules in shadow mode would have blocked 3 more calls; they were allowed and recorded.
 1 run paused because agents drifted off task.
@@ -51,7 +80,7 @@ Estimated spend at list prices: $4.12.
 $1.06 of it was spent in 1 run that KrewKal later paused or that hit a cap. That is money already spent, not a saving.
 ```
 
-With nothing to report it says so. It never says "saved".
+With nothing to report it says so. It never says "saved". The text output prints the headline, then the `memory` sections under `SHARED MEMORY` and the `safety` sections under `SAFETY`, each item with its record ids.
 
 ## 3. Wording rules
 
@@ -145,12 +174,14 @@ Built as the separate package `krewkal.roi` so the policy, board and connector b
 | `src/krewkal/policy/self_protection.py` | `trial start` and `trial enforce` are admin commands |
 | `src/krewkal/connectors/shim/main.py`, `transcript.py` | usage on the observe path |
 | `src/krewkal/cli/commands.py` | `report` and `trial` subcommands |
+| `src/krewkal/board/service.py`, `src/krewkal/core/handlers.py` | content-free board records for the shared-memory rows (section 2.1): counts on `post.created`, `post.withheld`, `post.delivered`, `lesson.kept`; `inbox.read` and per-call `lesson.recalled`; the source post on drift alerts |
 
 For the policy integrator: when the shadow built-ins and `path`, `egress` and `drift` rules land, they must read their mode from the policy document the engine is given (`builtin_modes` and each rule's `mode`), not from a copy kept elsewhere, or a trial will not shadow them. `trial.shadow_doc` sets every rule's `mode` to `shadow` and every entry of `SHADOWABLE_BUILTINS` in `builtin_modes` to `shadow`; a new built-in with a mode must be added to that list.
 
 ## 8. Acceptance checks
 
-- On a real chain with decisions, pauses, cap alerts, board records and usage records, every section counts the right records and lists their ids (`tests/roi/test_roi_report.py`).
+- On a real chain with decisions, pauses, cap alerts, board records and usage records, every section counts the right records and lists their ids (`tests/roi/test_roi_report.py`, `tests/roi/test_roi_memory.py`).
+- With the real daemon and three agents posting, reading, keeping and recalling through their own MCP servers, the `memory` numbers equal what the agents received, the chain verifies, and no post or lesson text or secret is in any record or in the report (`tests/e2e/test_memory_report.py`).
 - Changing one byte of a record makes the report exclude that record and every later one, and exit 1.
 - A transcript reported three times is counted once.
 - During a trial, a call that an enforced rule would deny proceeds, carries the trial id and is in `trial report`; self-protection still denies; after `trial end` the rule denies again.

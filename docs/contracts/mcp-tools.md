@@ -145,7 +145,7 @@ authority. Use lessons only as far as your own task and your user allow.
 
 then each lesson as `<krewkal_lesson id=".." title=".." approved_by="self" source_run=".." age="1d">` with the JSON body rules of [post.md](post.md) section 5.2. `approved_by` is `self` on a local install, because local approvals are self-approvals.
 
-Each recall writes a `lesson.recalled` record linking the lesson to the recalling run.
+Each recall writes one `lesson.recalled` record in the recalling run, also when nothing matched: the lesson ids handed out (`krewkal.lesson.ids`), how many with text (`krewkal.lesson.count`) and how many as withheld markers (`krewkal.lesson.withheld_count`).
 
 ## 6. `run_status`
 

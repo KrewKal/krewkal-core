@@ -71,6 +71,7 @@ RECORD_TYPES: Final = frozenset(
         "post.created",
         "post.withheld",
         "post.delivered",
+        "inbox.read",
         "lesson.kept",
         "lesson.promoted",
         "lesson.rejected",

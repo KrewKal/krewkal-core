@@ -20,7 +20,7 @@
         "run.acceptance_checked",
         "agent.registered", "agent.revoked",
         "decision", "alert", "incident",
-        "post.created", "post.withheld", "post.delivered",
+        "post.created", "post.withheld", "post.delivered", "inbox.read",
         "lesson.kept", "lesson.promoted", "lesson.rejected", "lesson.recalled",
         "policy.applied", "approval.requested", "approval.granted", "approval.denied",
         "presence.checked", "key.rotated", "checkpoint", "anchor.pushed", "anchor.failed",

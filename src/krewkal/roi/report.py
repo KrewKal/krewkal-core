@@ -1,14 +1,14 @@
-"""The near-miss digest: ``krewkal report`` (docs/contracts/report.md).
+"""What KrewKal did for a period: ``krewkal report`` (docs/contracts/report.md).
 
 Reads the signed flight recorder (never the daemon, so it works when the daemon is down)
-and summarises, for a period:
+and summarises, for a period, shared memory first and safety second:
 
-- runs KrewKal paused or stopped, by reason (drift, caps, policy rules, ...);
-- caps hit, by cap;
-- tool calls blocked, by category, and calls that waited for a person;
-- what shadow rules would have blocked;
-- posts withheld and secrets kept out of posts and lessons;
-- lessons approved and lessons used;
+- shared memory: posts shared on the board, agents that read other agents' posts, inbox
+  checks, posts withheld and why, secrets kept out of posts and lessons, lessons
+  proposed, approved, rejected and recalled, near-copies tracked between agents;
+- safety: runs KrewKal paused or stopped, by reason; drift detections; caps hit; tool
+  calls blocked, by category, and calls that waited for a person; what shadow rules
+  would have blocked; Box sandbox blocks;
 - token usage and estimated cost per run and per agent.
 
 Every item carries the ids of the records it counts, so a reader can check each claim
@@ -68,6 +68,15 @@ REASON_LABELS = {
     "person_kill": "a person stopped it",
 }
 STATE_WORDS = {"paused": "paused", "killed": "stopped", "expired": "expired"}
+WITHHELD_LABELS = {
+    "safety_check": "the safety checks",
+    "judge": "the post judge",
+    "author_revoked": "the author was removed from the run",
+    "person": "a person",
+}
+#: Section id -> group. Memory leads; safety follows.
+MEMORY_SECTIONS = ("board", "withheld", "secrets", "lessons")
+SAFETY_SECTIONS = ("runs", "drift", "caps", "blocked", "approvals", "shadow", "box")
 _DURATION = re.compile(r"^(\d{1,4})([mhdw])$")
 
 
@@ -123,6 +132,7 @@ class Section:
         self.section_id = section_id
         self.title = title
         self.unit = unit
+        self.group = "memory" if section_id in MEMORY_SECTIONS else "safety"
         self.items: dict[str, Item] = {}
 
     def item(self, key: str, label: str) -> Item:
@@ -141,6 +151,7 @@ class Section:
         items = sorted(self.items.values(), key=lambda i: (-len(i.record_ids), i.key))
         return {
             "id": self.section_id,
+            "group": self.group,
             "title": self.title,
             "unit": self.unit,
             "count": self.count,
@@ -200,54 +211,173 @@ def _run_state(
         flagged.setdefault(str(record["run_id"]), []).append(str(record["record_id"]))
 
 
+def _int(value: Any) -> int:
+    return value if isinstance(value, int) and not isinstance(value, bool) else 0
+
+
+@dataclass
+class Memory:
+    """Shared-memory facts that are not one record each: distinct agents and totals."""
+
+    authors: set[str] = field(default_factory=set)
+    readers: set[str] = field(default_factory=set)
+    secrets: int = 0
+    lessons_handed_out: int = 0
+    max_copy_depth: int = 0
+    drift_on_posts: set[str] = field(default_factory=set)
+    #: post and lesson ids already counted for secrets and copies, so the alert that
+    #: follows a ``post.created`` or ``lesson.kept`` record is not counted again.
+    secret_ids: set[str] = field(default_factory=set)
+    copy_ids: set[str] = field(default_factory=set)
+
+
+def _secrets(
+    sections: dict[str, Section], memory: Memory, record: dict[str, Any], attrs: dict[str, Any]
+) -> None:
+    """A secret kept out of a post or lesson: the count on the record, else the family."""
+    lesson = record["type"] == "lesson.kept"
+    item_id = str(attrs.get("krewkal.lesson.id" if lesson else "krewkal.post.id", ""))
+    if "krewkal.scan.secrets_redacted" in attrs:
+        found = _int(attrs["krewkal.scan.secrets_redacted"])
+    else:
+        found = 1 if "secret" in _families(attrs) else 0
+    if found <= 0:
+        return
+    what = "lessons" if lesson else "posts"
+    sections["secrets"].item(what, f"{what} a secret was kept out of").add(record)
+    memory.secrets += found
+    memory.secret_ids.add(item_id)
+
+
+def _copy(
+    sections: dict[str, Section], memory: Memory, record: dict[str, Any], post_id: str, depth: int
+) -> None:
+    sections["board"].item("copies", "near-copies of another agent's post tracked").add(
+        record, f"copy depth {depth}"
+    )
+    memory.copy_ids.add(post_id)
+    memory.max_copy_depth = max(memory.max_copy_depth, depth)
+
+
 def _alert(
     sections: dict[str, Section],
+    memory: Memory,
     record: dict[str, Any],
     attrs: dict[str, Any],
     flagged: dict[str, list[str]],
 ) -> None:
     kind = attrs.get("error.type")
+    post_id = str(attrs.get("krewkal.post.id", ""))
+    lesson_id = str(attrs.get("krewkal.lesson.id", ""))
     if kind == "cap_exceeded":
         cap = str(attrs.get("krewkal.cap.name", "unknown"))
         sections["caps"].item(cap, f"cap {cap}").add(record, str(record.get("run_id", "")))
         if record.get("run_id"):
             flagged.setdefault(str(record["run_id"]), []).append(str(record["record_id"]))
-    elif kind == "secret_redacted":
-        sections["secrets"].item("alert", "secrets redacted (alert)").add(record)
+    elif kind == "secret_redacted" and (post_id or lesson_id) not in memory.secret_ids:
+        what = "lessons" if lesson_id else "posts"
+        sections["secrets"].item(what, f"{what} a secret was kept out of").add(record)
+        memory.secrets += 1
+        memory.secret_ids.add(post_id or lesson_id)
+    elif kind == "post_near_duplicate" and post_id not in memory.copy_ids:
+        _copy(sections, memory, record, post_id, _int(attrs.get("krewkal.post.copy_depth")))
+    elif kind == "drift_alert" or (kind == "shadow_alert" and "krewkal.drift.source" in attrs):
+        source = str(attrs.get("krewkal.drift.source") or "unknown")
+        mode = "enforce" if kind == "drift_alert" else "shadow"
+        if source == "post":
+            memory.drift_on_posts.add(str(record["record_id"]))
+        for rule in _rule_ids(attrs) or ["unknown"]:
+            sections["drift"].item(rule, rule_label(rule)).add(record, f"{mode} on {source}s")
 
 
-def _board(sections: dict[str, Section], record: dict[str, Any], attrs: dict[str, Any]) -> None:
+def _post(
+    sections: dict[str, Section], memory: Memory, record: dict[str, Any], attrs: dict[str, Any]
+) -> None:
+    """``post.created``, ``post.delivered``, ``post.withheld`` and ``inbox.read``."""
     kind = record["type"]
-    if kind == "post.withheld":
-        reason = str(attrs.get("krewkal.scan.result") or attrs.get("error.type") or "withheld")
-        sections["withheld"].item(reason, f"posts withheld ({reason})").add(record)
-    if kind in ("post.created", "post.withheld", "lesson.kept") and "secret" in _families(attrs):
-        what = "lessons" if kind == "lesson.kept" else "posts"
-        sections["secrets"].item(what, f"secrets kept out of {what}").add(record)
-    if kind == "lesson.promoted":
-        sections["lessons"].item("approved", "lessons approved for later runs").add(record)
-    if kind == "lesson.recalled":
-        lesson = str(attrs.get("krewkal.lesson.id", ""))
-        sections["lessons"].item("used", "times an approved lesson was recalled").add(
-            record, lesson
+    actor = record.get("actor") or {}
+    agent = str(actor.get("agent_ref", "")) if isinstance(actor, dict) else ""
+    if kind == "post.created":
+        sections["board"].item("shared", "posts shared on the board").add(
+            record, str(attrs.get("krewkal.post.kind") or "")
         )
-    if kind == "box.denied":
-        rule = str(attrs.get("krewkal.box.rule") or attrs.get("krewkal.box.cause") or "box")
-        sections["box"].item(rule, f"blocked by the Box sandbox ({rule})").add(record)
+        if agent:
+            memory.authors.add(agent)
+        _secrets(sections, memory, record, attrs)
+        copy_of = attrs.get("krewkal.post.copy_of")
+        if copy_of:
+            post_id = str(attrs.get("krewkal.post.id", ""))
+            _copy(sections, memory, record, post_id, _int(attrs.get("krewkal.post.copy_depth")))
+    elif kind == "post.delivered":
+        withheld = attrs.get("krewkal.post.withheld")
+        if withheld:
+            sections["board"].item("markers", "withheld markers delivered in place of a post").add(
+                record, str(withheld)
+            )
+            return
+        sections["board"].item("delivered", "posts delivered to another agent").add(record)
+        author = attrs.get("krewkal.post.author")
+        if agent and agent != author and agent not in memory.readers:
+            memory.readers.add(agent)
+            sections["board"].item("readers", "agents that read other agents' posts").add(record)
+    elif kind == "inbox.read":
+        sections["board"].item("inbox_reads", "inbox checks").add(record)
+    elif kind == "post.withheld":
+        reason = str(
+            attrs.get("krewkal.post.withheld")
+            or attrs.get("krewkal.scan.result")
+            or attrs.get("error.type")
+            or "withheld"
+        )
+        label = f"posts withheld by {WITHHELD_LABELS.get(reason, reason)}"
+        sections["withheld"].item(reason, label).add(
+            record, str(attrs.get("krewkal.post.stage") or "")
+        )
+
+
+def _lesson(
+    sections: dict[str, Section], memory: Memory, record: dict[str, Any], attrs: dict[str, Any]
+) -> None:
+    kind = record["type"]
+    lessons = sections["lessons"]
+    if kind == "lesson.kept":
+        lessons.item("proposed", "lessons proposed by agents").add(record)
+        _secrets(sections, memory, record, attrs)
+    elif kind == "lesson.promoted":
+        lessons.item("approved", "lessons approved by a person for later runs").add(record)
+    elif kind == "lesson.rejected":
+        lessons.item("rejected", "lessons rejected by a person").add(record)
+    elif kind == "lesson.recalled":
+        item = lessons.item("recalls", "times agents recalled approved lessons")
+        ids = attrs.get("krewkal.lesson.ids")
+        if isinstance(ids, list):
+            # One record per recall call: the ids handed out.
+            item.add(record)
+            for lesson_id in ids:
+                item.detail[str(lesson_id)] += 1
+            memory.lessons_handed_out += _int(attrs.get("krewkal.lesson.count"))
+        else:
+            # Older chains: one record per lesson handed out.
+            item.add(record, str(attrs.get("krewkal.lesson.id", "")))
+            if attrs.get("krewkal.post.withheld") is None:
+                memory.lessons_handed_out += 1
 
 
 def _new_sections() -> dict[str, Section]:
-    return {
-        "runs": Section("runs", "Runs KrewKal paused or stopped", "runs"),
-        "caps": Section("caps", "Caps hit", "times"),
-        "blocked": Section("blocked", "Tool calls blocked", "calls"),
-        "approvals": Section("approvals", "Calls that waited for a person", "calls"),
-        "shadow": Section("shadow", "Calls shadow rules would have blocked", "calls"),
-        "withheld": Section("withheld", "Posts withheld", "posts"),
-        "secrets": Section("secrets", "Secrets kept out", "items"),
-        "lessons": Section("lessons", "Lessons", "records"),
-        "box": Section("box", "Sandbox blocks", "calls"),
-    }
+    sections = [
+        Section("board", "Board activity", "records"),
+        Section("withheld", "Posts withheld", "posts"),
+        Section("secrets", "Secrets kept out", "items"),
+        Section("lessons", "Lessons", "records"),
+        Section("runs", "Runs KrewKal paused or stopped", "runs"),
+        Section("drift", "Drift detections", "alerts"),
+        Section("caps", "Caps hit", "times"),
+        Section("blocked", "Tool calls blocked", "calls"),
+        Section("approvals", "Calls that waited for a person", "calls"),
+        Section("shadow", "Calls shadow rules would have blocked", "calls"),
+        Section("box", "Sandbox blocks", "calls"),
+    ]
+    return {s.section_id: s for s in sections}
 
 
 def collect(
@@ -255,7 +385,17 @@ def collect(
     keep: Callable[[dict[str, Any]], bool],
 ) -> tuple[dict[str, Section], dict[str, list[str]]]:
     """Fill the sections from ``records`` that ``keep`` accepts."""
+    sections, flagged, _memory = collect_all(records, keep)
+    return sections, flagged
+
+
+def collect_all(
+    records: Iterable[dict[str, Any]],
+    keep: Callable[[dict[str, Any]], bool],
+) -> tuple[dict[str, Section], dict[str, list[str]], Memory]:
+    """:func:`collect`, plus the shared-memory totals."""
     sections = _new_sections()
+    memory = Memory()
     flagged: dict[str, list[str]] = {}
     for record in records:
         if not keep(record):
@@ -271,10 +411,45 @@ def collect(
         elif kind == "run.state_changed":
             _run_state(sections, record, attrs, flagged)
         elif kind == "alert":
-            _alert(sections, record, attrs, flagged)
-        else:
-            _board(sections, record, attrs)
-    return sections, flagged
+            _alert(sections, memory, record, attrs, flagged)
+        elif kind in ("post.created", "post.delivered", "post.withheld", "inbox.read"):
+            _post(sections, memory, record, attrs)
+        elif isinstance(kind, str) and kind.startswith("lesson."):
+            _lesson(sections, memory, record, attrs)
+        elif kind == "box.denied":
+            rule = str(attrs.get("krewkal.box.rule") or attrs.get("krewkal.box.cause") or "box")
+            sections["box"].item(rule, f"blocked by the Box sandbox ({rule})").add(record)
+    return sections, flagged, memory
+
+
+def _count(sections: dict[str, Section], section_id: str, key: str) -> int:
+    found = sections[section_id].items.get(key)
+    return len(found.record_ids) if found is not None else 0
+
+
+def memory_summary(sections: dict[str, Section], memory: Memory) -> dict[str, Any]:
+    """The ``memory`` object of the report: plain totals for the shared-memory section."""
+    withheld = sections["withheld"]
+    return {
+        "posts_shared": _count(sections, "board", "shared"),
+        "authors": len(memory.authors),
+        "posts_delivered": _count(sections, "board", "delivered"),
+        "readers": len(memory.readers),
+        "inbox_reads": _count(sections, "board", "inbox_reads"),
+        "withheld_markers_delivered": _count(sections, "board", "markers"),
+        "posts_withheld": withheld.count,
+        "withheld_by_reason": {k: len(i.record_ids) for k, i in sorted(withheld.items.items())},
+        "secrets_kept_out": memory.secrets,
+        "items_with_secrets": sections["secrets"].count,
+        "lessons_proposed": _count(sections, "lessons", "proposed"),
+        "lessons_approved": _count(sections, "lessons", "approved"),
+        "lessons_rejected": _count(sections, "lessons", "rejected"),
+        "lesson_recalls": _count(sections, "lessons", "recalls"),
+        "lessons_handed_out": memory.lessons_handed_out,
+        "copies_tracked": _count(sections, "board", "copies"),
+        "max_copy_depth": memory.max_copy_depth,
+        "drift_alerts_on_posts": len(memory.drift_on_posts),
+    }
 
 
 def build_report(  # noqa: PLR0913 - keyword-only filters
@@ -297,7 +472,7 @@ def build_report(  # noqa: PLR0913 - keyword-only filters
         return since <= record_time(record) < until
 
     kept = [r for r in view.records if keep(r)]
-    sections, flagged = collect(kept, lambda _r: True)
+    sections, flagged, memory = collect_all(kept, lambda _r: True)
     usage = cost_section(kept, flagged)
     doc: dict[str, Any] = {
         "schema": SCHEMA,
@@ -306,6 +481,7 @@ def build_report(  # noqa: PLR0913 - keyword-only filters
         "filters": {"run_id": run_id},
         "chain": view.summary(),
         "runs_seen": sorted({str(r["run_id"]) for r in kept if r.get("type") == "run.started"}),
+        "memory": memory_summary(sections, memory),
         "sections": [s.to_json() for s in sections.values()],
         "usage": usage,
     }
@@ -327,12 +503,69 @@ def _item_count(doc: dict[str, Any], section_id: str, key: str) -> int:
     return 0
 
 
-def _plural(n: int, word: str) -> str:
-    return f"{n} {word}" if n == 1 else f"{n} {word}s"
+def _plural(n: int, word: str, many: str | None = None) -> str:
+    return f"{n} {word}" if n == 1 else f"{n} {many or word + 's'}"
 
 
-def headline(doc: dict[str, Any]) -> list[str]:  # noqa: PLR0912 - one sentence per fact
-    """Plain sentences for the top of the report. Only facts with a nonzero count."""
+def memory_lines(doc: dict[str, Any]) -> list[str]:
+    """Plain sentences about shared memory. Only facts with a nonzero count."""
+    mem = doc["memory"]
+    lines: list[str] = []
+    if mem["posts_shared"]:
+        lines.append(
+            f"Agents shared {_plural(mem['posts_shared'], 'post')} on the board "
+            f"({_plural(mem['authors'], 'author')})."
+        )
+    if mem["inbox_reads"] or mem["posts_delivered"]:
+        lines.append(
+            f"{_plural(mem['readers'], 'agent')} read other agents' posts: "
+            f"{_plural(mem['posts_delivered'], 'post')} delivered in "
+            f"{_plural(mem['inbox_reads'], 'inbox check')}."
+        )
+    if mem["posts_withheld"]:
+        why = ", ".join(
+            f"{WITHHELD_LABELS.get(k, k)}: {v}" for k, v in mem["withheld_by_reason"].items()
+        )
+        markers = mem["withheld_markers_delivered"]
+        lines.append(
+            f"{_plural(mem['posts_withheld'], 'post')} withheld from other agents (by {why})"
+            + (
+                f"; readers got {_plural(markers, 'withheld marker')} and never the text."
+                if markers
+                else "."
+            )
+        )
+    if mem["secrets_kept_out"]:
+        lines.append(
+            f"{_plural(mem['secrets_kept_out'], 'secret')} kept out of "
+            f"{_plural(mem['items_with_secrets'], 'post or lesson', 'posts or lessons')}."
+        )
+    lesson_counts = (
+        mem["lessons_proposed"],
+        mem["lessons_approved"],
+        mem["lessons_rejected"],
+        mem["lesson_recalls"],
+    )
+    if any(lesson_counts):
+        lines.append(
+            f"Lessons: {mem['lessons_proposed']} proposed by agents, "
+            f"{mem['lessons_approved']} approved and {mem['lessons_rejected']} rejected by a "
+            f"person; agents recalled lessons {_plural(mem['lesson_recalls'], 'time')} and "
+            f"got {_plural(mem['lessons_handed_out'], 'approved lesson')}."
+        )
+    if mem["copies_tracked"]:
+        lines.append(
+            f"{_plural(mem['copies_tracked'], 'post')} near-copied another agent's post "
+            f"(longest copy chain: {mem['max_copy_depth']})."
+        )
+    return lines
+
+
+def headline(doc: dict[str, Any]) -> list[str]:
+    """Plain sentences for the top of the report: shared memory first, then safety.
+
+    Only facts with a nonzero count.
+    """
     lines: list[str] = []
     chain = doc["chain"]
     if chain["verify"] == "fail":
@@ -341,6 +574,7 @@ def headline(doc: dict[str, Any]) -> list[str]:  # noqa: PLR0912 - one sentence 
             f"{chain['records_excluded']} records after the first failure are not counted. "
             "Run 'krewkal verify --local' for details."
         )
+    lines += memory_lines(doc)
     blocked = int(_section(doc, "blocked")["count"])
     if blocked:
         lines.append(f"KrewKal blocked {_plural(blocked, 'tool call')}.")
@@ -349,6 +583,12 @@ def headline(doc: dict[str, Any]) -> list[str]:  # noqa: PLR0912 - one sentence 
         lines.append(
             f"Rules in shadow mode would have blocked {_plural(shadow, 'more call')}; "
             "they were allowed and recorded."
+        )
+    drift_alerts = int(_section(doc, "drift")["count"])
+    if drift_alerts:
+        on_posts = doc["memory"]["drift_alerts_on_posts"]
+        lines.append(
+            f"Drift rules fired {_plural(drift_alerts, 'time')} ({on_posts} on board posts)."
         )
     runs = _section(doc, "runs")
     drift = sum(i["count"] for i in runs["items"] if i["key"].endswith("drift_threshold"))
@@ -363,19 +603,6 @@ def headline(doc: dict[str, Any]) -> list[str]:  # noqa: PLR0912 - one sentence 
     asked = _item_count(doc, "approvals", "asked")
     if asked:
         lines.append(f"{_plural(asked, 'call')} waited for a person to approve.")
-    withheld = _section(doc, "withheld")["count"]
-    if withheld:
-        lines.append(f"{_plural(withheld, 'post')} withheld from other agents.")
-    secrets = _section(doc, "secrets")["count"]
-    if secrets:
-        lines.append(f"Secrets were kept out of {_plural(secrets, 'post or lesson')}.")
-    approved = _item_count(doc, "lessons", "approved")
-    used = _item_count(doc, "lessons", "used")
-    if approved or used:
-        lines.append(
-            f"{_plural(approved, 'lesson')} approved; approved lessons were recalled "
-            f"{_plural(used, 'time')}."
-        )
     total = doc["usage"]["total"]
     if total["record_ids"]:
         spent = format_usd(int(total["cost_usd_micros"]))
@@ -389,10 +616,16 @@ def headline(doc: dict[str, Any]) -> list[str]:  # noqa: PLR0912 - one sentence 
             )
     if not lines:
         lines.append(
-            "Nothing to report for this period: no blocked calls, pauses, caps, withheld "
-            "posts or recorded usage."
+            "Nothing to report for this period: no shared posts or lessons, blocked calls, "
+            "pauses, caps or recorded usage."
         )
     return lines
+
+
+def _item_lines(section_id: str, item: dict[str, Any]) -> list[str]:
+    detail = ", ".join(f"{k}: {v}" for k, v in item["detail"].items() if k)
+    extra = f" [{detail}]" if detail and section_id not in ("runs", "caps") else ""
+    return [f"  {item['count']:>4}  {item['label']}{extra}", f"        records: {_ids(item)}"]
 
 
 def _ids(item: dict[str, Any]) -> str:
@@ -413,15 +646,17 @@ def render_text(doc: dict[str, Any]) -> str:
         "",
     ]
     out += [f"  {line}" for line in doc["headline"]]
-    for section in doc["sections"]:
-        if not section["count"]:
+    for group, title in (("memory", "SHARED MEMORY"), ("safety", "SAFETY")):
+        shown = [s for s in doc["sections"] if s.get("group") == group and s["count"]]
+        if not shown:
             continue
-        out += ["", f"{section['title']} ({section['count']})"]
-        for item in section["items"]:
-            detail = ", ".join(f"{k} {v}" for k, v in item["detail"].items() if k)
-            extra = f" [{detail}]" if detail and section["id"] not in ("runs", "caps") else ""
-            out.append(f"  {item['count']:>4}  {item['label']}{extra}")
-            out.append(f"        records: {_ids(item)}")
+        out += ["", title]
+        for section in shown:
+            # Memory sections mix record kinds, so their total is not shown.
+            count = f" ({section['count']})" if group == "safety" else ""
+            out += ["", f"{section['title']}{count}"]
+            for item in section["items"]:
+                out += _item_lines(section["id"], item)
     usage = doc["usage"]
     if usage["total"]["record_ids"]:
         out += ["", "Spend by run (estimate at Claude API list prices; not a bill)"]
@@ -450,7 +685,10 @@ __all__ = [
     "SCHEMA",
     "build_report",
     "collect",
+    "collect_all",
     "headline",
+    "memory_lines",
+    "memory_summary",
     "parse_since",
     "render_text",
     "rule_label",
