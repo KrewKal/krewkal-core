@@ -1,4 +1,4 @@
-"""Approved lessons reach the next run's sessions without a recall (ADR 0023).
+"""Approved lessons reach the next run's sessions without a recall (ADR 0024).
 
 Real processes only, in a temporary HOME: the CLI, the daemon, ``krewkal mcp`` servers
 and the hook shim run as separate processes, as in ``test_memory_report.py``.

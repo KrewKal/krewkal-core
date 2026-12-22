@@ -1,4 +1,4 @@
-"""Approved lessons in session context (mcp-tools.md section 5.1, ADR 0023).
+"""Approved lessons in session context (mcp-tools.md section 5.1, ADR 0024).
 
 Agents rarely call ``recall`` on their own, so the daemon also hands approved lessons to
 each new session and subagent through the tools' context hooks (``hook.context``,

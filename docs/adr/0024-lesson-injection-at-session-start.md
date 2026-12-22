@@ -1,4 +1,4 @@
-# 23. Lesson injection at session start
+# 24. Lesson injection at session start
 
 Date: 2026-12-23
 

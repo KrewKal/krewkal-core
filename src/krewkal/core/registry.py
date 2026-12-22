@@ -25,7 +25,7 @@ from krewkal.roi.handlers import ROI_HANDLERS
 
 HandlerMap = Mapping[str, Callable[..., Any]]
 
-#: Text added to ``hook.context`` for an active run, in this order (ADR 0023).
+#: Text added to ``hook.context`` for an active run, in this order (ADR 0024).
 CONTEXT_PROVIDERS: tuple[ContextProvider, ...] = (lesson_context,)
 
 
