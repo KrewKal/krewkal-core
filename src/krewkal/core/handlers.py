@@ -205,6 +205,7 @@ def _rule_ctx(daemon: Daemon, run: Run) -> RuleContext:
         scope_write=tuple(stored.get("scope_write") or ("**",)),
         egress=tuple(stored.get("egress") or ()),
         freeze=bool(stored.get("freeze", False)),
+        scope_scratch=tuple(stored.get("scope_scratch") or ()),
     )
 
 
@@ -218,7 +219,8 @@ def _monitor(daemon: Daemon, run: Run) -> drift.DriftMonitor:
         task = drift.TaskContext(
             task_id=run.task.task_id,
             task_text=str(stored.get("task_text", "")),
-            scope_write=tuple(stored.get("scope_write") or ("**",)),
+            scope_write=tuple(stored.get("scope_write") or ("**",))
+            + tuple(stored.get("scope_scratch") or ()),
             reference_paths=tuple(stored.get("reference_paths") or ()),
             max_posts_total=caps.max_posts_total,
             max_posts_per_agent=caps.max_posts_per_agent,

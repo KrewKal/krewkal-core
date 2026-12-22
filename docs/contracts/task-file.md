@@ -40,7 +40,7 @@ Any file whose name ends in `.sop.md`, using the sections in agent-sop's `spec/a
 2. Otherwise, if the first level-1 heading starts with `# Task:`, the format is `code_task`.
 3. Otherwise `run start` fails with `task_invalid` and a message naming the two formats and the required sections.
 
-A missing required section fails with `task_invalid` and names every missing section. Section names match exactly after trimming trailing spaces; the comparison is case-sensitive.
+A missing required section fails with `task_invalid` and names every missing section, both in `problems` and in the error message the CLI prints. Section names match exactly after trimming trailing spaces; the comparison is case-sensitive.
 
 ## 2. Front matter
 
@@ -52,6 +52,7 @@ krewkal:
   version: 1
   scope:
     write: ["src/validators/**", "tests/validators/**"]
+    scratch: ["build/review/**"]
   freeze: false
   egress: ["pypi.org", "files.pythonhosted.org"]
   channels: ["board"]
@@ -63,13 +64,22 @@ krewkal:
 # Task: Create Email Validator Function
 
 ## Description
-...
+Create a function that checks whether a string is a valid email address.
+
+## Technical Requirements
+1. Accept a string and return a boolean.
+
+## Acceptance Criteria
+1. "user@example.com" returns true; "user@" returns false.
 ```
+
+`## Description`, `## Technical Requirements` and `## Acceptance Criteria` are required in every code task (section 1.1). Without them `run start` fails with `task_invalid`, and the message names each missing section, for example `the task file is not valid: missing section: Description; missing section: Technical Requirements (a code_task task file needs ## Description, ## Technical Requirements, ## Acceptance Criteria)`.
 
 | Field | Type | Meaning | Default when missing |
 |---|---|---|---|
 | `version` | `1` | format version; required if `krewkal` is present | none |
 | `scope.write` | list of workspace-relative globs | paths agents may create, change or delete. Writes elsewhere hit `builtin.scope` | `policy.defaults.scope.write` (default `["**"]`) |
+| `scope.scratch` | list of workspace-relative globs, at most 16 | extra paths agents may write for scratch output (fresh clones, mutated copies, generated checks), allowed in addition to `scope.write`. Each glob must lie inside the policy's `defaults.scope.write` or `defaults.scope.scratch`. The `builtin.scope` deny message names these globs. The system temporary directory is never a default | `policy.defaults.scope.scratch` (default `[]`) |
 | `freeze` | bool | `true` turns on `builtin.freeze`: destructive commands (recursive deletes, `DROP`, `TRUNCATE`, migration commands, `git push --force`, `git reset --hard`, `git clean`) are denied in enforce mode | `policy.defaults.freeze` (default `false`) |
 | `egress` | list of host patterns | hosts agents may reach through hooked network tools and recognised commands | `policy.defaults.egress` (default empty: no egress) |
 | `channels` | subset of `board`, `claude_send_message` | sanctioned agent-to-agent channels; `board` is always allowed | `["board"]` |

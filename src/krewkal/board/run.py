@@ -427,8 +427,14 @@ def count_call(run: Run, member: Member | None, kind: CallKind) -> Run:
 
 
 def can_join(run: Run) -> bool:
-    """True while memberships are below ``max_agents``."""
-    return run.counters.agents < run.caps.max_agents
+    """True while active memberships are below ``max_agents``.
+
+    A membership revoked by ``agent.leave`` (its session ended) frees its place, so
+    agents that run one after another do not use up the cap (ADR 0022).
+    ``counters.agents`` still counts every membership ever added.
+    """
+    active = sum(1 for m in run.members if m.status == "active")
+    return active < run.caps.max_agents
 
 
 def add_member(run: Run, member: Member) -> Run:

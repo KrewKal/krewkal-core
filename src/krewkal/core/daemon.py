@@ -128,6 +128,7 @@ METHODS: Mapping[str, MethodSpec] = {
         _spec("hook.decide", "shim,sdk", "optional"),
         _spec("hook.context", "shim"),
         _spec("agent.register", _AGENT),
+        _spec("agent.leave", _AGENT, "yes"),
         _spec("run.start", _ADMIN),
         _spec("run.status", "all", "optional"),
         _spec("run.pause", "cli,console,mcp,sdk", "optional"),
@@ -252,6 +253,15 @@ def _h_register(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
     }
 
 
+def _h_leave(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
+    """The caller's session is done: revoke its membership and tokens (run.md 5)."""
+    if ctx.token is None:
+        raise ApiError("token_invalid", "this method needs an agent token")
+    run, member = daemon.runs.authenticate(ctx.token)
+    daemon.runs.revoke_member(run.run_id, member.agent_ref)
+    return {"agent_ref": member.agent_ref, "status": "revoked"}
+
+
 def _h_start(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
     via: Literal["cli", "console"] = "console" if ctx.client_kind == "console" else "cli"
     run = daemon.runs.start(
@@ -318,6 +328,7 @@ def _h_end(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
 CORE_HANDLERS: Mapping[str, Handler] = {
     "daemon.health": _h_health,
     "agent.register": _h_register,
+    "agent.leave": _h_leave,
     "run.start": _h_start,
     "run.status": _h_status,
     "run.pause": _h_pause,

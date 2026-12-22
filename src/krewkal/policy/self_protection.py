@@ -7,7 +7,11 @@
 - shell calls to ``krewkal`` admin commands (start, resume, end, approve, policy apply,
   connect, disconnect, uninstall, judge, box, init, doctor --fix, recorder key and anchor
   changes, unscrubbed export);
-- shell commands that name a protected path together with a writing command;
+- shell commands that name a protected path together with a writing command (redirects
+  to ``/dev/null``, ``/dev/stdout``, ``/dev/stderr`` and ``2>&1`` are not writes);
+- reads of ``$KREWKAL_HOME`` (its store, recorder and run files), by file tools and by
+  shell commands that name it. The workspace ``.krewkal/policy.yml`` stays readable: it
+  is part of the repository and tells agents the rules that govern them;
 - shell commands that stop the daemon and touch tool settings in one call (X3);
 - anything that sets ``disableAllHooks`` (X6).
 
@@ -77,6 +81,13 @@ _SHELL_WRITES = re.compile(
     r"|\binstall\b|\brsync\b|\bunlink\b|\bshred\b|\bpatch\b|\bgit\s+(checkout|restore|apply)"
     r"|\bed\b|\bex\b|\bvim?\b|\bnano\b|\bemacs\b|\bopen\b|\bdefaults\s+write)"
 )
+# Redirects that write nothing an agent could tamper with: output thrown away or duplicated
+# onto another stream.
+_SINK_REDIRECT = re.compile(
+    r"(?:\d|&)?>>?\|?\s*(?:/dev/(?:null|stdout|stderr|tty)|&\s*\d|&-)(?=[\s;&|)`]|$)"
+)
+_HOME_OPTION = re.compile(r"--home(?:\s+|=)\S+")
+_HOME_VAR = re.compile(r"\$\{?KREWKAL_HOME\b")
 _SHELL_STOPS = re.compile(
     r"\b(pkill|kill|killall|launchctl\s+(unload|bootout|stop|remove|disable)"
     r"|systemctl\s+(--user\s+)?(stop|disable|mask|kill))\b"
@@ -240,7 +251,7 @@ def _admin_name(words: list[str]) -> str | None:  # noqa: PLR0911
     return None
 
 
-def shell_violation(command: str) -> str | None:
+def shell_violation(command: str, places: Places | None = None) -> str | None:
     """Why a shell command breaks self-protection, or ``None``."""
     if _DISABLE_HOOKS.search(command):
         return "sets disableAllHooks"
@@ -252,9 +263,32 @@ def shell_violation(command: str) -> str | None:
     ):
         return "stops the daemon or edits tool settings in one call"
     without_kill = _SHELL_KILL_FILE.sub(" ", command)
-    if _SHELL_PROTECTED.search(without_kill) and _SHELL_WRITES.search(without_kill):
+    without_sinks = _SINK_REDIRECT.sub(" ", without_kill)
+    if _SHELL_PROTECTED.search(without_sinks) and _SHELL_WRITES.search(without_sinks):
         return "writes to a protected KrewKal or tool settings path"
+    if places is not None and _names_home(without_kill, places):
+        return "reads KrewKal's home directory"
     return None
+
+
+def _names_home(command: str, places: Places) -> bool:
+    """The command names ``$KREWKAL_HOME`` or a path inside it. Kill files are removed
+    by the caller; the value of a ``krewkal --home`` option is ignored."""
+    text = _HOME_OPTION.sub(" ", command)
+    if _HOME_VAR.search(text):
+        return True
+    home = places.krewkal_home.rstrip("/")
+    forms = {home}
+    user_home = places.user_home.rstrip("/")
+    if home != user_home and _under(home, user_home):
+        rel = home[len(user_home) + 1 :]
+        forms |= {f"~/{rel}", f"$HOME/{rel}", f"${{HOME}}/{rel}"}
+    for form in forms:
+        for found in re.finditer(re.escape(form), text):
+            end = found.end()
+            if end == len(text) or text[end] in "/ \t\n;&|)'\"`*":
+                return True
+    return False
 
 
 def check(  # noqa: PLR0911
@@ -264,7 +298,7 @@ def check(  # noqa: PLR0911
     if tool_name == "shell":
         command = tool_input.get("command")
         if isinstance(command, str):
-            detail = shell_violation(command)
+            detail = shell_violation(command, places)
             if detail:
                 return SELF_PROTECTION, detail
         return None
@@ -276,6 +310,10 @@ def check(  # noqa: PLR0911
                 return TEAM_INBOX, "writes to a team inbox"
         if any(_DISABLE_HOOKS.search(s) for s in _strings(dict(tool_input))):
             return SELF_PROTECTION, "sets disableAllHooks"
+    if tool_name == "file_read":
+        for target in write_targets(tool_input, cwd, places.user_home):
+            if _under(target, places.krewkal_home) and not is_kill_file(target, places):
+                return SELF_PROTECTION, "reads KrewKal's home directory"
     if tool_name in ("mcp", "other") and any(
         _DISABLE_HOOKS.search(s) for s in _strings(dict(tool_input))
     ):

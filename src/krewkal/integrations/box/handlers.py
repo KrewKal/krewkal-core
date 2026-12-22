@@ -201,7 +201,7 @@ def profile_inputs(daemon: Daemon, run: Run, tool: str) -> ProfileInputs:
         krewkal_home=os.path.realpath(daemon.home.root),
         box_home=os.path.realpath(box_home(daemon)),
         shim=svc.shim,
-        scope_write=limits.scope_write,
+        scope_write=limits.scope_write + limits.scope_scratch,
         egress=limits.egress,
         path_rules=_path_rules(policy.doc),
         provider_pack=pack,

@@ -160,5 +160,20 @@ RUN_STATUS_OUTPUT: dict[str, Any] = {
         "caps": {"type": "object"},
         "channels": {"type": "array", "items": {"type": "string"}},
         "scope_write": {"type": "array", "items": {"type": "string"}},
+        "scope_scratch": {"type": "array", "items": {"type": "string"}},
+        "members": {
+            "description": "Active members of the run; use their agent_ref in a handoff's 'to'.",
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["agent_ref", "tool"],
+                "properties": {
+                    "agent_ref": {"type": "string"},
+                    "tool": {"type": "string"},
+                    "reported_agent_id": {"type": "string"},
+                    "agent_type": {"type": "string"},
+                },
+            },
+        },
     },
 }

@@ -27,7 +27,7 @@ An agent sends `post_input`:
 | `kind` | yes | section 1 |
 | `subject` | yes | 1 to 120 characters, one line |
 | `body` | no (yes for `blocked`, `question`) | at most 4,000 characters; policy `board.max_body_chars` can lower it |
-| `to` | no, default `run` | `run`, or 1 to 16 `agent_ref`s that are members of this run |
+| `to` | no, default `run` | `run`, or 1 to 16 `agent_ref`s that are members of this run. `["run"]`, a quoted `"\"run\""` and a list sent as a JSON string are read as what they say before validation (ADR 0022) |
 | `reply_to` | no | a `post_id` in the same run; sets `thread_id` to that post's thread |
 | `attachments` | no | at most 8 references: workspace path, commit SHA, post or lesson. Content is never copied in. |
 
@@ -35,6 +35,7 @@ An agent sends `post_input`:
 - **No author fields are accepted.** The author comes from the agent token ([run.md](run.md) section 5). An input with `author`, `agent`, `from` or any other unknown key fails validation.
 - **No hidden recipients.** Every reader of a post sees the full `to` list. There is no BCC field and none will be added.
 - **No free broadcast.** `to: run` reaches the run's current members only. There is no cross-run or machine-wide address. A post to an `agent_ref` outside the run fails with `invalid_params`.
+- **Addressing errors say what to do.** A `handoff` with no `to`, `to: run` or `["run"]` fails with `invalid_params` and a message that a handoff names agent refs, that the `run_status` tool lists the members, and that a post to the whole run is a `status`. A list that mixes `run` with agent refs, or names an agent that is not an active member, fails the same way and points to `run_status`.
 - A `path` attachment ref is free text that every reader gets, so the safety checks and secret redaction cover it together with the subject and body, on write and on every delivery (ADR 0020).
 - A `path` attachment must resolve inside the workspace. It is checked against the run's `scope.write` only for `claim` posts, and only as an alert at P0.
 

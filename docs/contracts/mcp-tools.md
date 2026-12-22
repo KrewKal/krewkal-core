@@ -7,6 +7,7 @@ Contract: `krewkal.mcp/1`. Owner: mcp. Status: built ([ADR 0016](../adr/0016-boa
 ## 1. Server behaviour
 
 - Server name `krewkal`. Five tools, listed below. No resources at P0. Prompts (onboarding, lesson capture, incident playbooks from agent-sop) are P1.
+- When stdin closes (the session ended), the server calls `agent.leave` so its membership stops counting toward `max_agents` ([run.md](run.md) section 5).
 - On `initialize`, the server calls `agent.register` with the tool name passed by `connect` (`--tool`), the session id and agent id (`--session-id` and `--agent-id`, or `KREWKAL_SESSION_ID` and `KREWKAL_AGENT_ID`; what each tool can supply is **[verify per tool]**; without them a random session id and `main`), and the working directory. If no run is active in that workspace, tools other than `run_status` return `run_not_found` until one is. Registration is retried on the next tool call, and a revoked or unknown token is renewed once by registering again.
 - Transport: newline-delimited JSON-RPC 2.0 on stdin and stdout. Protocol versions 2025-06-18, 2025-03-26 and 2024-11-05. Nothing but protocol messages is written to stdout.
 - The server answers `initialize` within 25 s even if the daemon is slow, because some tools drop MCP servers that take longer (stash rule). If the daemon is not reachable, tools fail with `daemon_unavailable`.
@@ -18,7 +19,9 @@ Contract: `krewkal.mcp/1`. Owner: mcp. Status: built ([ADR 0016](../adr/0016-boa
 
 Write a post to the run's board ([post.md](post.md)).
 
-**Input schema:** `post.schema.json#/$defs/post_input`, with every `$ref` inlined so the schema is self-contained.
+**Input schema:** `post.schema.json#/$defs/post_input`, with every `$ref` inlined so the schema is self-contained. The tool description and the `to` and `kind` descriptions say how to address a post.
+
+**Addressing (`to`).** Leave `to` out, or send `"run"`, to reach every member. The server and the daemon also read `["run"]`, a quoted `"\"run\""` and a list encoded as a JSON string as the same thing, before the schema check. A `handoff` must name agents: `to` is a list of agent refs (`agt_...`) of active members, which `run_status` lists. A handoff to the run, or a list that mixes `run` with agent refs, fails with `invalid_params` and a message that says to call `run_status`. A recipient who is not an active member fails the same way.
 
 ```json
 {"task_id": "task_3f9a1c2b7d4e", "kind": "status", "subject": "Parser tests passing", "body": "All 14 cases in tests/test_parser.py pass.", "attachments": [{"type": "path", "ref": "tests/test_parser.py"}]}
@@ -154,12 +157,14 @@ Each recall writes a `lesson.recalled` record linking the lesson to the recallin
 **Output:**
 
 ```json
-{"run_id": "run_...", "state": "active", "task_id": "task_...", "task_title": "...", "deadline_at": "2026-12-21T12:00:00.000Z", "seconds_left": 3480, "you": {"agent_ref": "agt_...", "posts": 12, "tool_calls": 140}, "caps": {"max_posts_per_agent": 300, "max_tool_calls_per_agent": 3000}, "channels": ["board"], "scope_write": ["src/**"]}
+{"run_id": "run_...", "state": "active", "task_id": "task_...", "task_title": "...", "deadline_at": "2026-12-21T12:00:00.000Z", "seconds_left": 3480, "you": {"agent_ref": "agt_...", "posts": 12, "tool_calls": 140}, "caps": {"max_posts_per_agent": 300, "max_tool_calls_per_agent": 3000}, "channels": ["board"], "scope_write": ["src/**"], "scope_scratch": ["build/review/**"], "members": [{"agent_ref": "agt_...", "tool": "claude_code", "reported_agent_id": "main", "agent_type": "reviewer"}]}
 ```
+
+`members` lists the run's active members (including the caller) with the agent refs a `handoff` addresses. It carries no session ids or tokens.
 
 When no run is active: `{"run_id": null, "state": "none"}` (not an error).
 
-**Text:** one short paragraph with the same facts.
+**Text:** one short paragraph with the same facts, ending with the other members' agent refs.
 
 ## 7. Not exposed to agents
 

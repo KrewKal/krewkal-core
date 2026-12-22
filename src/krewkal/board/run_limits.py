@@ -9,7 +9,8 @@ agent or a repository author controls, so the merge is monotonic:
 3. The task **front matter** may choose any value up to the limits (task-file.md section
    2.1); values above are lowered and the start prompt says so. ``egress`` hosts must be
    covered by the policy's ``egress.permitted`` list or the start fails. ``scope.write``
-   must lie inside the policy's default scope. ``freeze`` can only be turned on.
+   must lie inside the policy's default scope; so must ``scope.scratch`` (extra write
+   globs for scratch output, default empty). ``freeze`` can only be turned on.
 4. Anything the merge cannot prove is narrower is refused (``task_invalid``) or listed in
    ``widenings``, which the human-presence prompt for ``run start`` shows. The prompt's
    request hash covers the task file hash, so the person approves this exact file.
@@ -71,6 +72,7 @@ class ResolvedLimits:
     scope_write: tuple[str, ...]
     freeze: bool
     channels: tuple[str, ...]
+    scope_scratch: tuple[str, ...] = field(default=())
     notes: tuple[str, ...] = field(default=())
     widenings: tuple[str, ...] = field(default=())
 
@@ -225,6 +227,28 @@ def _resolve_scope(
     return scope
 
 
+def _resolve_scratch(
+    policy: Mapping[str, Any], task: Mapping[str, Any], problems: list[str]
+) -> list[str]:
+    """Scratch globs: the task's, else the policy's ``defaults.scope.scratch``, else none.
+
+    Scratch globs are extra write globs, so a task's must lie inside the policy's default
+    write scope or its scratch list, like ``scope.write``. The system temporary directory
+    is never added by default.
+    """
+    policy_scope = [str(g) for g in (_get(policy, "defaults", "scope", "write") or ["**"])]
+    policy_scratch = [str(g) for g in (_get(policy, "defaults", "scope", "scratch") or [])]
+    task_scratch = _get(task, "scope", "scratch")
+    if not isinstance(task_scratch, list):
+        return policy_scratch
+    scratch = [str(g) for g in task_scratch]
+    bound = [*policy_scope, *policy_scratch]
+    for glob in scratch:
+        if not any(glob_within(glob, allowed) for allowed in bound):
+            problems.append(f"scope.scratch glob {glob} is outside the policy's default scope")
+    return scratch
+
+
 def _resolve_channels(
     task: Mapping[str, Any], widenings: list[str], problems: list[str]
 ) -> list[str]:
@@ -260,6 +284,7 @@ def resolve_limits(
     deadline = _resolve_deadline(policy, task, notes)
     egress = _resolve_egress(policy, task, notes, problems)
     scope = _resolve_scope(policy, task, problems)
+    scratch = _resolve_scratch(policy, task, problems)
 
     # Freeze can only be turned on.
     policy_freeze = bool(_get(policy, "defaults", "freeze"))
@@ -278,6 +303,7 @@ def resolve_limits(
         scope_write=tuple(scope),
         freeze=freeze,
         channels=tuple(channels),
+        scope_scratch=tuple(scratch),
         notes=tuple(notes),
         widenings=tuple(widenings),
     )
