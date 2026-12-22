@@ -61,7 +61,7 @@ from krewkal.core.paths import KrewkalHome, check_private
 from krewkal.core.peercred import PeerCred, peer_credentials
 from krewkal.core.presence_gate import PresenceGate
 from krewkal.core.recorder_sink import RecorderSink, open_recorder
-from krewkal.core.registry import build_handlers
+from krewkal.core.registry import CONTEXT_PROVIDERS, build_handlers
 from krewkal.core.runs import Caller, RunManager
 from krewkal.core.seams import (
     DAEMON,
@@ -78,6 +78,8 @@ from krewkal.core.task_loader import DefaultTaskLoader
 from krewkal.judge.envguard import refused_variables
 from krewkal.policy.approvals import ApprovalStore
 from krewkal.roi.handlers import ROI_METHODS
+from krewkal.surfaces.handlers import SURFACE_METHODS
+from krewkal.surfaces.watcher import SurfaceWatcher
 
 log = logging.getLogger("krewkald")
 
@@ -175,6 +177,7 @@ METHODS: Mapping[str, MethodSpec] = {
         _spec("recorder.anchor_push", _ADMIN),
         _spec("recorder.anchor_status", _ADMIN),
         *(_spec(name, who) for name, who in ROI_METHODS),
+        *(_spec(name, who) for name, who in SURFACE_METHODS),
     )
 }
 
@@ -307,9 +310,22 @@ def _h_pause(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
     return daemon.runs.pause(run_id, _actor(daemon, ctx)).to_dict()
 
 
+def _summary(daemon: Daemon, run_id: str) -> dict[str, Any] | None:
+    """The end-of-run summary (surfaces.md section 2); never fails the call."""
+    if daemon.surfaces is None:
+        return None
+    try:
+        return daemon.surfaces.finish(run_id)
+    except Exception:
+        log.exception("run summary failed")
+        return None
+
+
 def _h_kill(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
     run_id = _target_run(daemon, params, ctx)
-    return daemon.runs.kill(run_id, _actor(daemon, ctx)).to_dict()
+    out = daemon.runs.kill(run_id, _actor(daemon, ctx)).to_dict()
+    out["summary"] = _summary(daemon, run_id)
+    return out
 
 
 def _h_resume(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
@@ -322,6 +338,7 @@ def _h_end(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
     run = daemon.runs.end(run_id, _actor(daemon, ctx), ctx.caller())
     out = run.to_dict()
     out["acceptance_check"] = run_ended(daemon, run)
+    out["summary"] = _summary(daemon, run_id)
     return out
 
 
@@ -431,7 +448,9 @@ class Daemon:
         self._use_recorder = use_recorder
         self._recorder: RecorderSink | None = None
         self.hook_state = HookState(
-            approvals=ApprovalStore(), user_home=user_home or os.path.expanduser("~")
+            approvals=ApprovalStore(),
+            user_home=user_home or os.path.expanduser("~"),
+            context_providers=CONTEXT_PROVIDERS,
         )
         self._presence_checker = presence or UnavailablePresence()
         self._task_loader = task_loader or DefaultTaskLoader()
@@ -452,6 +471,8 @@ class Daemon:
         self._pid_fd: int | None = None
         self.store: Store
         self.runs: RunManager
+        #: Run summaries, notifications and the status line state (krewkal.surfaces).
+        self.surfaces: SurfaceWatcher | None = None
 
     # -- extension ---------------------------------------------------------------------
 
@@ -547,6 +568,7 @@ class Daemon:
                 )
             self._load_config()
             self._check_judge_env()
+            self._start_surfaces()
             self.runs.check_heartbeat_gap()
             self.runs.tick()
             for name, path in (
@@ -571,6 +593,16 @@ class Daemon:
         timer.start()
         self._threads.append(timer)
 
+    def _start_surfaces(self) -> None:
+        """Count records for run summaries, notifications and the status line."""
+        watcher = SurfaceWatcher(self)
+        if self._use_recorder:
+            watcher.seed()
+        # Both built-in sinks call ``observer`` after each append (seams.py).
+        setattr(self.records, "observer", watcher.observe)  # noqa: B010
+        self.surfaces = watcher
+        watcher.write_state()
+
     def _timer(self) -> None:
         while not self._stop.wait(TICK_S):
             try:
@@ -580,6 +612,11 @@ class Daemon:
                     self._recorder.tick(run_active=active)
             except Exception:
                 log.exception("timer tick failed")
+            if self.surfaces is not None:
+                try:
+                    self.surfaces.tick()
+                except Exception:
+                    log.exception("surfaces tick failed")
 
     def request_stop(self) -> None:
         """Ask :meth:`wait` to return. Safe to call from a signal handler."""
@@ -605,6 +642,10 @@ class Daemon:
         if self._recorder is None:  # the recorder writes daemon.stopped when it closes
             with contextlib.suppress(Exception):
                 self.records.append("daemon.stopped", actor=DAEMON.to_dict(), attrs={})
+        if self.surfaces is not None:
+            with contextlib.suppress(Exception):
+                self.surfaces.tick()
+                self.surfaces.stop()
         self._close()
 
     def _close(self) -> None:

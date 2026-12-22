@@ -2,7 +2,7 @@
 
 Contract: `krewkal.run/1`. Schema: [`run.schema.json`](run.schema.json). Owner: core. Status: built (core and board run object).
 
-A run is one bounded piece of multi-agent work on one task file in one workspace. Every post, tool-call decision, lesson recall and record belongs to exactly one run. The daemon checks the run on every call.
+A run is one bounded piece of multi-agent work on one task file in one workspace. When the person gives no task file, `krewkal run start` writes a default one first ([task-file.md](task-file.md) section 7); the run is bound to it like any other. Every post, tool-call decision, lesson recall and record belongs to exactly one run. The daemon checks the run on every call.
 
 ## 1. Fields
 

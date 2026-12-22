@@ -18,6 +18,9 @@ from collections.abc import Sequence
 
 HOOK_COMMAND = "hook"
 MCP_COMMAND = "mcp"
+STATUSLINE_COMMAND = "statusline"
+#: Arguments that need the full parser: subcommands and help.
+STATUSLINE_PARSED = frozenset({"install", "remove", "show", "-h", "--help", "--print", "--json"})
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -28,6 +31,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         from krewkal.connectors.shim.main import main as shim_main  # noqa: PLC0415
 
         return shim_main(args[1:])
+    if args[:1] == [STATUSLINE_COMMAND] and not set(args[1:]) & STATUSLINE_PARSED:
+        # Claude Code runs this after every message: standard library only, no daemon call.
+        from krewkal.surfaces.statusline import main as statusline_main  # noqa: PLC0415
+
+        return statusline_main(args[1:])
     if args[:1] == [MCP_COMMAND] and not {"-h", "--help"} & set(args[1:2]):
         # The MCP server owns stdin and stdout; nothing else may print there.
         from krewkal.mcp.server import main as mcp_main  # noqa: PLC0415

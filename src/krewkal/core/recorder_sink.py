@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import hashlib
 import threading
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import Any
 
 from krewkal.core.keychain import Keychain
@@ -68,6 +68,9 @@ class RecorderSink:
     def __init__(self, recorder: Recorder) -> None:
         self.recorder = recorder
         self._lock = threading.Lock()
+        #: Called with each record after it is written, outside the lock (the daemon's
+        #: surfaces watcher). It must not raise.
+        self.observer: Callable[[object], None] | None = None
 
     def append(
         self,
@@ -85,7 +88,9 @@ class RecorderSink:
                 self.recorder.checkpoint("state_change")
             elif record_type in INCIDENT_TYPES:
                 self.recorder.checkpoint("incident")
-            return record
+        if self.observer is not None:
+            self.observer(record)
+        return record
 
     def head_seq(self) -> int:
         """Sequence number of the last record."""

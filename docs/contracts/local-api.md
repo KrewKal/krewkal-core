@@ -1,6 +1,6 @@
 # Local API
 
-Contract: `krewkal.local_api/1`. Owner: core. Status: built for `daemon.health`, `agent.register`, `agent.leave`, `run.*`, `hook.decide`, `hook.context`, `approval.list|grant|deny`, `policy.status|diff|apply` and `recorder.verify` ([ADR 0012](../adr/0012-phase-1-integration.md)), `post.create`, `inbox.read`, `lesson.*` and `board.read` ([ADR 0016](../adr/0016-board-inbox-lessons-and-mcp-server.md)), `connector.connect`, `connector.disconnect`, `doctor.fix` and `uninstall` ([ADR 0017](../adr/0017-connectors-and-install.md)), and `judge.*` and `box.*` ([ADR 0018](../adr/0018-box-and-judges.md)); the other methods answer `method_not_found` with `planned: true` until their owners register them. Design records: [ADR 0003](../adr/0003-local-daemon-and-unix-socket.md), [ADR 0006](../adr/0006-core-sockets-store-and-keys.md).
+Contract: `krewkal.local_api/1`. Owner: core. Status: built for `daemon.health`, `agent.register`, `agent.leave`, `run.*`, `hook.decide`, `hook.context`, `approval.list|grant|deny`, `policy.status|diff|apply` and `recorder.verify` ([ADR 0012](../adr/0012-phase-1-integration.md)), `post.create`, `inbox.read`, `lesson.*` and `board.read` ([ADR 0016](../adr/0016-board-inbox-lessons-and-mcp-server.md)), `connector.connect`, `connector.disconnect`, `doctor.fix` and `uninstall` ([ADR 0017](../adr/0017-connectors-and-install.md)), and `judge.*` and `box.*` ([ADR 0018](../adr/0018-box-and-judges.md)), and `surfaces.*` ([ADR 0025](../adr/0025-value-surfaces.md)); the other methods answer `method_not_found` with `planned: true` until their owners register them. Design records: [ADR 0003](../adr/0003-local-daemon-and-unix-socket.md), [ADR 0006](../adr/0006-core-sockets-store-and-keys.md).
 
 The daemon `krewkald` serves one API on two Unix domain sockets: a decision socket for agent-side clients and an admin socket for the person's tools ([ADR 0006](../adr/0006-core-sockets-store-and-keys.md), threat model X5). The hook shim, the MCP server, the CLI, the SDK adapter and the console's server side all use it. Nothing listens on a TCP port except the console on 127.0.0.1 ([cli.md](cli.md) `console`), and the console talks to the same daemon in-process.
 
@@ -31,15 +31,15 @@ The daemon `krewkald` serves one API on two Unix domain sockets: a decision sock
 |---|---|---|---|---|---|
 | `daemon.health` | all | no | no | none | `{status, uptime_s, chain_head_seq, runs_active}` |
 | `hook.decide` | shim, sdk | shim: no; sdk: yes | no | `{event, agent_token?}` (hook-event.schema.json) | decision.schema.json |
-| `hook.context` | shim | no | no | `{event}` | `{context: string}` (at most 9,000 characters; empty when nothing applies) |
+| `hook.context` | shim | no | no | `{event}` | `{context: string}` (at most 9,000 characters; empty when nothing applies). For an active run: the run line, a line asking agents to keep lessons and post findings, and approved lessons for the workspace ([mcp-tools.md](mcp-tools.md) section 5.1) |
 | `agent.register` | mcp, sdk | no | no | `{tool, session_id, reported_agent_id, agent_type?, model?, cwd}` | `{agent_ref, agent_token, run_id, task_id, scope_write, scope_scratch, channels}` |
 | `agent.leave` | mcp, sdk | yes | no | none | `{agent_ref, status: "revoked"}`; revokes the caller's own membership and tokens when its session ends, so it stops counting toward `max_agents` (ADR 0022) |
 | `run.start` | cli, console | no | yes | `{workspace, task_path}` | run.schema.json |
 | `run.status` | all | optional | no | `{run_id?, workspace?}` | run.schema.json |
 | `run.pause` | cli, console, mcp, sdk | optional | no | `{run_id, reason?}` | run |
-| `run.kill` | cli, console, mcp, sdk | optional | no | `{run_id, reason?}` | run |
+| `run.kill` | cli, console, mcp, sdk | optional | no | `{run_id, reason?}` | run, plus `summary` ([surfaces.md](surfaces.md) section 2, or null) |
 | `run.resume` | cli, console | no | yes | `{run_id}` | run |
-| `run.end` | cli, console | no | only for a paused run | `{run_id}` | run, plus `acceptance_check {advisory, passed, criteria, covered, message}` (policy.md section 7) |
+| `run.end` | cli, console | no | only for a paused run | `{run_id}` | run, plus `acceptance_check {advisory, passed, criteria, covered, message}` (policy.md section 7) and `summary` ([surfaces.md](surfaces.md) section 2, or null) |
 | `post.create` | mcp, sdk | yes | no | `{post: post_input}` | `{post_id, thread_id, scan, redacted}` |
 | `inbox.read` | mcp, sdk | yes | no | `{cursor?, limit?, thread_id?}` | `{items, next_cursor, more, text}`; `text` starts with the preamble ([mcp-tools.md](mcp-tools.md) section 3) |
 | `lesson.keep` | mcp, sdk | yes | no | `{lesson}` | `{lesson_id, status: "proposed", scan}` |
@@ -78,6 +78,10 @@ The daemon `krewkald` serves one API on two Unix domain sockets: a decision sock
 | `trial.start` | cli | no | yes (`policy_apply`) | `{workspace, days}` | the trial object ([report.md](report.md) section 6) |
 | `trial.status` | cli, console | no | no | `{workspace}` | `{workspace, trial, policy, policy_version}` |
 | `trial.end` | cli, console | no | no | `{workspace, reason?, rules_enforced?}` | the trial object |
+| `surfaces.status` | cli, console | no | no | none | notification settings and status line state ([surfaces.md](surfaces.md) section 6) |
+| `surfaces.configure` | cli | no | yes (`surfaces_change`) | `{notify?, notify_lessons?, run_summary?, quiet_hours?}` | the settings and `config_sha256` |
+| `surfaces.statusline` | cli | no | yes (not for `dry_run` or when nothing would change) | `{action: install\|remove, dry_run}` | `{status, changed, path, snippet}` |
+| `surfaces.notify_test` | cli | no | no | none | `{shown, reason}` |
 
 Rules:
 

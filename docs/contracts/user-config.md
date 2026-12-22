@@ -37,6 +37,11 @@ credential_ref = "keychain:krewkal/anchor"
 [presence]
 linux_fallback = "none"
 
+[surfaces]
+notify = true
+notify_lessons = false
+quiet_hours = "22:00-07:00"
+
 [box]
 aws_profile = "default"
 
@@ -49,6 +54,8 @@ claude_code = "@box/bedrock"
 ```
 
 `[box.options.<tool>]` sets Box profile options ([box.md](box.md) section 2); KrewKal's own hook and import options always win. `box.aws_profile` names the AWS profile for the Bedrock route; no AWS secret is stored. No daemon method writes the `[box]` keys yet, so they are written by hand. Because a hand edit cannot be trusted on its own, `box run` shows the provider pack and the options in its presence prompt, and the person approves them there for each run.
+
+`[surfaces]` ([surfaces.md](surfaces.md) section 6): `notify` (desktop notifications when a run needs a person, default false), `notify_lessons` (default false), `run_summary` (print the end-of-run summary, default true) and `quiet_hours` (`HH:MM-HH:MM`, local time). Written by `krewkal notify on|off|set` through `surfaces.configure` with presence. A hand-edited file turns notifications off until the file is restored or confirmed.
 
 The full example used by the tests is [`examples/user-config.valid.toml`](examples/user-config.valid.toml).
 

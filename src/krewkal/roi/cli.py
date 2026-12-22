@@ -32,6 +32,11 @@ def add_parsers(sub: Any, common: argparse.ArgumentParser) -> None:
     report.add_argument("--since", default="7d", help="7d, 24h, 30m, 2w or an ISO time")
     report.add_argument("--until", help="ISO time (default now)")
     report.add_argument("--run", dest="run_id", help="only this run")
+    report.add_argument(
+        "--summary",
+        action="store_true",
+        help="with --run: the short end-of-run summary instead of the full report",
+    )
 
     trial = sub.add_parser(
         "trial", help="run every rule in shadow mode for some days, then see what it caught"
@@ -65,6 +70,8 @@ def cmd_report(args: argparse.Namespace, home: KrewkalHome, out: Out) -> int:
     from krewkal.roi.report import build_report, parse_since, render_text  # noqa: PLC0415
 
     now = _now()
+    if args.summary:
+        return _summary(args, home, out)
     try:
         since = parse_since(args.since, now)
         until = parse_since(args.until, now) if args.until else now
@@ -74,6 +81,35 @@ def cmd_report(args: argparse.Namespace, home: KrewkalHome, out: Out) -> int:
     doc = build_report(home.root, since=since, until=until, run_id=args.run_id, now=now)
     out.result(doc, render_text(doc))
     return EXIT_FAILED if doc["chain"]["verify"] == "fail" else EXIT_OK
+
+
+def _summary(args: argparse.Namespace, home: KrewkalHome, out: Out) -> int:
+    """``krewkal report --run <id> --summary``: the run summary, rebuilt from the chain."""
+    from krewkal.recorder.ids import format_ts  # noqa: PLC0415
+    from krewkal.roi.chain import load_chain  # noqa: PLC0415
+    from krewkal.surfaces.summary import (  # noqa: PLC0415
+        render_summary,
+        summary_doc,
+        tally_from_records,
+    )
+
+    if not args.run_id:
+        out.error("invalid_params", "--summary needs --run <run_id>")
+        return EXIT_USAGE
+    view = load_chain(home.root)
+    tally, resolved = tally_from_records(view.records, args.run_id)
+    if not tally.records:
+        out.error("invalid_params", f"no records of {args.run_id} in the flight recorder")
+        return EXIT_FAILED
+    doc = summary_doc(tally, resolved, now_ts=format_ts(_now()))
+    doc["chain"] = view.summary()
+    text = render_summary(doc)
+    if view.status == "fail":
+        text = (
+            "Warning: the flight recorder does not verify; later records are not counted.\n" + text
+        )
+    out.result(doc, text)
+    return EXIT_FAILED if view.status == "fail" else EXIT_OK
 
 
 def _call(home: KrewkalHome, method: str, params: dict[str, Any], *, presence: bool = False) -> Any:

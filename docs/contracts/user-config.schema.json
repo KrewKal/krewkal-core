@@ -54,6 +54,17 @@
         }
       }
     },
+    "surfaces": {
+      "description": "Run summaries, desktop notifications and quiet hours (surfaces.md). Changed with 'krewkal notify', which needs presence.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "notify": {"type": "boolean", "default": false, "description": "Desktop notifications for runs paused or stopped by KrewKal and calls waiting for approval."},
+        "notify_lessons": {"type": "boolean", "default": false, "description": "Also notify when agents propose lessons (at most one an hour)."},
+        "run_summary": {"type": "boolean", "default": true, "description": "Print the end-of-run summary after 'krewkal run end' and 'run kill'."},
+        "quiet_hours": {"type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]$", "description": "Local HH:MM-HH:MM. Only paused or stopped runs notify inside it."}
+      }
+    },
     "box": {
       "type": "object",
       "additionalProperties": false,

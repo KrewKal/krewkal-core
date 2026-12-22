@@ -348,7 +348,12 @@ def _lesson(
     elif kind == "lesson.rejected":
         lessons.item("rejected", "lessons rejected by a person").add(record)
     elif kind == "lesson.recalled":
-        item = lessons.item("recalls", "times agents recalled approved lessons")
+        if attrs.get("krewkal.lesson.source") == "injection":
+            item = lessons.item(
+                "injections", "times KrewKal handed approved lessons to a new session"
+            )
+        else:
+            item = lessons.item("recalls", "times agents recalled approved lessons")
         ids = attrs.get("krewkal.lesson.ids")
         if isinstance(ids, list):
             # One record per recall call: the ids handed out.
@@ -389,17 +394,21 @@ def collect(
     return sections, flagged
 
 
-def collect_all(
-    records: Iterable[dict[str, Any]],
-    keep: Callable[[dict[str, Any]], bool],
-) -> tuple[dict[str, Section], dict[str, list[str]], Memory]:
-    """:func:`collect`, plus the shared-memory totals."""
-    sections = _new_sections()
-    memory = Memory()
-    flagged: dict[str, list[str]] = {}
-    for record in records:
-        if not keep(record):
-            continue
+class Collector:
+    """Counts records one at a time, so the daemon can keep a live tally per run.
+
+    :func:`collect_all` feeds a whole list; the run summary (``krewkal.surfaces``) feeds
+    records as the daemon writes them. Both give the same sections.
+    """
+
+    def __init__(self) -> None:
+        self.sections = _new_sections()
+        self.memory = Memory()
+        self.flagged: dict[str, list[str]] = {}
+
+    def add(self, record: dict[str, Any]) -> None:
+        """Count one record."""
+        sections, memory, flagged = self.sections, self.memory, self.flagged
         attrs = _attrs(record)
         kind = record.get("type")
         if kind == "decision":
@@ -419,7 +428,18 @@ def collect_all(
         elif kind == "box.denied":
             rule = str(attrs.get("krewkal.box.rule") or attrs.get("krewkal.box.cause") or "box")
             sections["box"].item(rule, f"blocked by the Box sandbox ({rule})").add(record)
-    return sections, flagged, memory
+
+
+def collect_all(
+    records: Iterable[dict[str, Any]],
+    keep: Callable[[dict[str, Any]], bool],
+) -> tuple[dict[str, Section], dict[str, list[str]], Memory]:
+    """:func:`collect`, plus the shared-memory totals."""
+    collector = Collector()
+    for record in records:
+        if keep(record):
+            collector.add(record)
+    return collector.sections, collector.flagged, collector.memory
 
 
 def _count(sections: dict[str, Section], section_id: str, key: str) -> int:
@@ -445,6 +465,7 @@ def memory_summary(sections: dict[str, Section], memory: Memory) -> dict[str, An
         "lessons_approved": _count(sections, "lessons", "approved"),
         "lessons_rejected": _count(sections, "lessons", "rejected"),
         "lesson_recalls": _count(sections, "lessons", "recalls"),
+        "lesson_injections": _count(sections, "lessons", "injections"),
         "lessons_handed_out": memory.lessons_handed_out,
         "copies_tracked": _count(sections, "board", "copies"),
         "max_copy_depth": memory.max_copy_depth,
@@ -545,12 +566,20 @@ def memory_lines(doc: dict[str, Any]) -> list[str]:
         mem["lessons_approved"],
         mem["lessons_rejected"],
         mem["lesson_recalls"],
+        mem.get("lesson_injections", 0),
     )
     if any(lesson_counts):
+        injected = mem.get("lesson_injections", 0)
+        given = (
+            f"KrewKal handed lessons to {_plural(injected, 'new session')}, and agents "
+            if injected
+            else "and "
+        )
         lines.append(
             f"Lessons: {mem['lessons_proposed']} proposed by agents, "
             f"{mem['lessons_approved']} approved and {mem['lessons_rejected']} rejected by a "
-            f"person; agents recalled lessons {_plural(mem['lesson_recalls'], 'time')} and "
+            f"person; agents recalled lessons {_plural(mem['lesson_recalls'], 'time')}"
+            f"{', ' if injected else ' '}{given}"
             f"got {_plural(mem['lessons_handed_out'], 'approved lesson')}."
         )
     if mem["copies_tracked"]:
@@ -683,6 +712,7 @@ def summarize_counts(doc: dict[str, Any]) -> dict[str, int]:
 
 __all__ = [
     "SCHEMA",
+    "Collector",
     "build_report",
     "collect",
     "collect_all",

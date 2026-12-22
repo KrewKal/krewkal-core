@@ -33,6 +33,7 @@
     "inbox_reads": 0,
     "items_with_secrets": 1,
     "lesson_recalls": 2,
+    "lesson_injections": 0,
     "lessons_approved": 1,
     "lessons_handed_out": 2,
     "lessons_proposed": 0,

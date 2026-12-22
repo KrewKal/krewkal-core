@@ -1,6 +1,6 @@
 # Releasing KrewKal
 
-The exact steps to publish a KrewKal release. Only the founder runs the steps marked **founder**: making the repository public, approving the PyPI upload and publishing the GitHub release. Nothing in CI publishes on its own. Design: [ADR 0023](adr/0023-release-pipeline.md).
+The exact steps to publish a KrewKal release. Only the founder runs the steps marked **founder**: making the repository public, approving the PyPI upload and publishing the GitHub release. Nothing in CI publishes on its own. Design: [ADR 0026](adr/0026-release-pipeline.md).
 
 What a release produces, from `.github/workflows/release.yml` on a `v*` tag:
 

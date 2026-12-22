@@ -1,6 +1,6 @@
 # CLI
 
-Contract: `krewkal` command line. Owner: cli. Status: partly built: `init` (with `--no-service`, `--insecure-file-keys`, `--no-connect` and `--tools`), `connect`, `disconnect`, `uninstall`, `run start|status|pause|kill|resume|end`, `policy status|diff|apply|check`, `approve`, `deny` (approvals and lessons), `board`, `verify`, `report`, `trial`, `doctor` (with the per-tool section and `--fix`), `hook`, `mcp`, `box profile|run|ingest` and `judge list|add|remove|set-key|test|decider install|serve|stop|status` ([ADR 0018](../adr/0018-box-and-judges.md)). The rest is planned. Integration decisions: [ADR 0012](../adr/0012-phase-1-integration.md); connectors: [ADR 0017](../adr/0017-connectors-and-install.md).
+Contract: `krewkal` command line. Owner: cli. Status: partly built: `init` (with `--no-service`, `--insecure-file-keys`, `--no-connect` and `--tools`), `connect`, `disconnect`, `uninstall`, `run start|status|pause|kill|resume|end` (`run start` without a task file writes a default task, [ADR 0023](../adr/0023-default-task-and-pinned-box-launcher.md)), `policy status|diff|apply|check`, `approve`, `deny` (approvals and lessons), `board`, `verify`, `report`, `trial`, `statusline`, `notify` ([ADR 0025](../adr/0025-value-surfaces.md)), `doctor` (with the per-tool section and `--fix`), `hook`, `mcp`, `box profile|run|ingest` and `judge list|add|remove|set-key|test|decider install|serve|stop|status` ([ADR 0018](../adr/0018-box-and-judges.md)). The rest is planned. Integration decisions: [ADR 0012](../adr/0012-phase-1-integration.md); connectors: [ADR 0017](../adr/0017-connectors-and-install.md).
 
 All commands talk to the daemon over the local socket ([local-api.md](local-api.md)) except `hook` (the shim), `verify <bundle>` (offline) and `doctor` without `--fix` (which must work when the daemon is broken). `init` first creates `$KREWKAL_HOME` and starts the daemon, then does every step that needs presence (creating the signing key, applying the starter policy) through the socket like any other command.
 
@@ -30,7 +30,7 @@ With `--json`, errors print `{"error": {"code": "<name>", "message": "..."}}` wi
 | `krewkal init [<workspace>] [--no-connect] [--tools <list>]` | creates `$KREWKAL_HOME` (0700), the chain and signing key, and a starter `.krewkal/policy.yml` (all rules shadow); starts the daemon as a user service; applies the starter policy; then connects every agent tool it finds (or `--tools`) in one `connect` call with one presence check | yes | yes |
 | `krewkal connect [<tool>...] [--scope user\|project] [--dry-run]` | writes hooks (and MCP config once the MCP server exists) for `claude_code`, `codex`, `cursor`, `kiro_cli`, `kiro_crew` (also `claude`, `kiro`, `kirocrew`); with no tool, every tool found; prints the level `doctor` will report; `--dry-run` prints the edits and needs no presence. Project scope: Cursor, Kiro CLI (v3 only) and Codex | yes | yes |
 | `krewkal disconnect [<tool>...] [--dry-run]` | removes only what `connect` wrote and restores what it replaced (the Kiro default agent); with no tool, every connected tool | yes | yes |
-| `krewkal run start <taskfile>` | validates the task file, shows the resolved summary in the presence prompt, starts the run, prints `run_id`, deadline and caps | yes | yes |
+| `krewkal run start [<taskfile>] [--task <one line>]` | validates the task file, shows the resolved summary in the presence prompt, starts the run, prints `run_id`, deadline and caps. With no task file, writes a default task first (limits from the policy defaults; title from the repository and branch, or from `--task`) and says so ([task-file.md](task-file.md) section 7) | yes | yes |
 | `krewkal run status [<run_id>]` | state, deadline, counters, members, open approvals and alerts | no | no |
 | `krewkal run pause [<run_id>] [--reason <text>]` | pauses | no | no |
 | `krewkal run resume [<run_id>]` | resumes a paused run, unless the pause was `cap_reached` or the deadline passed | yes | yes |
@@ -42,7 +42,10 @@ With `--json`, errors print `{"error": {"code": "<name>", "message": "..."}}` wi
 | `krewkal deny <approval_id\|lesson_id>` | refuses it | no | no |
 | `krewkal alerts [<run_id>] [--follow]` | lists alerts, shadow alerts marked | no | no |
 | `krewkal verify [--local\|<bundle>] [--pin <key_id>] [--anchors]` | the algorithm in [recorder.md](recorder.md) section 7 | no | no |
-| `krewkal report [--since 7d] [--until <time>] [--run <run_id>]` | near-miss digest and run cost from the signed recorder, offline ([report.md](report.md)); exits 1 if the chain fails verify | no | no |
+| `krewkal report [--since 7d] [--until <time>] [--run <run_id>] [--summary]` | near-miss digest and run cost from the signed recorder, offline ([report.md](report.md)); exits 1 if the chain fails verify; `--run <id> --summary` prints the end-of-run summary ([surfaces.md](surfaces.md) section 2) | no | no |
+| `krewkal statusline` | one line for Claude Code's status line from the daemon's state file; no daemon call, always exits 0 ([surfaces.md](surfaces.md) section 3) | no | no |
+| `krewkal statusline install\|remove [--print]` | adds KrewKal's status line to Claude Code's user settings only when none is set, or removes it; `--print` prints the snippet | yes | yes |
+| `krewkal notify status\|on\|off\|set\|test [--lessons on\|off] [--quiet-hours HH:MM-HH:MM\|none] [--run-summary on\|off]` | desktop notifications when a run needs a person, off by default ([surfaces.md](surfaces.md) section 4) | on, off, set: yes | on, off, set: yes |
 | `krewkal trial start [--days 7]\|status\|report\|end` | every rule in shadow mode for N days, then what it would have blocked ([report.md](report.md) section 5) | start: yes | start: yes |
 | `krewkal trial enforce <rule_id>... [--fired]` | sets the chosen rules to enforce in `policy.yml`, applies it, ends the trial | yes | yes |
 | `krewkal export <run_id> [--scrub standard\|strict\|none] [-o <path>]` | writes a signed incident bundle; `none` needs presence | `none`: yes | no |
@@ -72,6 +75,18 @@ Caps:      4 agents, 60 posts per agent, 3000 tool calls per agent
 Deadline:  2h (until 2026-12-21T12:00:00Z), cannot be extended
 Rules:     2 enforce, 9 shadow
 Waiting for your approval in the system prompt...
+Started run_01JF8Z0A1B2C3D4E5F6G7H8J9K.
+```
+
+```text
+$ krewkal run start --task "Add an email validator"
+No task file given, so this run uses a default task (written now): .krewkal/tasks/default-5d2c81f0a7e3.code-task.md
+Title:     Add an email validator
+Limits:    scope, egress, caps and deadline come from the policy defaults;
+           rules keep the modes the policy sets (0 enforce, 9 shadow).
+Waiting for your approval in the system prompt...
+Run:       run_01JF8Z0A1B2C3D4E5F6G7H8J9K
+...
 Started run_01JF8Z0A1B2C3D4E5F6G7H8J9K.
 ```
 

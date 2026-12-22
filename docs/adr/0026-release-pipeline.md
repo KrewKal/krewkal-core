@@ -1,4 +1,4 @@
-# 23. Release pipeline
+# 26. Release pipeline
 
 Date: 2026-12-23
 

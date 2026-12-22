@@ -1,6 +1,6 @@
 # Release
 
-The release tooling lives here and in `.github/workflows/release.yml`. [docs/release.md](../docs/release.md) has the steps to publish; [ADR 0023](../docs/adr/0023-release-pipeline.md) the design. No release has been made and nothing is published.
+The release tooling lives here and in `.github/workflows/release.yml`. [docs/release.md](../docs/release.md) has the steps to publish; [ADR 0026](../docs/adr/0026-release-pipeline.md) the design. No release has been made and nothing is published.
 
 | File | What it does |
 |---|---|

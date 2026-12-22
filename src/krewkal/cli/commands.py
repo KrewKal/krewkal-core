@@ -29,13 +29,15 @@ from krewkal.core.presence.macos_auth import is_dev_build
 from krewkal.core.presence.service import MemorySink, PresenceService, platform_provider
 from krewkal.core.presence.testmode import scripted_result
 from krewkal.roi import cli as roi_cli
+from krewkal.surfaces import cli as surfaces_cli
 
 DESCRIPTION = (
     "Shared run memory, guardrails and a signed flight recorder for multi-agent coding workflows."
 )
 EPILOG = (
     "Built: init, connect, disconnect, uninstall, run, policy, approve, deny, board, "
-    "verify, report, trial, doctor, hook, mcp, box, judge. Planned (docs/contracts/cli.md): "
+    "verify, report, trial, statusline, notify, doctor, hook, mcp, box, judge. "
+    "Planned (docs/contracts/cli.md): "
     "alerts, export, console, recorder. See docs/STATUS.md."
 )
 
@@ -133,6 +135,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_verify_and_doctor_parsers(sub, common)
     add_integration_parsers(sub, common)
     roi_cli.add_parsers(sub, common)
+    surfaces_cli.add_parsers(sub, common)
 
     sub.add_parser(
         "hook",
@@ -187,9 +190,20 @@ def _add_policy_and_run_parsers(
     run = sub.add_parser("run", help="start, inspect, pause, resume, kill or end a run")
     run_sub = run.add_subparsers(dest="run_command", metavar="<run command>", required=True)
     start = run_sub.add_parser(
-        "start", parents=[common], help="start a run on a task file (needs presence)"
+        "start",
+        parents=[common],
+        help="start a run on a task file, or on a default task without one (needs presence)",
     )
-    start.add_argument("taskfile")
+    start.add_argument(
+        "taskfile",
+        nargs="?",
+        help="task file (task-file.md); without it KrewKal writes a default task",
+    )
+    start.add_argument(
+        "--task",
+        metavar="TEXT",
+        help="one line saying what the agents should do, for the default task",
+    )
     for name, text in (
         ("status", "show a run"),
         ("pause", "pause a run"),
@@ -297,14 +311,7 @@ def cmd_run(args: argparse.Namespace, home: KrewkalHome, out: Out) -> int:
     if sub == "kill":
         return cmd_kill(args, home, out)
     if sub == "start":
-        workspace = os.path.realpath(os.getcwd())
-        if not (out.as_json or out.quiet):
-            out.stderr.write("Waiting for your approval in the system prompt...\n")
-        run = call(
-            home, "run.start", {"workspace": workspace, "task_path": args.taskfile}, presence=True
-        )
-        out.result(run, describe_run(run) + f"\nStarted {run['run_id']}.")
-        return EXIT_OK
+        return cmd_run_start(args, home, out)
     if sub == "status":
         run = call(home, "run.status", _target(args))
         out.result(run, describe_run(run))
@@ -321,6 +328,9 @@ def cmd_run(args: argparse.Namespace, home: KrewkalHome, out: Out) -> int:
     check = run.get("acceptance_check")
     if isinstance(check, dict) and check.get("message"):
         text += "\n" + str(check["message"])
+    summary = surfaces_cli.summary_text(home, run) if sub == "end" else ""
+    if summary:
+        text += "\n\n" + summary
     out.result(run, text)
     return EXIT_OK
 
@@ -337,6 +347,60 @@ def _offline_runs_for(home: KrewkalHome, cwd: str) -> list[str]:
         if cwd == root or cwd.startswith(root.rstrip("/") + "/"):
             found.append(entry.name)
     return found
+
+
+def _default_task(args: argparse.Namespace, home: KrewkalHome, out: Out, workspace: str) -> str:
+    """Write the default task file (task-file.md section 7) and say so. Returns its path."""
+    from krewkal.cli import default_task  # noqa: PLC0415
+
+    line = default_task.check_task_line(args.task) if args.task is not None else None
+    status = call(home, "policy.status", {"workspace": workspace})
+    if not status.get("approved"):
+        raise rpc.RpcError(
+            "policy_unapproved",
+            "no applied policy for this workspace; run 'krewkal init' or "
+            "'krewkal policy apply' first",
+        )
+    task = default_task.write_default_task(Path(workspace), line)
+    if not out.quiet:
+        out.stderr.write(
+            "No task file given, so this run uses a default task"
+            + (" (written now)" if task.written else "")
+            + f": {task.rel_path}\n"
+            f"Title:     {task.title}\n"
+            "Limits:    scope, egress, caps and deadline come from the policy defaults;\n"
+            f"           rules keep the modes the policy sets ({status.get('rules', '')}).\n"
+            + (
+                ""
+                if line
+                else "Tip:       the off-task drift rule compares posts with the task text, "
+                "which is short here;\n"
+                '           pass --task "<what the agents should do>" or a task file.\n'
+            )
+        )
+    return task.rel_path
+
+
+def cmd_run_start(args: argparse.Namespace, home: KrewkalHome, out: Out) -> int:
+    """``krewkal run start [<taskfile>] [--task <text>]`` (cli.md section 2)."""
+    from krewkal.cli.default_task import DefaultTaskError  # noqa: PLC0415
+
+    workspace = os.path.realpath(os.getcwd())
+    if args.taskfile and args.task is not None:
+        out.error("invalid_params", "give a task file or --task, not both")
+        return EXIT_USAGE
+    task_path = args.taskfile
+    if not task_path:
+        try:
+            task_path = _default_task(args, home, out, workspace)
+        except DefaultTaskError as exc:
+            out.error(exc.code, exc.message)
+            return EXIT_USAGE if exc.code == "invalid_params" else EXIT_FAILED
+    if not (out.as_json or out.quiet):
+        out.stderr.write("Waiting for your approval in the system prompt...\n")
+    run = call(home, "run.start", {"workspace": workspace, "task_path": task_path}, presence=True)
+    out.result(run, describe_run(run) + f"\nStarted {run['run_id']}.")
+    return EXIT_OK
 
 
 def cmd_kill(args: argparse.Namespace, home: KrewkalHome, out: Out) -> int:
@@ -375,7 +439,9 @@ def cmd_kill(args: argparse.Namespace, home: KrewkalHome, out: Out) -> int:
             + ". Hooks deny every call while it exists.",
         )
         return EXIT_OK
-    out.result(run, f"Killed {run['run_id']} ({run['state_reason']}). Kill file written.")
+    text = f"Killed {run['run_id']} ({run['state_reason']}). Kill file written."
+    summary = surfaces_cli.summary_text(home, run)
+    out.result(run, text + ("\n\n" + summary if summary else ""))
     return EXIT_OK
 
 
@@ -660,7 +726,7 @@ def cmd_init(args: argparse.Namespace, home: KrewkalHome, out: Out) -> int:
             + ("(starter, written now)" if wrote else "(existing)"),
             "Recorder:  chain and signing key ready; check with 'krewkal verify'",
             *([tools_text] if tools_text else []),
-            "Next:      'krewkal run start <taskfile>' in this workspace.",
+            "Next:      'krewkal run start' in this workspace, with a task file or without.",
         ]
     )
     out.result(value, text)
@@ -794,6 +860,8 @@ def run_cli(argv: Sequence[str], stdout: TextIO | None = None, stderr: TextIO | 
         "judge": cmd_judge,
         "report": roi_cli.cmd_report,
         "trial": roi_cli.cmd_trial,
+        "statusline": surfaces_cli.cmd_statusline,
+        "notify": surfaces_cli.cmd_notify,
     }
     try:
         return handlers[args.command](args, home, out)
