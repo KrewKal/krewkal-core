@@ -16,9 +16,12 @@ These three features answer one question a person asks after installing KrewKal:
 
 ```text
 krewkal report [--since 7d|24h|30m|2w|<ISO time>] [--until <ISO time>] [--run <run_id>] [--json]
+krewkal report --run <run_id> --summary [--json]
 ```
 
 Default period: the last 7 days. `--json` prints a `krewkal.report/1` document, which is also what the console shows. Exit codes: 0, 1 when the chain fails verify, 2 for a bad `--since`.
+
+`--run <run_id> --summary` prints the short end-of-run summary instead (`krewkal.run_summary/1`, [surfaces.md](surfaces.md) section 2), counted with the same code: the report's loop is `Collector`, which counts one record at a time, so the daemon can keep the same tally live while a run goes on.
 
 ### 2.1 Shared memory
 

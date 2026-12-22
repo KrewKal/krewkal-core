@@ -158,6 +158,15 @@
       <allow_active>auth_self</allow_active>
     </defaults>
   </action>
+  <action id="dev.krewkal.presence.surfaces-change">
+    <description>KrewKal: change notification or status line settings</description>
+    <message>KrewKal needs your password to change notification or status line settings</message>
+    <defaults>
+      <allow_any>auth_self</allow_any>
+      <allow_inactive>auth_self</allow_inactive>
+      <allow_active>auth_self</allow_active>
+    </defaults>
+  </action>
   <action id="dev.krewkal.presence.uninstall">
     <description>KrewKal: uninstall</description>
     <message>KrewKal needs your password to uninstall</message>

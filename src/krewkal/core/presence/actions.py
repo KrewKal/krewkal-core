@@ -28,6 +28,7 @@ class Action(StrEnum):
     RECORDER_ROTATE_KEY = "recorder_rotate_key"
     RECORDER_ANCHOR_SET = "recorder_anchor_set"
     PRESENCE_CONFIG = "presence_config"
+    SURFACES_CHANGE = "surfaces_change"
     INIT = "init"
 
     @property
@@ -59,6 +60,7 @@ _LABELS: dict[Action, str] = {
     Action.RECORDER_ROTATE_KEY: "rotate the recorder key",
     Action.RECORDER_ANCHOR_SET: "change the recorder anchor",
     Action.PRESENCE_CONFIG: "change the presence settings",
+    Action.SURFACES_CHANGE: "change notification or status line settings",
     Action.INIT: "set up KrewKal",
 }
 

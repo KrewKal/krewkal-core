@@ -1,0 +1,5 @@
+schema = "krewkal.config/1"
+
+[surfaces]
+notify = true
+quiet_hours = "late at night"

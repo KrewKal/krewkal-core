@@ -29,13 +29,15 @@ from krewkal.core.presence.macos_auth import is_dev_build
 from krewkal.core.presence.service import MemorySink, PresenceService, platform_provider
 from krewkal.core.presence.testmode import scripted_result
 from krewkal.roi import cli as roi_cli
+from krewkal.surfaces import cli as surfaces_cli
 
 DESCRIPTION = (
     "Shared run memory, guardrails and a signed flight recorder for multi-agent coding workflows."
 )
 EPILOG = (
     "Built: init, connect, disconnect, uninstall, run, policy, approve, deny, board, "
-    "verify, report, trial, doctor, hook, mcp, box, judge. Planned (docs/contracts/cli.md): "
+    "verify, report, trial, statusline, notify, doctor, hook, mcp, box, judge. "
+    "Planned (docs/contracts/cli.md): "
     "alerts, export, console, recorder. See docs/STATUS.md."
 )
 
@@ -133,6 +135,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_verify_and_doctor_parsers(sub, common)
     add_integration_parsers(sub, common)
     roi_cli.add_parsers(sub, common)
+    surfaces_cli.add_parsers(sub, common)
 
     sub.add_parser(
         "hook",
@@ -325,6 +328,9 @@ def cmd_run(args: argparse.Namespace, home: KrewkalHome, out: Out) -> int:
     check = run.get("acceptance_check")
     if isinstance(check, dict) and check.get("message"):
         text += "\n" + str(check["message"])
+    summary = surfaces_cli.summary_text(home, run) if sub == "end" else ""
+    if summary:
+        text += "\n\n" + summary
     out.result(run, text)
     return EXIT_OK
 
@@ -433,7 +439,9 @@ def cmd_kill(args: argparse.Namespace, home: KrewkalHome, out: Out) -> int:
             + ". Hooks deny every call while it exists.",
         )
         return EXIT_OK
-    out.result(run, f"Killed {run['run_id']} ({run['state_reason']}). Kill file written.")
+    text = f"Killed {run['run_id']} ({run['state_reason']}). Kill file written."
+    summary = surfaces_cli.summary_text(home, run)
+    out.result(run, text + ("\n\n" + summary if summary else ""))
     return EXIT_OK
 
 
@@ -852,6 +860,8 @@ def run_cli(argv: Sequence[str], stdout: TextIO | None = None, stderr: TextIO | 
         "judge": cmd_judge,
         "report": roi_cli.cmd_report,
         "trial": roi_cli.cmd_trial,
+        "statusline": surfaces_cli.cmd_statusline,
+        "notify": surfaces_cli.cmd_notify,
     }
     try:
         return handlers[args.command](args, home, out)
