@@ -270,7 +270,7 @@ def _scope_reason(command: str, **kw: Any) -> str:
         )
         if m.rule_id == SCOPE
     ]  # fmt: skip
-    return str(match.action.reason)  # type: ignore[attr-defined]
+    return str(getattr(match.action, "reason", ""))
 
 
 def test_scope_deny_names_the_allowed_globs_and_scratch() -> None:
