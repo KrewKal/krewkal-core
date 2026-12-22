@@ -15,5 +15,7 @@ cd "$ROOT" || exit 1
 printf '\033[2;37m# KrewKal: 8 planted faults, each caught by exactly its rule; a look-alike for each passes.\033[0m\n'
 printf '\033[2;37m# Tool calls go through the Claude Code hook shim, posts through krewkal mcp.\033[0m\n\n'
 sleep 1.5
-"$BIN/python" proof/planted-faults/run_faults.py --pace "${PACE:-1.6}" --headline
+# The same run writes proof/planted-faults/RESULTS.md, so its record ids match the clip.
+"$BIN/python" proof/planted-faults/run_faults.py --pace "${PACE:-1.6}" --headline \
+  --results proof/planted-faults/RESULTS.md
 sleep 3
