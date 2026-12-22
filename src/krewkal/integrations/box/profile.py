@@ -380,21 +380,38 @@ def _claude_settings(inputs: ProfileInputs, launcher: str, *, skip_prompt: bool)
 
 
 def _launcher(package_root: str) -> str:
-    """The shim launcher. If KrewKal cannot even be imported, the policy path still fails
-    closed: Claude Code reads exit 1 as a non-blocking error and runs the tool (observed
-    inside Box when the package was not readable), so the launcher exits 2 instead."""
+    """The shim launcher. On the policy path it fails closed (exit 2) when KrewKal cannot
+    be imported from ``package_root`` and when the shim itself raises: Claude Code reads
+    exit 1 as a non-blocking error and runs the tool (observed inside Box when the package
+    was not readable). A ``krewkal`` package found anywhere else on ``sys.path`` (another
+    install's ``site-packages``) counts as not importable: the profile pins one package
+    folder (ADR 0023)."""
     return (
         '"""KrewKal hook shim launcher for Strands Box (generated). Run with python -I."""\n'
+        "import os\n"
         "import sys\n\n"
-        f"sys.path.insert(0, {package_root!r})\n"
+        f"ROOT = {package_root!r}\n"
+        'POLICY = "policy" in sys.argv\n\n\n'
+        "def blocked():\n"
+        '    sys.stderr.write("KrewKal could not check this call, so it is blocked.\\n")\n'
+        "    raise SystemExit(2) from None\n\n\n"
+        "sys.path.insert(0, ROOT)\n"
         "try:\n"
+        "    import krewkal\n\n"
+        "    if not os.path.abspath(krewkal.__file__).startswith(os.path.join(ROOT, '')):\n"
+        '        raise ImportError("krewkal found outside the pinned package folder")\n'
         "    from krewkal.connectors.shim.main import main\n"
         "except Exception:  # fail closed on the policy path, silent elsewhere\n"
-        '    if "policy" in sys.argv:\n'
-        '        sys.stderr.write("KrewKal could not check this call, so it is blocked.\\n")\n'
-        "        raise SystemExit(2) from None\n"
+        "    if POLICY:\n"
+        "        blocked()\n"
         "    raise SystemExit(0) from None\n"
-        "raise SystemExit(main())\n"
+        "try:\n"
+        "    code = main()\n"
+        "except Exception:  # a crash must not read as a non-blocking error\n"
+        "    if POLICY:\n"
+        "        blocked()\n"
+        "    raise\n"
+        "raise SystemExit(code)\n"
     )
 
 

@@ -2,7 +2,7 @@
 
 Contract: task file format `code_task` and `sop`, front matter `krewkal` version 1. Schema: [`task-frontmatter.schema.json`](task-frontmatter.schema.json). Owner: policy. Status: built in `krewkal.core.task_loader` (format, required sections, front matter, size and control-character checks, task text, acceptance criteria and reference paths in `krewkal.policy.acceptance`); used by `run start`. The task text, criteria and reference paths are stored with the run's start context.
 
-Every run is bound to one task file. The task file says what the agents are meant to do, and the optional front matter says what they may touch. KrewKal reads two formats from the Strands agent-sop project (Apache-2.0) and adds one front-matter block for the fields agent-sop does not have.
+Every run is bound to one task file. Without one, `krewkal run start` writes a default task file (section 7). The task file says what the agents are meant to do, and the optional front matter says what they may touch. KrewKal reads two formats from the Strands agent-sop project (Apache-2.0) and adds one front-matter block for the fields agent-sop does not have.
 
 ## 1. Accepted formats
 
@@ -118,3 +118,17 @@ The task file usually sits in the workspace, where agents can edit it. So:
 - A cap above the policy maximum is clamped, and the clamp appears in the start summary.
 - An `egress` host outside `egress.permitted` fails the start.
 - Editing the file during a run raises `builtin.task_file_changed` and does not change `run.task.sha256`.
+- `krewkal run start` with no task file writes the default task (section 7) and starts a run whose limits equal the policy defaults.
+
+## 7. Default task
+
+`krewkal run start` with no task file writes one and starts the run on it ([ADR 0023](../adr/0023-default-task-and-pinned-box-launcher.md)). It is an ordinary task file: the daemon reads, hashes and checks it as sections 1 to 5 say. Built in `krewkal.cli.default_task`.
+
+- **Precondition.** The workspace has an applied policy. Without one the CLI writes nothing and fails with `policy_unapproved`.
+- **Path.** `.krewkal/tasks/default-<12 hex>.code-task.md` in the workspace, where the hex is the start of the SHA-256 of the file content. A file that already has that name and the same content is reused. A file with that name and other content is never overwritten: `run start` fails with `task_invalid` and names it.
+- **Front matter.** None. Scope, scratch, egress, caps, deadline, freeze and channels are the policy defaults (section 2), and every rule keeps the mode the policy sets.
+- **Title.** `<repo> on <branch>`: the git top-level folder name, else the workspace folder name; the current branch, left out outside git or on a detached HEAD. Control and invisible characters become spaces; each name is cut to 80 characters.
+- **`--task "<one line>"`.** Becomes the title, the goal line in `## Description` and the single item under `## Acceptance Criteria`. One line of printable text, at most 300 characters; anything else is a usage error (`invalid_params`). A task file and `--task` together are a usage error.
+- **Sections.** `## Description` (the goal and the workspace), `## Technical Requirements` (change files only inside the workspace; coordinate through the board), `## Acceptance Criteria`. An HTML comment above the title says the file was generated and how to replace it.
+- **Notice.** The CLI says on stderr that it used a default task, names the file, says the limits come from the policy defaults, and, without `--task`, that the off-task drift rule has little task text to compare posts with.
+- Agents cannot change the file during a run: writes to `.krewkal/` are denied by `builtin.self_protection` ([policy.md](policy.md)).
