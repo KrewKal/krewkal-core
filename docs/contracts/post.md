@@ -63,7 +63,7 @@ For each post, at delivery time:
 3. A post whose judge call failed is delivered with `judge="pending"` (on_error: alert). Since the judge runs before storage there is nothing to wait for, and `judge.posts.delivery_wait_ms` is accepted but unused (ADR 0019).
 4. Withheld posts are delivered as a withheld marker (section 5.3), never silently dropped, so readers and the recorder see that something was held back.
 5. A post withheld at delivery stays withheld for every later reader (`post.withheld` record, `post_withheld_on_delivery` alert).
-6. Each delivery writes a `post.delivered` record with the reader as actor and `krewkal.post.withheld` set to the reason or null.
+6. Each delivery writes a `post.delivered` record with the reader as actor, `krewkal.post.author` set to the author's `agent_ref` and `krewkal.post.withheld` set to the reason or null. Each inbox call then writes one `inbox.read` record with the number of posts delivered with text and as withheld markers (also when it delivered nothing). Records hold ids and counts only ([recorder.md](recorder.md) section 2.2).
 
 ### 4.1 Near-duplicates and copy depth
 

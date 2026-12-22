@@ -6,6 +6,9 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Added
 
+- `krewkal report` now leads with shared memory: posts shared and by how many agents, agents that read other agents' posts, inbox checks, posts withheld and why (with the withheld markers readers got), secrets kept out (a count), lessons proposed, approved, rejected and recalled, near-copies tracked between agents, and drift detections on board posts. `--json` adds a `memory` object, a `group` on each section and the sections `board` and `drift` (`docs/contracts/report.md`). Safety follows.
+- Board records for the report, content-free: `post.created` carries `krewkal.scan.secrets_redacted`, `krewkal.post.copy_of` and `krewkal.post.copy_depth`; `post.withheld` carries the reason, the stage (`write` or `delivery`) and the scan result and families; `post.delivered` carries the author's `agent_ref`; a new `inbox.read` record per inbox call (posts delivered and withheld markers, counts only); `lesson.kept` carries the secret count; drift alerts carry `krewkal.drift.source` and, from a post, `krewkal.post.id`.
+
 - `run_status` lists the run's active members and their agent refs, and the scratch scope. Local API method `agent.leave` (ADR 0022).
 - `scope.scratch` in task front matter and `defaults.scope.scratch` in the policy (ADR 0021): optional workspace-relative globs for scratch output, written in addition to `scope.write`; default empty, tighten-only against the policy's scope.
 - `krewkal box profile|run|ingest` (ADR 0018): a Strands Box profile generated from the run's policy (KrewKal home and workspace policy folder denied, tool settings and scope protected for the box shell, egress routes, path rules, the shim as a declared tool that reaches only the decision socket), Box telemetry forced off and checked, and a live tail that turns every Box deny into a signed `box.denied` record, an incident and an alert. Claude Code hooks run inside the box through the box shell.
@@ -80,6 +83,8 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Changed
 
+- `lesson.recalled` is written once per recall call, also when nothing matched, with the lesson ids handed out (`krewkal.lesson.ids`) and counts, instead of once per lesson. The report reads both forms.
+- `krewkal report` no longer counts a redacted secret twice (once on the post record and once on its `secret_redacted` alert).
 - Daemon methods are registered in one place, `krewkal.core.registry`, which refuses a method name defined twice or one missing from the local API contract.
 - A run's start limits are kept only in the encrypted run context; the board's separate `run_scope:` key is gone.
 - Contracts, trust boundary, threat model and proof plan updated from the live tool spikes (ADR 0014): per-tool failure behaviour, Kiro Crew moves from advisory to guarded, Kiro CLI v2 and v3 engines with exit 2 as the only deny that works on both, Cursor `failClosed` and CLI events, Box native-tool gap, stdin-less shim transport and OTLP deny records, decider licence (Apache-2.0), measured Mac latency and verdict tie-break order.

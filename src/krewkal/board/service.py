@@ -158,18 +158,18 @@ def _ref_fields(attachments: Any) -> dict[str, str]:
     }
 
 
-def _with_refs(scan: ScanResult, attachments: Any) -> tuple[ScanResult, dict[str, str], bool]:
+def _with_refs(scan: ScanResult, attachments: Any) -> tuple[ScanResult, dict[str, str], int]:
     """``scan`` widened by the checks on the attachment refs.
 
-    Returns the combined result, the redacted refs by field name and whether any ref was
-    redacted. The combined verdict is never weaker than ``scan``.
+    Returns the combined result, the redacted refs by field name and how many secrets
+    were redacted from the refs. The combined verdict is never weaker than ``scan``.
     """
     refs = _ref_fields(attachments)
     if not refs:
-        return scan, {}, False
+        return scan, {}, 0
     ref_scan, cleaned, redactions = check_fields(refs)
     if not ref_scan.findings:
-        return scan, cleaned, bool(redactions)
+        return scan, cleaned, len(redactions)
     merged = verdict_for((*scan.findings, *ref_scan.findings), Channel.A2A)
     families = tuple(dict.fromkeys((*scan.families, *merged.families)))
     combined = ScanResult(
@@ -178,7 +178,7 @@ def _with_refs(scan: ScanResult, attachments: Any) -> tuple[ScanResult, dict[str
         families,
         merged.findings,
     )
-    return combined, cleaned, bool(redactions)
+    return combined, cleaned, len(redactions)
 
 
 def _delivery_scan(content: Mapping[str, Any]) -> ScanResult:
@@ -333,11 +333,12 @@ def post_create(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
     )
     checked = check_post(post["subject"], post["body"])
     scan, clean_refs, refs_redacted = _with_refs(checked.scan, post["attachments"])
+    secrets = len(checked.redactions) + refs_redacted
     attachments = [
         {**a, "ref": clean_refs.get(f"attachments.{i}.ref", a["ref"])}
         for i, a in enumerate(post["attachments"])
     ]
-    redacted = checked.redacted or refs_redacted
+    redacted = secrets > 0
     actor = _agent(member)
     if scan.verdict is Verdict.REJECT:
         _record(
@@ -421,6 +422,9 @@ def post_create(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
                 "krewkal.content_sha256": sha,
                 "krewkal.scan.result": str(scan.verdict),
                 "krewkal.scan.families": _families(scan.families),
+                "krewkal.scan.secrets_redacted": secrets,
+                "krewkal.post.copy_of": link[0] if link else None,
+                "krewkal.post.copy_depth": link[1] if link else 0,
             },
             actor=actor,
         )
@@ -467,7 +471,13 @@ def _after_write(  # noqa: PLR0913 - keyword-only facts about one write
             daemon,
             "post.withheld",
             run_id=run.run_id,
-            attrs={"krewkal.post.id": post_id, "krewkal.post.withheld": stored["withheld"]},
+            attrs={
+                "krewkal.post.id": post_id,
+                "krewkal.post.withheld": stored["withheld"],
+                "krewkal.post.stage": "write",
+                "krewkal.scan.result": result,
+                "krewkal.scan.families": families,
+            },
             required=False,
         )
     if redacted:
@@ -500,7 +510,9 @@ def _cursor(rid: int) -> str:
     return f"c_{rid:012d}"
 
 
-def _withhold(daemon: Daemon, run_id: str, item_id: str, attrs: dict[str, Any]) -> None:
+def _withhold(
+    daemon: Daemon, run_id: str, item_id: str, attrs: dict[str, Any], scan: ScanResult
+) -> None:
     """Latch a delivery-time withhold: once withheld, a post stays withheld."""
     post = dict(attrs["post"])
     post["withheld"] = "safety_check"
@@ -509,7 +521,13 @@ def _withhold(daemon: Daemon, run_id: str, item_id: str, attrs: dict[str, Any]) 
         daemon,
         "post.withheld",
         run_id=run_id,
-        attrs={"krewkal.post.id": attrs["post_id"], "krewkal.post.withheld": "safety_check"},
+        attrs={
+            "krewkal.post.id": attrs["post_id"],
+            "krewkal.post.withheld": "safety_check",
+            "krewkal.post.stage": "delivery",
+            "krewkal.scan.result": str(scan.verdict),
+            "krewkal.scan.families": _families(scan.families),
+        },
         required=False,
     )
     _alert(daemon, run_id, "post_withheld_on_delivery", **{"krewkal.post.id": attrs["post_id"]})
@@ -539,7 +557,7 @@ def _delivery_view(
         content = json.loads(found.body) if found is not None else content
         current = _delivery_scan(content)
         if current.withheld is not None:
-            _withhold(daemon, run.run_id, item_id, attrs)
+            _withhold(daemon, run.run_id, item_id, attrs, current)
             withheld = "safety_check"
         else:
             label = current.delivered_label or "pass"
@@ -642,6 +660,7 @@ def inbox_read(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
             attrs={
                 "krewkal.post.id": item["post_id"],
                 "krewkal.post.withheld": item["withheld"],
+                "krewkal.post.author": item["from"],
                 "krewkal.scan.result": item.get("scan", "withheld"),
             },
             actor=_agent(member),
@@ -652,6 +671,19 @@ def inbox_read(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
         quoted.append(element)
     if thread is None and "cursor" not in args:
         daemon.store.meta_set(saved_key, str(position))
+    withheld_n = sum(1 for i in items if i["withheld"] is not None)
+    _record(
+        daemon,
+        "inbox.read",
+        run_id=run.run_id,
+        attrs={
+            "krewkal.inbox.delivered": len(items) - withheld_n,
+            "krewkal.inbox.withheld": withheld_n,
+            "krewkal.inbox.more": more,
+        },
+        actor=_agent(member),
+        required=False,
+    )
     text = render_delivery(quoted) if quoted else render_delivery([]) + "\n\n" + NO_POSTS
     return {"items": items, "next_cursor": _cursor(position), "more": more, "text": text}
 
@@ -710,6 +742,7 @@ def lesson_keep(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
                 "krewkal.content_sha256": sha,
                 "krewkal.scan.result": str(scan.verdict),
                 "krewkal.scan.families": _families(scan.families),
+                "krewkal.scan.secrets_redacted": len(redactions),
             },
             actor=_agent(member),
         )
@@ -776,13 +809,6 @@ def lesson_recall(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
         }
         if withheld is None:
             out.update(title=content["title"], sections=content["sections"], paths=content["paths"])
-        _record(
-            daemon,
-            "lesson.recalled",
-            run_id=run.run_id,
-            attrs={"krewkal.lesson.id": item.item_id, "krewkal.post.withheld": withheld},
-            actor=_agent(member),
-        )
         items.append(out)
         quoted.append(
             QuotedLesson(
@@ -796,6 +822,18 @@ def lesson_recall(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
                 withheld=withheld,
             )
         )
+    withheld_n = sum(1 for i in items if i["withheld"] is not None)
+    _record(
+        daemon,
+        "lesson.recalled",
+        run_id=run.run_id,
+        attrs={
+            "krewkal.lesson.ids": [str(i["lesson_id"]) for i in items][:32],
+            "krewkal.lesson.count": len(items) - withheld_n,
+            "krewkal.lesson.withheld_count": withheld_n,
+        },
+        actor=_agent(member),
+    )
     text = render_lesson_delivery(quoted)
     if not quoted:
         text += "\n\n" + NO_LESSONS

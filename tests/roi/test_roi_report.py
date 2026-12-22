@@ -56,6 +56,8 @@ def test_report_matches_schema_and_verifies(home: Path, built: Built) -> None:
 def test_every_section_counts_the_right_records(home: Path, built: Built) -> None:
     doc = _report(home)
     assert summarize_counts(doc) == {
+        "board": 1,
+        "drift": 0,
         "runs": 2,
         "caps": 1,
         "blocked": 4,
@@ -80,7 +82,8 @@ def test_every_section_counts_the_right_records(home: Path, built: Built) -> Non
     assert _items(doc, "caps")["max_tool_calls_total"]["record_ids"] == built.ids["cap"]
     lessons = _items(doc, "lessons")
     assert lessons["approved"]["count"] == 1
-    assert lessons["used"]["count"] == 2
+    assert lessons["recalls"]["count"] == 2
+    assert lessons["recalls"]["detail"] == {"les_01JF8Z0A1B2C3D4E5F6G7H8J9K": 2}
     assert _items(doc, "secrets")["posts"]["record_ids"] == built.ids["secret"]
     approvals = _items(doc, "approvals")
     assert approvals["granted"]["record_ids"] == built.ids["granted"]
@@ -157,8 +160,8 @@ def test_empty_home_reports_nothing(home: Path) -> None:
     doc = _report(home)
     assert doc["chain"]["verify"] == "empty"
     assert doc["headline"] == [
-        "Nothing to report for this period: no blocked calls, pauses, caps, withheld "
-        "posts or recorded usage."
+        "Nothing to report for this period: no shared posts or lessons, blocked calls, "
+        "pauses, caps or recorded usage."
     ]
     assert problems("report", doc) == []
 

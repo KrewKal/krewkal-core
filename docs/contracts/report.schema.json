@@ -2,10 +2,10 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://krewkal.dev/schemas/report.schema.json",
   "title": "KrewKal near-miss digest",
-  "description": "Output of `krewkal report --json`. Contract: docs/contracts/report.md. Built from the signed flight recorder; content-free like the records it counts.",
+  "description": "Output of `krewkal report --json`. Contract: docs/contracts/report.md. Built from the signed flight recorder; content-free like the records it counts. Shared memory leads (`memory` and the sections in group `memory`); safety follows.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schema", "generated_at", "period", "filters", "chain", "runs_seen", "sections", "usage", "headline"],
+  "required": ["schema", "generated_at", "period", "filters", "chain", "runs_seen", "memory", "sections", "usage", "headline"],
   "properties": {
     "schema": {"const": "krewkal.report/1"},
     "generated_at": {"$ref": "common.schema.json#/$defs/timestamp"},
@@ -39,14 +39,41 @@
       }
     },
     "runs_seen": {"type": "array", "items": {"$ref": "common.schema.json#/$defs/run_id"}},
+    "memory": {
+      "description": "Shared-memory totals for the period. Counts only: no post or lesson text.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["posts_shared", "authors", "posts_delivered", "readers", "inbox_reads", "withheld_markers_delivered", "posts_withheld", "secrets_kept_out", "items_with_secrets", "lessons_proposed", "lessons_approved", "lessons_rejected", "lesson_recalls", "lessons_handed_out", "copies_tracked", "max_copy_depth", "drift_alerts_on_posts", "withheld_by_reason"],
+      "properties": {
+        "posts_shared": {"type": "integer", "minimum": 0},
+        "authors": {"type": "integer", "minimum": 0},
+        "posts_delivered": {"type": "integer", "minimum": 0},
+        "readers": {"type": "integer", "minimum": 0},
+        "inbox_reads": {"type": "integer", "minimum": 0},
+        "withheld_markers_delivered": {"type": "integer", "minimum": 0},
+        "posts_withheld": {"type": "integer", "minimum": 0},
+        "secrets_kept_out": {"type": "integer", "minimum": 0},
+        "items_with_secrets": {"type": "integer", "minimum": 0},
+        "lessons_proposed": {"type": "integer", "minimum": 0},
+        "lessons_approved": {"type": "integer", "minimum": 0},
+        "lessons_rejected": {"type": "integer", "minimum": 0},
+        "lesson_recalls": {"type": "integer", "minimum": 0},
+        "lessons_handed_out": {"type": "integer", "minimum": 0},
+        "copies_tracked": {"type": "integer", "minimum": 0},
+        "max_copy_depth": {"type": "integer", "minimum": 0},
+        "drift_alerts_on_posts": {"type": "integer", "minimum": 0},
+        "withheld_by_reason": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 0}}
+      }
+    },
     "sections": {
       "type": "array",
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["id", "title", "unit", "count", "items"],
+        "required": ["id", "group", "title", "unit", "count", "items"],
         "properties": {
-          "id": {"enum": ["runs", "caps", "blocked", "approvals", "shadow", "withheld", "secrets", "lessons", "box"]},
+          "id": {"enum": ["board", "withheld", "secrets", "lessons", "runs", "drift", "caps", "blocked", "approvals", "shadow", "box"]},
+          "group": {"enum": ["memory", "safety"]},
           "title": {"type": "string"},
           "unit": {"type": "string"},
           "count": {"description": "Distinct records counted in this section.", "type": "integer", "minimum": 0},
