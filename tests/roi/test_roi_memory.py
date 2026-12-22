@@ -178,6 +178,7 @@ def test_memory_section_counts_board_records(tmp_path: Path) -> None:
         "lessons_approved": 1,
         "lessons_rejected": 0,
         "lesson_recalls": 2,
+        "lesson_injections": 0,
         "lessons_handed_out": 1,
         "copies_tracked": 1,
         "max_copy_depth": 1,

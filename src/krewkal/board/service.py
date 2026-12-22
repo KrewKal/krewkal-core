@@ -831,6 +831,7 @@ def lesson_recall(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
             "krewkal.lesson.ids": [str(i["lesson_id"]) for i in items][:32],
             "krewkal.lesson.count": len(items) - withheld_n,
             "krewkal.lesson.withheld_count": withheld_n,
+            "krewkal.lesson.source": "recall",
         },
         actor=_agent(member),
     )

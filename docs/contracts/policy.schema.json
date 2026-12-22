@@ -53,7 +53,16 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "max_body_chars": {"type": "integer", "minimum": 0, "maximum": 4000}
+        "max_body_chars": {"type": "integer", "minimum": 0, "maximum": 4000},
+        "inject_lessons": {
+          "description": "Approved lessons handed to each new session and subagent through context hooks. 0 for either key turns injection off.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "max_lessons": {"type": "integer", "minimum": 0, "maximum": 20},
+            "max_chars": {"type": "integer", "minimum": 0, "maximum": 8000}
+          }
+        }
       }
     },
     "pause_on_severity": {"description": "A detection at or above this severity pauses the run. 'none' turns this off.", "$ref": "common.schema.json#/$defs/severity"},

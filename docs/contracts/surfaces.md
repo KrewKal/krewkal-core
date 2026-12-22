@@ -1,6 +1,6 @@
 # Value surfaces: run summary, status line, notifications
 
-Contract: `krewkal.run_summary/1` and `krewkal.statusline/1`. Owner: surfaces (`src/krewkal/surfaces/`). Status: built ([ADR 0023](../adr/0023-value-surfaces.md)): the end-of-run summary, the Claude Code status line with `statusline install|remove`, and opt-in desktop notifications for action-needed events. Not built: the weekly digest, `mark-wrong`, quieting during OS Focus or Do Not Disturb, and a status line for any tool other than Claude Code.
+Contract: `krewkal.run_summary/1` and `krewkal.statusline/1`. Owner: surfaces (`src/krewkal/surfaces/`). Status: built ([ADR 0025](../adr/0025-value-surfaces.md)): the end-of-run summary, the Claude Code status line with `statusline install|remove`, and opt-in desktop notifications for action-needed events. Not built: the weekly digest, `mark-wrong`, quieting during OS Focus or Do Not Disturb, and a status line for any tool other than Claude Code.
 
 KrewKal shows what it did where the person already looks, and interrupts only when a person must act. Every surface says what the agents shared and learned first, then what was blocked or waited for a person, then the estimated cost.
 

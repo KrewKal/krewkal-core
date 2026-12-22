@@ -1,4 +1,4 @@
-# 23. Value surfaces: run summary, status line, notifications
+# 25. Value surfaces: run summary, status line, notifications
 
 Date: 2026-12-23
 

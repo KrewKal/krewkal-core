@@ -22,7 +22,7 @@ On a local install the person approving is usually the person who started the ru
 | `export --scrub none` | unscrubbed content leaves the store |
 | `recorder rotate-key`, `recorder anchor set` | change the evidence trail |
 | `init` | creates keys and the first policy |
-| `notify on`, `off`, `set`; `statusline install`, `remove` (action `surfaces_change`, [ADR 0023](../adr/0023-value-surfaces.md)) | change what KrewKal tells the person, and Claude Code's settings |
+| `notify on`, `off`, `set`; `statusline install`, `remove` (action `surfaces_change`, [ADR 0025](../adr/0025-value-surfaces.md)) | change what KrewKal tells the person, and Claude Code's settings |
 
 Pause, kill, end, status, verify, scrubbed export and doctor without `--fix` never need presence.
 

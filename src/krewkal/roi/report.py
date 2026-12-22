@@ -348,7 +348,12 @@ def _lesson(
     elif kind == "lesson.rejected":
         lessons.item("rejected", "lessons rejected by a person").add(record)
     elif kind == "lesson.recalled":
-        item = lessons.item("recalls", "times agents recalled approved lessons")
+        if attrs.get("krewkal.lesson.source") == "injection":
+            item = lessons.item(
+                "injections", "times KrewKal handed approved lessons to a new session"
+            )
+        else:
+            item = lessons.item("recalls", "times agents recalled approved lessons")
         ids = attrs.get("krewkal.lesson.ids")
         if isinstance(ids, list):
             # One record per recall call: the ids handed out.
@@ -460,6 +465,7 @@ def memory_summary(sections: dict[str, Section], memory: Memory) -> dict[str, An
         "lessons_approved": _count(sections, "lessons", "approved"),
         "lessons_rejected": _count(sections, "lessons", "rejected"),
         "lesson_recalls": _count(sections, "lessons", "recalls"),
+        "lesson_injections": _count(sections, "lessons", "injections"),
         "lessons_handed_out": memory.lessons_handed_out,
         "copies_tracked": _count(sections, "board", "copies"),
         "max_copy_depth": memory.max_copy_depth,
@@ -560,12 +566,20 @@ def memory_lines(doc: dict[str, Any]) -> list[str]:
         mem["lessons_approved"],
         mem["lessons_rejected"],
         mem["lesson_recalls"],
+        mem.get("lesson_injections", 0),
     )
     if any(lesson_counts):
+        injected = mem.get("lesson_injections", 0)
+        given = (
+            f"KrewKal handed lessons to {_plural(injected, 'new session')}, and agents "
+            if injected
+            else "and "
+        )
         lines.append(
             f"Lessons: {mem['lessons_proposed']} proposed by agents, "
             f"{mem['lessons_approved']} approved and {mem['lessons_rejected']} rejected by a "
-            f"person; agents recalled lessons {_plural(mem['lesson_recalls'], 'time')} and "
+            f"person; agents recalled lessons {_plural(mem['lesson_recalls'], 'time')}"
+            f"{', ' if injected else ' '}{given}"
             f"got {_plural(mem['lessons_handed_out'], 'approved lesson')}."
         )
     if mem["copies_tracked"]:

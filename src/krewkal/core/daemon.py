@@ -61,7 +61,7 @@ from krewkal.core.paths import KrewkalHome, check_private
 from krewkal.core.peercred import PeerCred, peer_credentials
 from krewkal.core.presence_gate import PresenceGate
 from krewkal.core.recorder_sink import RecorderSink, open_recorder
-from krewkal.core.registry import build_handlers
+from krewkal.core.registry import CONTEXT_PROVIDERS, build_handlers
 from krewkal.core.runs import Caller, RunManager
 from krewkal.core.seams import (
     DAEMON,
@@ -448,7 +448,9 @@ class Daemon:
         self._use_recorder = use_recorder
         self._recorder: RecorderSink | None = None
         self.hook_state = HookState(
-            approvals=ApprovalStore(), user_home=user_home or os.path.expanduser("~")
+            approvals=ApprovalStore(),
+            user_home=user_home or os.path.expanduser("~"),
+            context_providers=CONTEXT_PROVIDERS,
         )
         self._presence_checker = presence or UnavailablePresence()
         self._task_loader = task_loader or DefaultTaskLoader()
