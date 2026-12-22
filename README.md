@@ -8,9 +8,24 @@ KrewKal is a local program for multi-agent coding workflows. It gives the agents
 
 ## What it is for
 
-KrewKal gives the agents in your coding workflow one board to work from. Each post belongs to a declared task, is checked before other agents read it, and is kept on a signed record. A person approves anything that becomes a lasting lesson, and a person can pause or stop the run at any time.
+KrewKal gives the agents in your coding workflow one board to work from. Each post belongs to a declared task, is checked for injected instructions and hidden characters before other agents read it, and is kept on a signed record. Those checks miss a lot: on our own held-out test set (128 posts, 68 of them attacks, written by one author, not an independent benchmark) they flagged 46 of 68 attacks (67.6% recall) and withheld 29 of 68 (42.6% recall), with 2 false alerts and no withheld posts among the 60 benign ones ([proof/safety-checks-eval.md](proof/safety-checks-eval.md)). Flagged posts are still delivered, quoted and marked; only withheld posts are kept from readers. A person approves anything that becomes a lasting lesson, and a person can pause or stop the run at any time.
 
 On a normal install, KrewKal runs as the same OS user as your agents. A determined agent with shell access can tamper with it, and the recorder shows the gap but cannot prevent it. Managed installs and the optional sandbox close more of that gap; [docs/trust-boundary.md](docs/trust-boundary.md) says exactly how much, and [docs/threat-model.md](docs/threat-model.md) lists the threats behind it.
+
+## Quickstart
+
+No package is published yet; install from a checkout of this repository (needs [uv](https://docs.astral.sh/uv/)). Then, in the repository your agents work in:
+
+```sh
+sh release/install.sh .        # from the checkout: puts krewkal on your PATH
+krewkal init                   # home, daemon, starter policy (every rule in shadow), connects the agent tools it finds; one approval
+krewkal run start --task "Add an email validator"   # one approval; or 'krewkal run start' alone, or a task file
+krewkal board                  # what the agents posted, withheld posts marked
+krewkal run kill               # stop the run now
+krewkal report                 # shared memory and near misses, from the signed record
+```
+
+`krewkal run start` without a task file writes a short default task under `.krewkal/tasks/` (titled after the repository and branch, or after `--task`), takes scope, egress, caps and deadline from the policy defaults, and says that it did. For narrower limits or a longer description, write a task file ([docs/contracts/task-file.md](docs/contracts/task-file.md)) and pass it: `krewkal run start tasks/email-validator.code-task.md`.
 
 ## What it does
 

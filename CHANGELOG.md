@@ -6,6 +6,8 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Added
 
+- `krewkal run start` without a task file (ADR 0023): writes a default code task under `.krewkal/tasks/`, titled after the repository and git branch, with no front matter, so scope, egress, caps and deadline are the policy defaults and every rule keeps its configured mode; it says on stderr that it did. `--task "<one line>"` sets the title, goal and acceptance criterion. Presence is still required.
+- README quickstart, and the measured held-out numbers of the post safety checks next to the claim that posts are checked.
 - `krewkal report` now leads with shared memory: posts shared and by how many agents, agents that read other agents' posts, inbox checks, posts withheld and why (with the withheld markers readers got), secrets kept out (a count), lessons proposed, approved, rejected and recalled, near-copies tracked between agents, and drift detections on board posts. `--json` adds a `memory` object, a `group` on each section and the sections `board` and `drift` (`docs/contracts/report.md`). Safety follows.
 - Board records for the report, content-free: `post.created` carries `krewkal.scan.secrets_redacted`, `krewkal.post.copy_of` and `krewkal.post.copy_depth`; `post.withheld` carries the reason, the stage (`write` or `delivery`) and the scan result and families; `post.delivered` carries the author's `agent_ref`; a new `inbox.read` record per inbox call (posts delivered and withheld markers, counts only); `lesson.kept` carries the secret count; drift alerts carry `krewkal.drift.source` and, from a post, `krewkal.post.id`.
 
@@ -83,6 +85,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Changed
 
+- The Strands Box shim launcher imports KrewKal only from the pinned package folder: a `krewkal` found elsewhere on `sys.path` counts as not importable, and on the policy path the launcher exits 2 (blocked) instead of running another copy. It also exits 2 when the shim raises, where it used to exit 1, which Claude Code treats as non-blocking (ADR 0023). The launcher tests no longer depend on whether the test interpreter can import this checkout.
 - `lesson.recalled` is written once per recall call, also when nothing matched, with the lesson ids handed out (`krewkal.lesson.ids`) and counts, instead of once per lesson. The report reads both forms.
 - `krewkal report` no longer counts a redacted secret twice (once on the post record and once on its `secret_redacted` alert).
 - Daemon methods are registered in one place, `krewkal.core.registry`, which refuses a method name defined twice or one missing from the local API contract.

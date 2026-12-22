@@ -217,23 +217,81 @@ def _launch(launcher: Path, *args: str) -> subprocess.CompletedProcess[str]:
     )
 
 
-def test_launcher_fails_closed_when_krewkal_cannot_be_imported(tmp_path: Path) -> None:
+def _launcher_for(tmp_path: Path, package_root: Path) -> Path:
     generated = generate_profile(
         inputs(
             krewkal_home=str(tmp_path / "kh"),
             box_home=str(tmp_path / "kb"),
             user_home=str(tmp_path),
             workspace_root=str(tmp_path / "ws"),
-            shim=ShimLaunch("/opt/py/bin/python3.12", "/opt/py", str(tmp_path / "nothing")),
+            shim=ShimLaunch("/opt/py/bin/python3.12", "/opt/py", str(package_root)),
         )
     )
     write_profile(generated)
-    launcher = Path(generated.support_directory) / LAUNCHER
+    return Path(generated.support_directory) / LAUNCHER
+
+
+def _assert_fails_closed(launcher: Path) -> None:
     denied = _launch(launcher, "claude_code", "PreToolUse", "--path", "policy")
-    assert denied.returncode == 2
+    assert denied.returncode == 2, (denied.returncode, denied.stdout, denied.stderr)
     assert "blocked" in denied.stderr
+    assert denied.stdout == ""
     quiet = _launch(launcher, "claude_code", "SessionStart", "--path", "context")
     assert (quiet.returncode, quiet.stdout) == (0, "")
+
+
+def _fake_package(root: Path, init: str, shim_main: str = "") -> Path:
+    package = root / "krewkal"
+    (package / "connectors" / "shim").mkdir(parents=True)
+    (package / "__init__.py").write_text(init)
+    (package / "connectors" / "__init__.py").write_text("")
+    (package / "connectors" / "shim" / "__init__.py").write_text("")
+    (package / "connectors" / "shim" / "main.py").write_text(shim_main)
+    return root
+
+
+def test_launcher_fails_closed_when_krewkal_cannot_be_imported(tmp_path: Path) -> None:
+    """The pinned package folder holds no ``krewkal``. The test interpreter can import
+    another copy (this checkout, through the virtual environment, also under ``-I``); the
+    launcher must not fall back to it."""
+    nothing = tmp_path / "nothing"
+    nothing.mkdir()
+    _assert_fails_closed(_launcher_for(tmp_path, nothing))
+
+
+def test_launcher_ignores_a_krewkal_outside_the_pinned_folder(tmp_path: Path) -> None:
+    """A working ``krewkal`` elsewhere on ``sys.path`` (where an editable install or another
+    ``site-packages`` puts it) is not used when the pinned folder has none. The decoy's
+    shim would allow every call."""
+    decoy = _fake_package(tmp_path / "decoy", "", "def main():\n    return 0\n")
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    launcher = _launcher_for(tmp_path, empty)
+    source = launcher.read_text()
+    # The decoy goes on sys.path after the pinned folder, as a site-packages entry would.
+    extra = f"import sys\nsys.path.append({str(decoy)!r})\n"
+    launcher.write_text(source.replace("import os\n", "import os\n" + extra, 1))
+    _assert_fails_closed(launcher)
+
+
+def test_launcher_fails_closed_when_the_pinned_package_is_broken(tmp_path: Path) -> None:
+    broken = _fake_package(tmp_path / "broken", 'raise ImportError("broken install")\n')
+    _assert_fails_closed(_launcher_for(tmp_path, broken))
+
+
+def test_launcher_fails_closed_when_the_shim_crashes(tmp_path: Path) -> None:
+    crashing = _fake_package(
+        tmp_path / "crashing",
+        "",
+        "def main():\n    raise RuntimeError('shim bug')\n",
+    )
+    launcher = _launcher_for(tmp_path, crashing)
+    denied = _launch(launcher, "claude_code", "PreToolUse", "--path", "policy")
+    assert denied.returncode == 2, (denied.returncode, denied.stdout, denied.stderr)
+    assert "blocked" in denied.stderr
+    observed = _launch(launcher, "claude_code", "PostToolUse", "--path", "observe")
+    assert observed.returncode == 1
+    assert "shim bug" in observed.stderr
 
 
 def test_launcher_runs_the_shim_with_an_argv_payload(tmp_path: Path) -> None:

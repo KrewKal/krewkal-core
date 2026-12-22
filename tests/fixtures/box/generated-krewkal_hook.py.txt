@@ -1,12 +1,31 @@
 """KrewKal hook shim launcher for Strands Box (generated). Run with python -I."""
+import os
 import sys
 
-sys.path.insert(0, '/opt/site-packages')
+ROOT = '/opt/site-packages'
+POLICY = "policy" in sys.argv
+
+
+def blocked():
+    sys.stderr.write("KrewKal could not check this call, so it is blocked.\n")
+    raise SystemExit(2) from None
+
+
+sys.path.insert(0, ROOT)
 try:
+    import krewkal
+
+    if not os.path.abspath(krewkal.__file__).startswith(os.path.join(ROOT, '')):
+        raise ImportError("krewkal found outside the pinned package folder")
     from krewkal.connectors.shim.main import main
 except Exception:  # fail closed on the policy path, silent elsewhere
-    if "policy" in sys.argv:
-        sys.stderr.write("KrewKal could not check this call, so it is blocked.\n")
-        raise SystemExit(2) from None
+    if POLICY:
+        blocked()
     raise SystemExit(0) from None
-raise SystemExit(main())
+try:
+    code = main()
+except Exception:  # a crash must not read as a non-blocking error
+    if POLICY:
+        blocked()
+    raise
+raise SystemExit(code)
