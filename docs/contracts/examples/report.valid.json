@@ -31,6 +31,7 @@
     "copies_tracked": 0,
     "drift_alerts_on_posts": 0,
     "inbox_reads": 0,
+    "board_pushes": 0,
     "items_with_secrets": 1,
     "lesson_recalls": 2,
     "lesson_injections": 0,

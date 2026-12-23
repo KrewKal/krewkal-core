@@ -75,6 +75,8 @@ if TYPE_CHECKING:
     from krewkal.core.daemon import Context, Daemon, Handler
 
 CURSOR_PREFIX = "inbox_cursor:"
+#: Post ids pushed into a reader's context (krewkal.board.push), per run and reader.
+PUSHED_PREFIX = "push_seen:"
 BATCH = 200
 NO_POSTS = "No new posts."
 NO_LESSONS = "No approved lessons match."
@@ -542,7 +544,7 @@ def _judge_label(post: Mapping[str, Any]) -> str:
     return "pending" if verdict == "error" else verdict
 
 
-def _delivery_view(
+def delivery_view(
     daemon: Daemon, run: Run, reader: str, rid_attrs: tuple[str, dict[str, Any]], now: datetime
 ) -> tuple[dict[str, Any], QuotedPost]:
     """One post as one reader gets it: the structured item and the quoted element."""
@@ -599,7 +601,19 @@ def _delivery_view(
     return out, quoted
 
 
-def _mark_delivered(daemon: Daemon, item_id: str, reader: str) -> None:
+def pushed_ids(daemon: Daemon, run_id: str, reader_key: str) -> frozenset[str]:
+    """Post ids already pushed into a reader's context in a run (ADR 0029)."""
+    raw = daemon.store.meta_get(f"{PUSHED_PREFIX}{run_id}:{reader_key}")
+    try:
+        value = json.loads(raw) if raw else []
+    except ValueError:
+        return frozenset()
+    if not isinstance(value, list):
+        return frozenset()
+    return frozenset(v for v in value if isinstance(v, str))
+
+
+def mark_delivered(daemon: Daemon, item_id: str, reader: str) -> None:
     """Remember that ``reader`` received this post's text (for copy depth)."""
     with daemon.store.lock:
         found = daemon.store.get_content(item_id)
@@ -626,6 +640,12 @@ def inbox_read(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
         start = 0
     else:
         start = int(daemon.store.meta_get(saved_key) or 0)
+    # A post pushed into this member's context counts as read (ADR 0029).
+    pushed = (
+        pushed_ids(daemon, run.run_id, reader)
+        if thread is None and "cursor" not in args
+        else frozenset()
+    )
     picked: list[tuple[str, dict[str, Any]]] = []
     position = start
     after = start
@@ -639,8 +659,10 @@ def inbox_read(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
         for meta in batch:
             after = meta.rid
             post = meta.attrs["post"]
-            wanted = addressed_to(post["to"], reader, meta.attrs["author"]) and (
-                thread is None or post["thread_id"] == thread
+            wanted = (
+                addressed_to(post["to"], reader, meta.attrs["author"])
+                and (thread is None or post["thread_id"] == thread)
+                and post["post_id"] not in pushed
             )
             if wanted and len(picked) == limit:
                 more = True
@@ -652,7 +674,7 @@ def inbox_read(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
     items: list[dict[str, Any]] = []
     quoted: list[QuotedPost] = []
     for entry in picked:
-        item, element = _delivery_view(daemon, run, reader, entry, now)
+        item, element = delivery_view(daemon, run, reader, entry, now)
         _record(
             daemon,
             "post.delivered",
@@ -662,11 +684,12 @@ def inbox_read(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
                 "krewkal.post.withheld": item["withheld"],
                 "krewkal.post.author": item["from"],
                 "krewkal.scan.result": item.get("scan", "withheld"),
+                "krewkal.post.channel": "inbox",
             },
             actor=_agent(member),
         )
         if item["withheld"] is None:
-            _mark_delivered(daemon, entry[0], reader)
+            mark_delivered(daemon, entry[0], reader)
         items.append(item)
         quoted.append(element)
     if thread is None and "cursor" not in args:
@@ -680,6 +703,7 @@ def inbox_read(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
             "krewkal.inbox.delivered": len(items) - withheld_n,
             "krewkal.inbox.withheld": withheld_n,
             "krewkal.inbox.more": more,
+            "krewkal.inbox.source": "inbox",
         },
         actor=_agent(member),
         required=False,

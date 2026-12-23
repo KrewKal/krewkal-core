@@ -169,6 +169,7 @@ def test_memory_section_counts_board_records(tmp_path: Path) -> None:
         "posts_delivered": 2,
         "readers": 2,
         "inbox_reads": 3,
+        "board_pushes": 0,
         "withheld_markers_delivered": 1,
         "posts_withheld": 1,
         "withheld_by_reason": {"safety_check": 1},

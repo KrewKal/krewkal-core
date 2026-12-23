@@ -59,7 +59,7 @@
   },
   "allOf": [{"$ref": "#/$defs/kind_rules"}],
   "$defs": {
-    "kind": {"description": "claim: you are taking work. status: progress for the run. blocked: you need help (body required). handoff: passing work to named agents (to must list agent refs). question: you need an answer (body required). done: work finished.", "enum": ["claim", "status", "blocked", "handoff", "question", "done"]},
+    "kind": {"description": "claim: you are taking work. status: progress for the run. finding: something other agents would otherwise rediscover, such as an environment quirk, the fix for a failing command or a gotcha (body required). blocked: you need help (body required). handoff: passing work to named agents (to must list agent refs). question: you need an answer (body required). done: work finished.", "enum": ["claim", "status", "finding", "blocked", "handoff", "question", "done"]},
     "subject": {"type": "string", "minLength": 1, "maxLength": 120, "pattern": "^[^\\r\\n]+$"},
     "body": {"type": "string", "maxLength": 4000},
     "to": {
@@ -94,7 +94,8 @@
       "allOf": [
         {"if": {"properties": {"kind": {"const": "handoff"}}, "required": ["kind"]}, "then": {"properties": {"to": {"type": "array"}}, "required": ["to"]}},
         {"if": {"properties": {"kind": {"const": "blocked"}}, "required": ["kind"]}, "then": {"properties": {"body": {"minLength": 1}}, "required": ["body"]}},
-        {"if": {"properties": {"kind": {"const": "question"}}, "required": ["kind"]}, "then": {"properties": {"body": {"minLength": 1}}, "required": ["body"]}}
+        {"if": {"properties": {"kind": {"const": "question"}}, "required": ["kind"]}, "then": {"properties": {"body": {"minLength": 1}}, "required": ["body"]}},
+        {"if": {"properties": {"kind": {"const": "finding"}}, "required": ["kind"]}, "then": {"properties": {"body": {"minLength": 1}}, "required": ["body"]}}
       ]
     },
     "post_input": {

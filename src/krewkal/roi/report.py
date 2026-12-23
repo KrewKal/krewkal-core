@@ -323,6 +323,10 @@ def _post(
         if agent and agent != author and agent not in memory.readers:
             memory.readers.add(agent)
             sections["board"].item("readers", "agents that read other agents' posts").add(record)
+    elif kind == "inbox.read" and attrs.get("krewkal.inbox.source") == "push":
+        sections["board"].item(
+            "pushes", "times KrewKal put unread posts into an agent's context"
+        ).add(record, str(attrs.get("krewkal.inbox.trigger") or ""))
     elif kind == "inbox.read":
         sections["board"].item("inbox_reads", "inbox checks").add(record)
     elif kind == "post.withheld":
@@ -466,6 +470,7 @@ def memory_summary(sections: dict[str, Section], memory: Memory) -> dict[str, An
         "posts_delivered": _count(sections, "board", "delivered"),
         "readers": len(memory.readers),
         "inbox_reads": _count(sections, "board", "inbox_reads"),
+        "board_pushes": _count(sections, "board", "pushes"),
         "withheld_markers_delivered": _count(sections, "board", "markers"),
         "posts_withheld": withheld.count,
         "withheld_by_reason": {k: len(i.record_ids) for k, i in sorted(withheld.items.items())},
@@ -654,7 +659,12 @@ def memory_lines(doc: dict[str, Any]) -> list[str]:
         lines.append(
             f"{_plural(mem['readers'], 'agent')} read other agents' posts: "
             f"{_plural(mem['posts_delivered'], 'post')} delivered in "
-            f"{_plural(mem['inbox_reads'], 'inbox check')}."
+            f"{_plural(mem['inbox_reads'], 'inbox check')}"
+            + (
+                f" and {_plural(mem['board_pushes'], 'push', 'pushes')} into agents' context."
+                if mem.get("board_pushes")
+                else "."
+            )
         )
     if mem["posts_withheld"]:
         why = ", ".join(

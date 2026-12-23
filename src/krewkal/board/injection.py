@@ -48,6 +48,8 @@ MAX_CHARS = 8000
 #: How many approved lessons are looked at, at most, before the budget is applied.
 CANDIDATES = 60
 MAX_QUERY_TERMS = 16
+#: Lessons go to new sessions and subagents only, never into a mid-run digest.
+LESSON_EVENTS = frozenset({"session_start", "subagent_start"})
 HEADER = (
     "Approved lessons for this repository, from earlier KrewKal runs ({shown} shown; "
     "call the KrewKal recall tool with a query for more):"
@@ -225,7 +227,7 @@ def lesson_context(daemon: Daemon, run: Run, event: Mapping[str, Any], budget: i
     Returns "" when the run is not active, injection is off, nothing applies, or the
     ``lesson.recalled`` record cannot be written.
     """
-    if run.state is not RunState.ACTIVE:
+    if run.state is not RunState.ACTIVE or event.get("event") not in LESSON_EVENTS:
         return ""
     limits = limits_from_policy(pinned_policy_doc(daemon, run))
     injection = select(daemon, run, limits, budget)

@@ -29,7 +29,7 @@ from krewkal.core.schemas import problems
 POST_SCHEMA = "krewkal.post/1"
 MAX_POST_BYTES = 16 * 1024
 MAX_BODY_CHARS = 4000
-KINDS = ("claim", "status", "blocked", "handoff", "question", "done")
+KINDS = ("claim", "status", "finding", "blocked", "handoff", "question", "done")
 
 #: Near-duplicate threshold (percent Jaccard over word 3-shingles). Unmeasured.
 NEAR_DUPLICATE_PCT = 60

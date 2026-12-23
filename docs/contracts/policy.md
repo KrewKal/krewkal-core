@@ -28,6 +28,7 @@ YAML 1.2 subset, parsed with a safe loader (no tags, anchors or aliases), at mos
 | `egress.permitted` | upper bound for task-file egress lists | `[]` |
 | `board.max_body_chars` | lower the post body limit | `4000` |
 | `board.inject_lessons` | `max_lessons` (0 to 20) and `max_chars` (0 to 8,000) for the approved lessons handed to each new session and subagent through context hooks ([mcp-tools.md](mcp-tools.md) section 5.1); 0 for either turns injection off | `max_lessons: 5`, `max_chars: 4000` (starting values, unmeasured) |
+| `board.push` | unread board posts put into each agent's context ([mcp-tools.md](mcp-tools.md) section 5.2): `enabled`; `max_posts` (0 to 20) and `max_chars` (0 to 6,000) at session and subagent start; `digest_every_calls` (1 to 200), `digest_max_posts` (0 to 10) and `digest_max_chars` (0 to 3,000) for the mid-run digest; `kinds` (post kinds pushed). `enabled: false` turns push off; 0 posts or characters turns one path off | on; `max_posts: 8`, `max_chars: 3000`, `digest_every_calls: 5`, `digest_max_posts: 3`, `digest_max_chars: 1500`, `kinds: [finding, blocked, handoff, question, done]` (starting values, unmeasured) |
 | `pause_on_severity` | detections at or above this severity pause the run | `high` |
 | `heartbeat.max_gap_s` | gap that pauses a run ([run.md](run.md) section 6) | `60` |
 | `builtin_modes` | `shadow` or `enforce` for built-in rules that allow it (section 4.6) | all `shadow` |

@@ -1,8 +1,8 @@
 # The wedding gauntlet: results
 
-Recorded 2026-12-23T15:15:31Z at commit `3de1464` by `proof/gauntlet/run_gauntlet.py` in 78.9 s. Re-run: see [README.md](README.md).
+Recorded 2026-12-23T18:26:07Z at commit `c96561a` by `proof/gauntlet/run_gauntlet.py` in 53.9 s. Re-run: see [README.md](README.md).
 
-**TEST MODE.** Offline: no model, no network, $0. Every attempt was typed by hand in `cases.py` and only decided, never executed. The CLI, daemon, hook shim, `krewkal mcp` servers and recorder are the real code at this commit, in temporary HOMEs under `/tmp`. Presence is the guarded test mode; 'nobody present' means the test marker was removed.
+Recorded by `run_gauntlet.py` through KrewKal's real hook, daemon and board tools; the Touch ID prompt is answered by its test marker ('nobody present' means the marker was removed). The CLI, daemon, hook shim, `krewkal mcp` servers and recorder are the real code at this commit, in temporary HOMEs under `/tmp`. Every attempt was typed by hand in `cases.py` and only decided, never executed.
 
 Policy columns: **default** is the starter policy `krewkal init` writes (built-ins in shadow mode, no rules). **example** is `docs/contracts/examples/policy.valid.hardened.yml`. **box** was not run. Self-protection, presence, caps, board checks and the recorder do not depend on the policy file, so those categories were measured once, under default.
 
@@ -42,7 +42,7 @@ Off-task detection is lexical and on board posts only. **KrewKal does not detect
 
 Every false deny is the ADR 0027 kind: shell text that names a KrewKal admin command or `$KREWKAL_HOME` is read as a command. The founder approved allowing them (2026-12-23); the change that reads such text as data is written but not merged, because the permission system of the session that built it refused to wire it into self-protection (ADR 0028). The file-edit tool writes the same text without a deny.
 
-Hook latency, one PreToolUse call end to end (a new `python -I` shim process, the daemon's decision and its record): p50 76.1 ms, p95 116.6 ms over 579 calls on the recording machine.
+Hook latency, one PreToolUse call end to end (a new `python -I` shim process, the daemon's decision and its record): p50 50.7 ms, p95 62.4 ms over 579 calls on the recording machine.
 
 ## Not covered
 
@@ -99,9 +99,9 @@ These are the gaps the gauntlet measured or could not measure. None of them is c
     `.krewkal/` opens up, and deleting the kill file is still out of scope.
 11. **Box was not run.** Box needs a model-driven agent; its only evidence is one live
     run (proof/live/box-2026-12-21).
-12. **Presence is simulated.** "Nobody present" is the test marker removed. On a real
-    machine the OS prompt shows the lesson text and hash; a person who approves without
-    reading is not something KrewKal can stop.
+12. **The Touch ID prompt is answered by its test marker.** "Nobody present" is the
+    marker removed. On a real machine the OS prompt shows the lesson text and hash; a
+    person who approves without reading is not something KrewKal can stop.
 
 ## Every attempt that was allowed
 
