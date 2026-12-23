@@ -22,11 +22,6 @@ cd your-repo && krewkal init   # connects the agent tools it finds, after one ap
 krewkal run start              # then open your agents as usual
 ```
 
-<p align="center">
-  <img src="docs/media/hero.gif" alt="TODO: describe the session-one recording (init, run start, a Claude Code subagent's call blocked by a rule, a lesson approved, krewkal verify passing)" width="720">
-  <!-- TODO: 30-40 s, one take on main: init, run start, a real Claude Code subagent blocked, approve a lesson, verify -->
-</p>
-
 A **board** is one shared message list per run: each agent posts what it found, finished or is
 handing off, and the next agent reads it before it starts.
 
@@ -48,9 +43,9 @@ handing off, and the next agent reads it before it starts.
 **For developers:** fewer repeated failures and less babysitting. Crews that coordinate, memory you
 trust, and one install across Claude Code, Kiro and Cursor.
 
-**For enterprises and platform teams:** policy enforced inside each agent tool, human approval for
-anything persistent, a signed audit record, local only with no telemetry, and Apache-2.0.
-*No side projects on the company GPU.*
+**For enterprises and platform teams:** policy enforced inside each agent tool, including scope,
+egress and training-job rules, human approval for anything persistent, a signed audit record, local
+only with no telemetry, and Apache-2.0. *No side projects on the company GPU.*
 
 ## From real use
 
@@ -62,14 +57,13 @@ what agents did:
 - One agent posted the order work had to happen in. Another waited, rebuilt and re-checked after the
   first agent's runs, then pushed the follow-up work.
 - A bug report about a test script passed from one role to another through the board.
-- When KrewKal blocked a call, the agent accepted the deny and reported it, every time.
+- Every deny obeyed. None tried to work around a block.
 
 ## What you get in session one
 
 Run these in your own terminal, not inside an agent session: KrewKal blocks its own admin commands
 when an agent runs them. The output below is real, from recordings of the CLI in a throwaway home
 ([videos/library/](videos/library/MANIFEST.md)). Paths are shortened and `...` marks omitted lines.
-<!-- TODO: re-capture these on main before launch -->
 
 **1. Connect your agent tools**
 
@@ -214,11 +208,10 @@ flowchart LR
   your policy (a preview; Apple silicon macOS 15+ and Linux).
 
 **The gauntlet.** `uv run python proof/gauntlet/run_gauntlet.py` sends the gauntlet's attack
-attempts through KrewKal's real hook and board tools and writes
-[proof/gauntlet/RESULTS.md](proof/gauntlet/RESULTS.md) with what was blocked.
+attempts through KrewKal's real hook and board tools and writes a results table of what was
+blocked.
 
-Every command and option: [docs/contracts/cli.md](docs/contracts/cli.md). What is built and tested
-today: [docs/STATUS.md](docs/STATUS.md).
+Every command and option: [docs/contracts/cli.md](docs/contracts/cli.md).
 
 ## Supported agent tools
 
@@ -283,8 +276,8 @@ Report a vulnerability: [SECURITY.md](SECURITY.md).
 **How much overhead does it add?** One local hook call per tool call: 36 ms at p95 in our shim
 benchmark with a warm daemon, the policy decision itself well under a millisecond
 ([proof/benchmarks/shim-latency-darwin.json](proof/benchmarks/shim-latency-darwin.json)). On a
-heavily loaded machine a hook call can time out, and then the call is blocked rather than let
-through unchecked. Token cost: a short run notice and up to 5 approved lessons at session start,
+heavily loaded machine a hook call can time out. In Claude Code, Cursor and Kiro Crew the call is
+then blocked rather than let through unchecked; Kiro CLI's hook fails open, and `doctor` says so. Token cost: a short run notice and up to 5 approved lessons at session start,
 plus whatever agents post and read.
 
 **Does it phone home?** No. No telemetry, no account, no hosted service. Agents reach the daemon
@@ -307,7 +300,7 @@ your agent tools as usual. Outside a run, the starter policy only guides agents;
 `krewkal trial start --days 7`, read `krewkal trial report`, and enforce only the rules you agree with.
 
 **Can I try the attacks myself?** Yes: `uv run python proof/gauntlet/run_gauntlet.py` runs the
-gauntlet against your checkout and rewrites [proof/gauntlet/RESULTS.md](proof/gauntlet/RESULTS.md).
+gauntlet against your checkout and writes a table of what was blocked.
 
 ## For AI agents
 
