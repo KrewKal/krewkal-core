@@ -4,7 +4,7 @@ Safeguard your software factories and internal multi-agent workflows.
 
 KrewKal is a local program for multi-agent coding workflows. It gives the agents one shared run memory, plus the guardrails that make that memory trustworthy.
 
-**Status: launching soon; not released yet.** The run lifecycle, the hook shim, the human-presence check, policy and drift rules, the shared board with lessons and an MCP server, the flight recorder, the tool connectors, the Strands Box sandbox runner and the judges are built and tested here (`krewkal init`, `connect`, `disconnect`, `uninstall`, `run`, `policy`, `approve`, `deny`, `board`, `verify`, `doctor`, `hook`, `mcp`, `box`, `judge`, `report`, `trial`, `statusline`, `notify`; every command and option is in [docs/contracts/cli.md](docs/contracts/cli.md)). `krewkal init` connects the agent tools it finds after one approval. A policy deny and a kill were checked live in Claude Code, Kiro CLI, Kiro Crew and the Cursor CLI ([proof/live/](proof/live/README.md)); Codex is configuration only. Claude Code also ran inside Box once. Box telemetry is forced off for every Box run KrewKal starts; Box runs you start yourself follow your own Box setting. See [docs/STATUS.md](docs/STATUS.md) for exactly what exists today.
+**Status: launching soon; not released yet.** The run lifecycle, the hook shim, the human-presence check, policy and drift rules, the shared board with lessons and an MCP server, the flight recorder, the tool connectors, the Strands Box sandbox runner and the judges are built and tested here (`krewkal init`, `connect`, `disconnect`, `uninstall`, `run`, `policy`, `approve`, `deny`, `board`, `verify`, `doctor`, `hook`, `mcp`, `box`, `judge`, `report`, `lookback`, `trial`, `statusline`, `notify`; every command and option is in [docs/contracts/cli.md](docs/contracts/cli.md)). `krewkal init` connects the agent tools it finds after one approval. A policy deny and a kill were checked live in Claude Code, Kiro CLI, Kiro Crew and the Cursor CLI ([proof/live/](proof/live/README.md)); Codex is configuration only. Claude Code also ran inside Box once. Box telemetry is forced off for every Box run KrewKal starts; Box runs you start yourself follow your own Box setting. See [docs/STATUS.md](docs/STATUS.md) for exactly what exists today.
 
 ## What it is for
 
@@ -18,12 +18,15 @@ No package is published yet; install from a checkout of this repository (needs [
 
 ```sh
 sh release/install.sh .        # from the checkout: puts krewkal on your PATH
+krewkal lookback               # read-only: what your agents did in the last 14 days, and what KrewKal would do
 krewkal init                   # home, daemon, starter policy (every rule in shadow), connects the agent tools it finds; one approval
 krewkal run start --task "Add an email validator"   # one approval; or 'krewkal run start' alone, or a task file
 krewkal board                  # what the agents posted, withheld posts marked
 krewkal run kill               # stop the run now
-krewkal report                 # shared memory and near misses, from the signed record
+krewkal report --since 1d      # today: posts shared, lessons, blocks, cost, one row per run
 ```
+
+`krewkal lookback` needs no daemon and no run. It reads the Claude Code and Kiro CLI transcripts already on your machine, replays each tool call through KrewKal's rules and secret detectors, and prints risky calls that ran with no one asked, the same failure hit again by another agent or session (with the estimated cost of the repeats), files re-read by several subagents, and secrets (redacted, never shown), each with one line on what KrewKal would do. Nothing leaves the machine; `--json` and `--md` for sharing ([docs/contracts/lookback.md](docs/contracts/lookback.md)).
 
 To block from the start instead of shadowing, use `krewkal init --hardened`: it writes the hardened example policy ([policy.valid.hardened.yml](docs/contracts/examples/policy.valid.hardened.yml)) with the scope, egress, privilege and delete built-ins and the training-job rules enforced, and `no_run: deny`, so agents in the workspace can do nothing until a run starts. Adjust its hosts and patterns to your repository. Plain `krewkal init` stays shadow-first.
 

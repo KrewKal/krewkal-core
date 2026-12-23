@@ -19,7 +19,7 @@ from typing import Any
 from krewkal.recorder.ids import parse_ts
 from krewkal.roi.prices import format_usd
 from krewkal.roi.report import Collector, memory_summary
-from krewkal.roi.usage import cost_section
+from krewkal.roi.usage import UsageLedger, cost_section, usage_key
 
 SCHEMA = "krewkal.run_summary/1"
 MAX_IDS = 20
@@ -79,6 +79,18 @@ class RunTally:
     #: approval id -> time it was requested; granted or refused ones are removed. Used
     #: by the status line only: an open approval stops mattering when the run ends.
     approvals_open: dict[str, str] = field(default_factory=dict)
+    #: (transcript, model, tier) -> the usage record that transcript had before this run
+    #: first reported it, so the run counts only what the transcript added in the run.
+    usage_prior: dict[tuple[str, str, str], dict[str, Any]] = field(default_factory=dict)
+
+    def note_prior(self, record: dict[str, Any], prior: dict[str, Any] | None) -> None:
+        """Keep ``prior`` as the baseline of ``record``'s transcript, at first sight only."""
+        key = usage_key(record)
+        if prior is None or prior.get("run_id") == self.run_id or key in self.usage_prior:
+            return
+        if any(usage_key(r) == key for r in self.usage):
+            return
+        self.usage_prior[key] = prior
 
     def add(self, record: dict[str, Any]) -> None:
         """Count one record of this run."""
@@ -150,7 +162,11 @@ def summary_doc(
     sections = tally.collector.sections
     memory = memory_summary(sections, tally.collector.memory)
     waiting = tally.lessons_waiting(resolved)
-    usage = cost_section(tally.usage, tally.collector.flagged)
+    usage = cost_section(
+        tally.usage,
+        tally.collector.flagged,
+        history=[*tally.usage_prior.values(), *tally.usage],
+    )
     total = usage["total"]
     blocked_by_rule = {
         key: len(item.record_ids) for key, item in sorted(sections["blocked"].items.items())
@@ -343,8 +359,12 @@ def tally_from_records(records: Iterable[dict[str, Any]], run_id: str) -> tuple[
     """A tally for ``run_id`` and every lesson id a person has approved or rejected."""
     tally = RunTally(run_id)
     resolved: set[str] = set()
+    ledger = UsageLedger()
     for record in records:
         kind = record.get("type")
+        prior = ledger.observe(record)
+        if kind == "usage.recorded" and record.get("run_id") == run_id:
+            tally.note_prior(record, prior)
         if kind in ("lesson.promoted", "lesson.rejected"):
             lesson_id = _dict(record.get("attrs")).get("krewkal.lesson.id")
             if isinstance(lesson_id, str):

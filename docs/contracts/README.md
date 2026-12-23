@@ -22,6 +22,7 @@ These files define the formats and interfaces that the phase 1 to 4 work builds 
 | [Safety checks](safety-checks.md): families, encoding and Unicode checks, secret scan, verdicts, quoted delivery | (no data format) | | guard |
 | [User config](user-config.md): `config.toml` judge profiles, anchor remote, presence fallback, Box packs | `krewkal.config/1` | [user-config.schema.json](user-config.schema.json) | core |
 | [Reports](report.md): near-miss digest, run cost, shadow trials | `krewkal.report/1`, `krewkal.trial_report/1` | [report.schema.json](report.schema.json) | roi |
+| [Lookback](lookback.md): read-only replay of existing agent transcripts | `krewkal.lookback/1` | inline | lookback |
 | [Value surfaces](surfaces.md): end-of-run summary, Claude Code status line, notifications | `krewkal.run_summary/1`, `krewkal.statusline/1` | inline | surfaces |
 
 Shared definitions (ids, timestamps, hashes, caps, globs, host patterns) are in [common.schema.json](common.schema.json). Examples used by the tests are in [examples/](examples/).
