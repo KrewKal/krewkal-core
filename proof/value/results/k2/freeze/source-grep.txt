@@ -1,0 +1,4 @@
+KrewKal 8d7dc8826ad52c7587099bfae0193eec042b2535: grep for 342 benchmark strings (task flags, 'harbor', 'check.py', every lesson id)
+--port: /private/tmp/kkvb/kk-src/src/krewkal/integrations/decider/serve.py:4:--port <free port>`` from the isolated venv as a child process with ``HF_HOME`` set,
+--port: /private/tmp/kkvb/kk-src/src/krewkal/integrations/decider/serve.py:191:                "--port",
+--port: /private/tmp/kkvb/kk-src/src/krewkal/policy/self_protection.py:119:_VALUE_OPTIONS = frozenset({"--home", "--reason", "--port", "-o", "--pin", "--branch"})

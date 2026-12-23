@@ -1,0 +1,18 @@
+{
+  "mcpServers": {
+    "krewkal": {
+      "command": "/private/tmp/kkvb/kk-venv/bin/python",
+      "args": [
+        "-I",
+        "-m",
+        "krewkal",
+        "mcp",
+        "--tool",
+        "claude_code"
+      ],
+      "env": {
+        "KREWKAL_HOME": "/private/tmp/kkvb/homes/k2-smoke-W2T1-K-r1/.krewkal"
+      }
+    }
+  }
+}

@@ -511,3 +511,50 @@ end-to-end tests (`tests/e2e/journey.py`, `tests/e2e/test_lesson_injection.py`):
     stops by an external SIGTERM (2026-12-23, about 21:44 and 22:54 local time) broke 4
     control runs in flight. They are listed in `results/k/excluded.jsonl` with their reported
     cost and are rerun on resume under 11.7.3.
+
+### 11.10 Arm K re-run on main with push delivery, as "K2" (2026-12-23)
+
+Written before any K2 run. The label `k` results (`results/k/`, KrewKal at `319f396`) stay in
+the record unchanged; nothing here re-reads, re-grades or replaces them.
+
+1. **What changed in KrewKal.** `origin/main` at `8d7dc88` (PR #19, ADR 0029) pushes unread
+   board posts into agents' context: at `SessionStart` and `SubagentStart` (up to 8 posts,
+   3,000 characters) and, mid-run, every fifth Claude Code `PostToolUse` of an agent (up to 3
+   posts, 1,500 characters). It adds the post kind `finding` and asks agents, in the context
+   line, the MCP tool descriptions and the skill, to post discoveries when they find them.
+   This is the KrewKal change 11.9's limits named ("a board that injects peers' posts at
+   subagent start"). It is a KrewKal change, so it needs a new freeze and a fresh set of K
+   runs (11.6.2).
+2. **Label and arm.** The arm is the same K setup (11.9, unchanged harness), built from
+   `origin/main` at the time of the run, under label `k2`, reported as **K2**. Smoke runs use
+   label `k2-smoke`; the freeze is `results/k2/freeze/`. `k_freeze.py` and `k_report.py`
+   take `--label` and `run_k.sh` reads the freeze of `$LABEL` and the smoke label from
+   `$SMOKE_LABEL`; nothing else in the harness changes.
+3. **Comparisons.** K2 is compared only with A, C and N cells of label `k2` (11.5.4), never
+   with label `k` or `baseline` controls. Workload W1 only. S does not run on W1. Win rules,
+   metrics and the claim test are as registered (sections 8, 11.5); `analyze.py --labels k2`.
+4. **Budget.** The whole benchmark stays under $150 with a $3 margin. Spent before K2:
+   $105.59. A W1 block of A, C, N and K2 costs about $16 at the label `k` means, so three
+   blocks (about $49) do not fit in the $41.41 left. Founder's priority: K2 and the notes-file
+   arm N first. So W1 runs in two passes under label `k2`: first `ARMS=N,K` at N = 3 (shuffled
+   together per block), then `ARMS=A` at N = 3 if the remainder allows, then C only if it
+   still does. An arm run in the second pass is not from the same hour as K2; this is stated
+   with every comparison that uses it. Without C cells at N = 3 the registered W1 claim
+   (K - A and K - C lower) cannot pass and is reported as not testable.
+5. **Smoke and freeze (2026-12-24).** Smoke (`results/k2-smoke/`, $1.44, 2 runs) was clean for
+   delivery: the five KrewKal tools were listed, lessons were injected at session and
+   subagent start (4 injections per run), and on W1T1 an agent posted a `finding` (the check's
+   port conflict and the `--port` fix) that was pushed into the next two subagents' start
+   context (`board_pushes` 2, both at `subagent_start`). No mid-run digest fired in the smoke
+   runs. The freeze is `results/k2/freeze/` at `8d7dc88`. The source grep returned the same 3
+   generic `--port` hits as 11.9.15 (decider server and the self-protection option parser),
+   accepted on the same grounds. Spent before the counted K2 runs: $107.03, so label `k2`
+   gets `BUDGET=39.9` ($150 less the $3 margin less $107.03, rounded down).
+6. **What ran (2026-12-24, recorded after the runs; no rule changed).** Pass 1 (`ARMS=N,K`)
+   stopped on the Bedrock account's daily token quota (11.7.2) after 15 valid runs: N 8
+   (W1T1 2, W1T2 3, W1T3 3) and K2 7 (W1T1 2, W1T2 3, W1T3 2). One resume a few minutes later
+   hit the quota again; on that resume `k2-W1T3-K-r3` failed in KrewKal's `init` because a
+   daemon left by the quota-stopped attempt was still writing to that run's home (the 11.9.9
+   stray-daemon case; the harness stops such daemons only around a run it starts). Excluded
+   attempts are in `results/k2/excluded.jsonl`. A and C were not run. Rep 3 is incomplete,
+   so the analysis has N = 2 per cell (complete blocks only). No claim is possible.

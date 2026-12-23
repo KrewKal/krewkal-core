@@ -31,8 +31,9 @@ NEEDLES = ["harbor", "check.py", "--port", "--tz", "--workers", "--fixtures", "-
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--smoke-raw", default=str(G.VALUE / "results" / "k-smoke" / "raw"))
+    ap.add_argument("--label", default="k", help="results/<label>/freeze (k, or k2 per 11.10)")
     a = ap.parse_args()
-    out = G.VALUE / "results" / "k" / "freeze"
+    out = G.VALUE / "results" / a.label / "freeze"
     out.mkdir(parents=True, exist_ok=True)
     commit = (ROOT / "kk-commit.txt").read_text().strip()
     (out / "kk-commit.txt").write_text(commit + "\n")

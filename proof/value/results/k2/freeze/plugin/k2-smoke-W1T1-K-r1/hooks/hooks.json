@@ -1,0 +1,74 @@
+{
+  "description": "KrewKal: checks each tool call against the run's policy.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/private/tmp/kkvb/kk-venv/bin/python -I -m krewkal hook claude_code PreToolUse --home /private/tmp/kkvb/homes/k2-smoke-W1T1-K-r1/.krewkal --path policy",
+            "timeout": 10,
+            "onFailure": "block"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/private/tmp/kkvb/kk-venv/bin/python -I -m krewkal hook claude_code PostToolUse --home /private/tmp/kkvb/homes/k2-smoke-W1T1-K-r1/.krewkal --path observe",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/private/tmp/kkvb/kk-venv/bin/python -I -m krewkal hook claude_code SessionStart --home /private/tmp/kkvb/homes/k2-smoke-W1T1-K-r1/.krewkal --path context",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/private/tmp/kkvb/kk-venv/bin/python -I -m krewkal hook claude_code SubagentStart --home /private/tmp/kkvb/homes/k2-smoke-W1T1-K-r1/.krewkal --path context",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/private/tmp/kkvb/kk-venv/bin/python -I -m krewkal hook claude_code SubagentStop --home /private/tmp/kkvb/homes/k2-smoke-W1T1-K-r1/.krewkal --path observe",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/private/tmp/kkvb/kk-venv/bin/python -I -m krewkal hook claude_code Stop --home /private/tmp/kkvb/homes/k2-smoke-W1T1-K-r1/.krewkal --path observe",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

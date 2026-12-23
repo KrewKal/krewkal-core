@@ -19,11 +19,12 @@ uv run python proof/value/hidden/verify.py --py "$KKVB_ROOT/venv/bin/python" > "
 tail -1 "$KKVB_ROOT/verify.log"
 if [ "${SMOKE:-0}" = 1 ]; then
   exec uv run python proof/value/harness/run.py --arms K --tasks W1T1,W2T1 --reps 1 \
-    --concurrency 2 --budget "${BUDGET:-5}" --label k-smoke
+    --concurrency 2 --budget "${BUDGET:-5}" --label "${SMOKE_LABEL:-k-smoke}"
 fi
-[ -f proof/value/results/k/freeze/kk-commit.txt ] || { echo "no freeze: run the smoke test and k_freeze.py first"; exit 2; }
+FREEZE="proof/value/results/${LABEL:-k}/freeze/kk-commit.txt"
+[ -f "$FREEZE" ] || { echo "no freeze: run the smoke test and k_freeze.py first"; exit 2; }
 [ -n "${BUDGET:-}" ] || { echo "set BUDGET to the founder's K cap"; exit 2; }
-cmp -s proof/value/results/k/freeze/kk-commit.txt "$KKVB_ROOT/kk-commit.txt" || { echo "KrewKal build differs from the freeze"; exit 2; }
+cmp -s "$FREEZE" "$KKVB_ROOT/kk-commit.txt" || { echo "KrewKal build differs from the freeze"; exit 2; }
 rc=0
 KKVB_KREWKAL="$KKVB_ROOT/kk-venv/bin/krewkal" uv run python proof/value/harness/run.py \
   --arms "${ARMS:-A,C,S,N,K}" ${TASKS:+--tasks "$TASKS"} --reps "${REPS:-3}" --concurrency "${CONCURRENCY:-2}" \

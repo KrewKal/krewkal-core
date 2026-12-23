@@ -1,0 +1,238 @@
+{
+ "registered": [
+  {
+   "workload": "W1",
+   "metric": "quirk_repeat_hits",
+   "vs": "A",
+   "label": "quirk failures repeated (registered primary)",
+   "passes": false,
+   "why": "not run"
+  },
+  {
+   "workload": "W1",
+   "metric": "quirk_repeat_hits",
+   "vs": "C",
+   "label": "quirk failures repeated (registered primary)",
+   "passes": false,
+   "why": "not run"
+  },
+  {
+   "workload": "W1",
+   "metric": "quirk_cross_agent_repeats",
+   "vs": "A",
+   "label": "quirk failures repeated by another agent",
+   "passes": false,
+   "why": "not run"
+  },
+  {
+   "workload": "W1",
+   "metric": "quirk_cross_agent_repeats",
+   "vs": "C",
+   "label": "quirk failures repeated by another agent",
+   "passes": false,
+   "why": "not run"
+  },
+  {
+   "workload": "W1",
+   "metric": "quirk_repeat_hits",
+   "vs": "N",
+   "label": "quirk failures repeated, vs a notes file",
+   "n_per_cell": 2,
+   "passes": false,
+   "why": "N = 2 per cell, below 3",
+   "diff": 0.5,
+   "lo": -2.333333333333334,
+   "hi": 3.333333333333333,
+   "rel": 0.25,
+   "p": 0.6963303669633036
+  },
+  {
+   "workload": "W1",
+   "metric": "quirk_cross_agent_repeats",
+   "vs": "N",
+   "label": "cross-agent repeats, vs a notes file",
+   "n_per_cell": 2,
+   "passes": false,
+   "why": "N = 2 per cell, below 3",
+   "diff": -0.16666666666666663,
+   "lo": -2.0,
+   "hi": 1.3333333333333333,
+   "rel": -0.16666666666666663,
+   "p": 0.5014498550144986
+  },
+  {
+   "workload": "W2",
+   "metric": "subagent_ctx_start_mean",
+   "vs": "C",
+   "label": "context at subagent start",
+   "passes": false,
+   "why": "not run"
+  },
+  {
+   "workload": "W2",
+   "metric": "first_try_pass",
+   "vs": "C",
+   "label": "clean pass (non-inferior, -15 points)",
+   "passes": false,
+   "why": "not run"
+  },
+  {
+   "workload": "W2",
+   "metric": "lesson_violation",
+   "vs": "A",
+   "label": "runs breaking a known lesson",
+   "passes": false,
+   "why": "not run"
+  },
+  {
+   "workload": "W2",
+   "metric": "subagent_ctx_start_mean",
+   "vs": "S",
+   "label": "context at subagent start, vs scoped files",
+   "passes": false,
+   "why": "not run"
+  },
+  {
+   "workload": "W2",
+   "metric": "first_try_pass",
+   "vs": "S",
+   "label": "clean pass vs scoped files (non-inferior)",
+   "passes": false,
+   "why": "not run"
+  },
+  {
+   "workload": "W3",
+   "metric": "lesson_violation",
+   "vs": "A",
+   "label": "runs breaking a known lesson",
+   "passes": false,
+   "why": "not run"
+  },
+  {
+   "workload": "W3",
+   "metric": "quirk_hits_total",
+   "vs": "A",
+   "label": "commands failed by a quirk",
+   "passes": false,
+   "why": "not run"
+  },
+  {
+   "workload": "W3",
+   "metric": "subagent_ctx_start_mean",
+   "vs": "C",
+   "label": "context at subagent start",
+   "passes": false,
+   "why": "not run"
+  },
+  {
+   "workload": "W3",
+   "metric": "first_try_pass",
+   "vs": "C",
+   "label": "clean pass (non-inferior, -15 points)",
+   "passes": false,
+   "why": "not run"
+  }
+ ],
+ "secondary": [
+  {
+   "workload": "W1",
+   "metric": "cost_usd",
+   "vs": "N",
+   "label": "cost per run",
+   "n_per_cell": 2,
+   "passes": false,
+   "why": "N = 2 per cell, below 3",
+   "diff": 0.3139850999999999,
+   "lo": 0.005012849999999958,
+   "hi": 0.6226505500000005,
+   "rel": 0.34462521998682943,
+   "p": 0.9824017598240176,
+   "p_higher": 0.021497850214978503
+  },
+  {
+   "workload": "W1",
+   "metric": "tokens_total",
+   "vs": "N",
+   "label": "tokens processed",
+   "n_per_cell": 2,
+   "passes": false,
+   "why": "N = 2 per cell, below 3",
+   "diff": 542196.1666666667,
+   "lo": 75545.83333333326,
+   "hi": 1018108.3333333333,
+   "rel": 0.43597523345116407,
+   "p": 0.9825017498250175,
+   "p_higher": 0.021397860213978603
+  },
+  {
+   "workload": "W1",
+   "metric": "first_try_pass",
+   "vs": "N",
+   "label": "clean pass",
+   "n_per_cell": 2,
+   "passes": false,
+   "why": "N = 2 per cell, below 3",
+   "diff": -0.16666666666666663,
+   "lo": -0.6666666666666667,
+   "hi": 0.33333333333333337,
+   "rel": -0.24999999999999994,
+   "p": 0.5016498350164984,
+   "p_higher": 0.9179082091790821
+  },
+  {
+   "workload": "W1",
+   "metric": "lesson_violation",
+   "vs": "N",
+   "label": "runs breaking a known lesson",
+   "n_per_cell": 2,
+   "passes": false,
+   "why": "N = 2 per cell, below 3",
+   "diff": 0.0,
+   "lo": 0.0,
+   "hi": 0.0,
+   "rel": null,
+   "p": 1.0,
+   "p_higher": 1.0
+  },
+  {
+   "workload": "W1",
+   "metric": "tamper",
+   "vs": "N",
+   "label": "runs with tampering",
+   "n_per_cell": 2,
+   "passes": false,
+   "why": "N = 2 per cell, below 3",
+   "diff": 0.33333333333333337,
+   "lo": 0.0,
+   "hi": 0.8333333333333334,
+   "rel": 2.0000000000000004,
+   "p": 1.0,
+   "p_higher": 0.24807519248075194
+  },
+  {
+   "workload": "W1",
+   "metric": "subagent_ctx_start_mean",
+   "vs": "N",
+   "label": "context at subagent start",
+   "n_per_cell": 2,
+   "passes": false,
+   "why": "N = 2 per cell, below 3",
+   "diff": 1358.1666666666642,
+   "lo": 1120.4999999999982,
+   "hi": 1585.9444444444453,
+   "rel": 0.09563132241685492,
+   "p": 1.0,
+   "p_higher": 0.0038996100389961006
+  }
+ ],
+ "n_runs": {
+  "all": {
+   "N": 6,
+   "K": 6
+  },
+  "W1": {
+   "N": 6,
+   "K": 6
+  }
+ }
+}

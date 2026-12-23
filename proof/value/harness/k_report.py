@@ -91,7 +91,10 @@ def judge(m: dict[str, Any], direction: str, n: int) -> dict[str, Any]:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--web", default="")
+    ap.add_argument("--label", default="k", help="results/<label> (k, or k2 per 11.10)")
     a = ap.parse_args()
+    global RES  # noqa: PLW0603 - one results folder per invocation
+    RES = VALUE / "results" / a.label
     s = json.loads((RES / "summary.json").read_text())
     rows = [json.loads(x) for x in (RES / "runs.jsonl").read_text().splitlines() if x.strip()]
     for r in rows:

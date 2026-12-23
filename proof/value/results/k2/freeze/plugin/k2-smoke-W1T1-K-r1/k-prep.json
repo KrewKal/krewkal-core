@@ -1,0 +1,1 @@
+{"kept": 335, "approved": 335, "daemon_restarts": 56, "prep_s": 75.6, "mcp_servers": ["krewkal"], "hook_events": ["PostToolUse", "PreToolUse", "SessionStart", "Stop", "SubagentStart", "SubagentStop"], "plugin_dir": "/private/tmp/kkvb/homes/k2-smoke-W1T1-K-r1/.claude/plugins/cache/krewkal-local/krewkal/aa502b12619c"}
