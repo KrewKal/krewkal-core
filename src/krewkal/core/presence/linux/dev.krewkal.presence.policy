@@ -131,6 +131,15 @@
       <allow_active>auth_self</allow_active>
     </defaults>
   </action>
+  <action id="dev.krewkal.presence.run-end">
+    <description>KrewKal: end an active run</description>
+    <message>KrewKal needs your password to end an active run</message>
+    <defaults>
+      <allow_any>auth_self</allow_any>
+      <allow_inactive>auth_self</allow_inactive>
+      <allow_active>auth_self</allow_active>
+    </defaults>
+  </action>
   <action id="dev.krewkal.presence.run-end-paused">
     <description>KrewKal: end a paused run</description>
     <message>KrewKal needs your password to end a paused run</message>

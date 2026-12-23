@@ -52,6 +52,14 @@ rules: []
 """
 
 
+def hardened_policy() -> str:
+    """The policy ``krewkal init --hardened`` writes (ADR 0028): the scope, egress,
+    privilege and delete built-ins and the training, detached-job, inline-network and
+    decoded-script command rules enforced, and ``no_run: deny``. The same bytes as
+    ``docs/contracts/examples/policy.valid.hardened.yml``."""
+    return (Path(__file__).parent / "hardened_policy.yml").read_text(encoding="utf-8")
+
+
 class PolicyError(Exception):
     """The policy file cannot be used. ``problems`` lists every reason."""
 

@@ -260,6 +260,17 @@ class Recorder:
         }
         if pid is not None:
             attrs["krewkal.daemon.pid"] = pid
+        last = self._last_cp
+        if last is not None and int(last["seq"]) == self.head_seq:
+            # The recorder stopped between a checkpoint and its record. Complete the pair,
+            # so verify can treat a chain that ends at a checkpoint as cut (ADR 0028).
+            self.append(
+                "checkpoint",
+                attrs={
+                    "krewkal.checkpoint.seq": last["seq"],
+                    "krewkal.checkpoint.sha256": checkpoint_hash(last),
+                },
+            )
         self.append("daemon.started", attrs=attrs)
         if self.head_seq == 0:
             self.checkpoint("state_change")

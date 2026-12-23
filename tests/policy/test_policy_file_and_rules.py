@@ -167,3 +167,13 @@ def test_unevaluated_kinds_are_named() -> None:
     off_task = _rule("o", "drift", "alert", {"metric": "off_task"})
     assert unevaluated_kinds(_doc(artifact, off_task)) == ["drift"]
     assert evaluate_rules(doc, {"event": "pre_tool", "tool_name": "file_read"}) == []
+
+
+def test_packaged_hardened_policy_matches_the_documented_example() -> None:
+    # The init --hardened flag writes the packaged copy; it must stay the documented file.
+    from krewkal.policy.policy_file import hardened_policy
+
+    root = Path(__file__).resolve().parents[2]
+    example = root / "docs" / "contracts" / "examples" / "policy.valid.hardened.yml"
+    assert hardened_policy() == example.read_text(encoding="utf-8")
+    parse_policy(hardened_policy().encode("utf-8"))

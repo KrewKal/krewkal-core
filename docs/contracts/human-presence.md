@@ -12,7 +12,8 @@ On a local install the person approving is usually the person who started the ru
 |---|---|
 | `run start` | a new run brings a new deadline and fresh caps |
 | `run resume` | lifts a pause |
-| `run end` of a paused run | lifts a pause: after a normal end the workspace has no run (ADR 0020) |
+| `run end` of a paused run (`run_end_paused`) | lifts a pause: after a normal end the workspace has no run (ADR 0020) |
+| `run end` of an active run (`run_end`) | lifts the run's caps, deadline and rules: after a normal end the workspace has no run (ADR 0028) |
 | `approve <approval_id>` (Confirm) | lets a blocked call through |
 | `approve <lesson_id>` (promote) | a lesson reaches every later run |
 | `policy apply` | changes rules |
@@ -24,7 +25,7 @@ On a local install the person approving is usually the person who started the ru
 | `init` | creates keys and the first policy |
 | `notify on`, `off`, `set`; `statusline install`, `remove` (action `surfaces_change`, [ADR 0025](../adr/0025-value-surfaces.md)) | change what KrewKal tells the person, and Claude Code's settings |
 
-Pause, kill, end, status, verify, scrubbed export and doctor without `--fix` never need presence.
+Pause, kill, status, verify, scrubbed export and doctor without `--fix` never need presence.
 
 The list is fixed in code. The policy cannot remove items from it.
 

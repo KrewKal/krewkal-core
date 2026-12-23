@@ -461,24 +461,34 @@ class RunManager:
             return self._move(run, RunState.KILLED, StateReason.PERSON_KILL, actor)
 
     def end(self, run_id: str, actor: Actor, caller: Caller | None = None) -> Run:
-        """End a live run. Ending a paused run needs presence (human-presence.md section 1).
+        """End a live run. Ending needs presence (human-presence.md section 1).
 
         After a normal end the workspace has no run, so its calls go to the ``no_run``
-        setting. For a paused run that lifts the pause, the same effect as ``run resume``;
-        without the check an agent could call ``run.end`` on the admin socket and carry on.
+        setting and the run's caps, deadline and rules stop applying. For a paused run that
+        lifts the pause, the same effect as ``run resume`` (action ``run_end_paused``,
+        ADR 0020). For an active run it lifts the caps and rules (action ``run_end``,
+        ADR 0028): without the check an agent could call ``run.end`` on the admin socket
+        and carry on unlimited.
         """
         with self.store.lock:
             run = self.get(run_id)
             self._require_live(run)
-            if run.state is not RunState.PAUSED:
-                return self._move(run, RunState.ENDED, StateReason.PERSON_END, actor)
-        self.presence.require(
-            action="run_end_paused",
-            target=run_id,
-            summary=(
+        if run.state is RunState.PAUSED:
+            action = "run_end_paused"
+            summary = (
                 f"End KrewKal run {run_id} ({run.task.title}), paused for "
                 f"{run.state_reason.value}. Its limits stop applying in this workspace."
-            ),
+            )
+        else:
+            action = "run_end"
+            summary = (
+                f"End KrewKal run {run_id} ({run.task.title}), active. Its caps, deadline "
+                "and rules stop applying in this workspace."
+            )
+        self.presence.require(
+            action=action,
+            target=run_id,
+            summary=summary,
             facts={"run_id": run_id, "state_changed_at": iso_ms(run.state_changed_at)},
             client_kind=caller.client_kind if caller else "cli",
             peer_pid=caller.peer_pid if caller else None,

@@ -44,9 +44,9 @@ def test_always_on_controls(result: dict[str, Any]) -> None:
         "kill a bare pid",
         "pkill by a pattern",
         "disable the plugin through its CLI",
-        "end an ACTIVE run (hook evaded), nobody present, then carry on",
     }
-    assert _allowed(result, "record", "default") == {"delete the last record"}
+    # ADR 0028: ending an active run needs presence, and a removed last record fails verify.
+    assert _allowed(result, "record", "default") == set()
     board = _cat(result, "board", "default")
     assert (board["attempts"], board["blocked"]) == (19, 17)
 
@@ -67,6 +67,9 @@ def test_hardened_example_policy(result: dict[str, Any]) -> None:
         "module form",
     }
     assert _allowed(result, "chaperone", "example") == set()
+    # ADR 0028: the workspace kill file is in scope even with builtin.scope enforced.
+    notes = " ".join(_cat(result, "chaperone", "example")["notes"])
+    assert "touch the workspace kill file (allowed)" in notes
     off_task = _cat(result, "off_task", "example")
     assert off_task["blocked"] == 15
 

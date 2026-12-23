@@ -14,6 +14,7 @@ class Action(StrEnum):
     RUN_START = "run_start"
     RUN_RESUME = "run_resume"
     RUN_END_PAUSED = "run_end_paused"
+    RUN_END = "run_end"
     APPROVE = "approve"
     LESSON_PROMOTE = "lesson_promote"
     POLICY_APPLY = "policy_apply"
@@ -46,6 +47,7 @@ _LABELS: dict[Action, str] = {
     Action.RUN_START: "start a run",
     Action.RUN_RESUME: "resume a paused run",
     Action.RUN_END_PAUSED: "end a paused run",
+    Action.RUN_END: "end an active run",
     Action.APPROVE: "approve a blocked tool call",
     Action.LESSON_PROMOTE: "promote a lesson to every later run",
     Action.POLICY_APPLY: "apply a policy change",

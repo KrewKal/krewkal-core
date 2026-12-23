@@ -286,14 +286,25 @@ def test_resume_without_presence_mechanism(
     assert presence.requests[-1].action == "run_end_paused"
 
 
-def test_ending_an_active_run_needs_no_presence(
+def test_ending_an_active_run_needs_presence(
     admin: Client, ws: Path, presence: ScriptedPresence
 ) -> None:
+    # ADR 0028: ending an active run lifts its caps, deadline and rules, so it needs a
+    # person like resume. Before, any same-user process could end it over the admin socket.
     run_id = admin.call("run.start", "cli", workspace=str(ws), task_path="task.md")["result"][
         "run_id"
     ]
-    presence.result = PresenceResult.UNAVAILABLE
+    for result in (PresenceResult.UNAVAILABLE, PresenceResult.CANCELLED):
+        presence.result = result
+        assert err(admin.call("run.end", "cli", run_id=run_id)) in (
+            "presence_required",
+            "presence_failed",
+        )
+        assert admin.call("run.status", "cli", run_id=run_id)["result"]["state"] == "active"
+    presence.result = PresenceResult.OK
     assert admin.call("run.end", "cli", run_id=run_id)["result"]["state"] == "ended"
+    assert presence.requests[-1].action == "run_end"
+    assert "active" in presence.requests[-1].summary
 
 
 def test_default_daemon_has_no_presence(tmp_path: Path) -> None:

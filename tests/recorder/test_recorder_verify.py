@@ -243,12 +243,46 @@ def test_recorded_gaps_are_listed(recorder: Recorder, home: Path) -> None:
     assert [f.code for f in report.findings if f.severity == "gap"] == ["heartbeat.gap"]
 
 
-def test_missing_final_marker_is_a_gap(chain: RecorderPaths, home: Path) -> None:
+def test_deleting_the_last_record_fails(chain: RecorderPaths, home: Path) -> None:
+    # ADR 0028: the wedding gauntlet deleted the last record (the checkpoint marker) and
+    # verify said pass_with_gaps. A chain that ends at a checkpoint now fails.
     lines = chain.records.read_bytes().splitlines()
     _rewrite(chain.records, lines[:-1])
     report = verify_local(home)
-    assert report.status == "pass_with_gaps"
-    assert any(f.code == "checkpoint_record_missing" for f in report.findings)
+    assert report.status == "fail"
+    assert report.exit_code == 1
+    assert "checkpoint_record_missing" in _codes(home)
+
+
+def test_reopening_completes_an_interrupted_checkpoint(
+    chain: RecorderPaths, home: Path, store: FileKeyStore, clock: Clock
+) -> None:
+    # A crash between the checkpoint and its record leaves the same files as a deleted
+    # last record. The next open writes the missing record, so the chain passes again.
+    lines = chain.records.read_bytes().splitlines()
+    _rewrite(chain.records, lines[:-1])
+    assert verify_local(home).status == "fail"
+    rec = Recorder.open(home, store, clock=clock)
+    rec.close()
+    report = verify_local(home)
+    assert report.status == "pass", report.findings
+    types = [json.loads(line)["type"] for line in chain.records.read_bytes().splitlines()]
+    assert types[len(lines) - 1 : len(lines) + 1] == ["checkpoint", "daemon.started"]
+
+
+def test_cutting_unsigned_records_is_not_detectable(
+    home: Path, store: FileKeyStore, clock: Clock
+) -> None:
+    # The documented limit: records after the last checkpoint are not signed yet, so
+    # cutting them leaves a chain that still verifies. Only an anchor or a copy shows it.
+    rec = Recorder.create(home, store, clock=clock)
+    write_run(rec, decisions=3)
+    rec.checkpoint("state_change")
+    rec.append("heartbeat")
+    rec.append("heartbeat")
+    lines = RecorderPaths(home).records.read_bytes().splitlines()
+    _rewrite(RecorderPaths(home).records, lines[:-2])
+    assert verify_local(home).status == "pass"
 
 
 def test_foreign_record_fails(chain: RecorderPaths, home: Path) -> None:
