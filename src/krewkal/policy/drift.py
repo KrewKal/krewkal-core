@@ -37,6 +37,7 @@ inputs; the measured false-alert rates on the synthetic dataset are in
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import posixpath
 from collections import deque
@@ -215,6 +216,13 @@ class DriftMonitor:
         self._total = 0
         self._last_progress: datetime | None = task.started_at
         self._drought_alerted = False
+
+    def retask(self, task_text: str) -> None:
+        """Use new task text for the off-task score, keeping every other state.
+
+        Only an automatic run's first prompt calls this, once (ADR 0030)."""
+        self.task = dataclasses.replace(self.task, task_text=task_text)
+        self.vocab = lexical.vocabulary(task_text)
 
     @classmethod
     def from_policy(cls, task: TaskContext, doc: Mapping[str, Any] | None) -> DriftMonitor:

@@ -10,13 +10,13 @@ On a local install the person approving is usually the person who started the ru
 
 | Action | Why |
 |---|---|
-| `run start` | a new run brings a new deadline and fresh caps |
+| `run start` | a new run brings a new deadline and fresh caps; it also ends an active automatic run in the workspace (ADR 0030) |
 | `run resume` | lifts a pause |
 | `run end` of a paused run (`run_end_paused`) | lifts a pause: after a normal end the workspace has no run (ADR 0020) |
 | `run end` of an active run (`run_end`) | lifts the run's caps, deadline and rules: after a normal end the workspace has no run (ADR 0028) |
 | `approve <approval_id>` (Confirm) | lets a blocked call through |
 | `approve <lesson_id>` (promote) | a lesson reaches every later run |
-| `policy apply` | changes rules |
+| `policy apply` | changes rules; also `run auto on` and `run auto off`, which set `auto_run` and apply the policy (ADR 0030) |
 | `connect`, `disconnect`, `doctor --fix`, `uninstall` | change hooks |
 | `judge add`, `remove`, `set-key`, `decider install`, `[judge] allowed_hosts` changes | change where post data goes |
 | `box run` | starts a tool with a generated profile |
@@ -26,6 +26,8 @@ On a local install the person approving is usually the person who started the ru
 | `notify on`, `off`, `set`; `statusline install`, `remove` (action `surfaces_change`, [ADR 0025](../adr/0025-value-surfaces.md)) | change what KrewKal tells the person, and Claude Code's settings |
 
 Pause, kill, status, verify, scrubbed export and doctor without `--fix` never need presence.
+
+**Automatic runs need no presence** ([ADR 0030](../adr/0030-automatic-runs.md), approved by the founder on 2026-12-23). When an agent calls in to a workspace whose applied policy has `auto_run` on and no run governs it, the daemon opens a run itself. This is not a `run start` in the sense above: it never replaces a paused, killed or expired run (those still need a person), and its limits are exactly the policy defaults, so it only adds the policy's rules and caps to calls that would otherwise get `no_run`. The daemon also ends an active automatic run that went idle, which needs no presence for the same reason a timer expiry does not. Ending an automatic run with `run end` needs presence like any other end.
 
 The list is fixed in code. The policy cannot remove items from it.
 

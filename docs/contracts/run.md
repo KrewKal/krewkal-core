@@ -23,7 +23,9 @@ A run is one bounded piece of multi-agent work on one task file in one workspace
 
 **The deadline cannot be extended.** No API method takes a new deadline for an existing run. `resume` does not move it. A person who needs more time ends the run and starts a new one, and the recorder shows both. Caps follow the same rule.
 
-**Starting a run needs a human-presence check** ([human-presence.md](human-presence.md)). Without it, an agent with shell access could start a fresh run with a fresh deadline after its run expired. `started_by.presence` is `os_auth` for every P0 start. The value `none` is reserved for the P1 headless CI mode, which will have its own ADR.
+**A person's start needs a human-presence check** ([human-presence.md](human-presence.md)). Without it, an agent with shell access could start a fresh run with a fresh deadline after its run expired. `started_by.presence` is `os_auth` for every start by a person.
+
+**Automatic runs** ([ADR 0030](../adr/0030-automatic-runs.md)). In a workspace whose applied policy has `auto_run` on, the daemon opens a run itself, without presence, when an agent calls in (a session or subagent start, a prompt, or the first tool call for tools without a session hook) and no run governs the workspace. It records `started_by.presence: none` and `started_by.via: auto`. The run is bound to a default task with no front matter (`.krewkal/tasks/auto-<hash>.code-task.md`), so its limits are exactly the policy defaults: opening it only adds the policy's rules and caps to calls that would otherwise get `no_run`. It never replaces a run that is paused, killed or expired; those wait for a person as before. The first prompt of the run may give a one-line task, kept in the run's stored task text (section 9). The daemon ends an active automatic run that no agent has called in to for the policy's `auto_run_idle` window (default 30 minutes). A person's `run start` ends an active automatic run in the same workspace and starts the person's run, with one presence prompt that says so. The value `none` is otherwise reserved for the P1 headless CI mode.
 
 ## 2. States and transitions
 
@@ -44,10 +46,13 @@ States: `active`, `paused`, `killed`, `expired`, `ended`. The last three are ter
 | active, paused | killed | a policy rule with action `kill` | `policy_rule` or `high_severity_detection` | no |
 | active, paused | expired | the clock passes `deadline.at` | `deadline` | no |
 | active, paused | ended | `krewkal run end` | `person_end` | yes (ADR 0020 for paused, ADR 0028 for active) |
+| (none) | active | an agent calls in with no run in a workspace whose policy has `auto_run` on (ADR 0030) | `started` | no: opening a run only adds limits; never in place of a paused, killed or expired run |
+| active | ended | an automatic run with no agent call for `auto_run_idle` (ADR 0030) | `idle` | no; automatic runs only, never a paused run |
+| active (automatic) | ended | a person's `krewkal run start` in the same workspace (ADR 0030) | `person_end` | yes (the start's prompt) |
 
 Rules:
 
-- Making a run safer (pause, kill) never needs presence. Making it less safe (start, resume, end) always does. Ending a run lifts its caps, deadline and rules in the workspace, so it is gated like resume (ADR 0028); `run kill` stops a run without presence.
+- Making a run safer (pause, kill) never needs presence. Making it less safe (a person's start, resume, end) always does. An automatic run (ADR 0030) opens only where no run governs the workspace and the last run was not stopped, so it adds limits and replaces none; the daemon's idle end applies only to an active automatic run. Ending a run lifts its caps, deadline and rules in the workspace, so it is gated like resume (ADR 0028); `run kill` stops a run without presence.
 - `resume` is refused with `cap_exceeded` when the run was paused for `cap_reached`, because counters never reset. The person ends or kills the run.
 - `resume` is refused with `deadline_passed` once the deadline has passed. The run moves to `expired` instead.
 - Expiry is checked lazily on every call and by a timer in the daemon at most 1 s after `deadline.at`. A call that arrives after the deadline is rejected even if the timer has not fired yet.
@@ -103,7 +108,7 @@ The daemon writes a `heartbeat` record every 30 s while any run is active. On st
 | `deadline_passed` | the call arrived after `deadline.at` |
 | `cap_exceeded` | a cap would be exceeded; the error names the cap |
 | `presence_required`, `presence_failed` | start or resume without a successful presence check |
-| `run_exists` | `run start` in a workspace that already has an active or paused run |
+| `run_exists` | `run start` in a workspace that already has an active or paused run (an active automatic run is replaced instead, ADR 0030) |
 | `task_invalid` | the task file fails [task-file.md](task-file.md) |
 
 Codes map to local API error numbers in [local-api.md](local-api.md) section 5.
@@ -116,3 +121,8 @@ Codes map to local API error numbers in [local-api.md](local-api.md) section 5.
 - Deleting a kill file after it was seen leaves the run killed.
 - A call at `deadline.at + 1 ms` is rejected before the expiry timer fires.
 - `resume` after `cap_reached` returns `cap_exceeded`.
+- An automatic run's caps, deadline, scope and egress equal the policy defaults; no automatic run opens in place of a paused, killed or expired run; only an active automatic run is ended for idleness (`tests/core/test_auto_run.py`).
+
+## 9. The task of an automatic run
+
+The run's task file, title and hash never change. When a tool's prompt hook passes the person's first prompt of the run (`UserPromptSubmit`, [hook-events.md](hook-events.md)), the daemon takes its first non-empty line (control and invisible characters replaced, spaces folded, at most 200 characters), replaces secrets with `[redacted:<type>]` and runs the post safety checks. A line they would quarantine or reject is not used. A usable line is stored in the run's encrypted context, put first in the task text that the off-task drift rule and lesson matching read, and shown to later sessions and subagents only as quoted data. Only the first prompt counts. One `run.task_set` record says whether it was used, with counts and a hash only ([recorder.md](recorder.md)).

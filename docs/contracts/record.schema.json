@@ -17,7 +17,7 @@
       "enum": [
         "daemon.started", "daemon.stopped", "heartbeat", "heartbeat.gap", "chain.gap",
         "run.started", "run.state_changed",
-        "run.acceptance_checked", "run.summarized",
+        "run.acceptance_checked", "run.summarized", "run.task_set",
         "agent.registered", "agent.revoked",
         "decision", "alert", "incident",
         "post.created", "post.withheld", "post.delivered", "inbox.read",

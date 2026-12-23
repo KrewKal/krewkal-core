@@ -262,6 +262,8 @@ def _admin_name(words: list[str]) -> str | None:  # noqa: PLR0911
         return first
     if first == "run" and rest[:1] in (["start"], ["resume"], ["end"]):
         return f"run {rest[0]}"
+    if first == "run" and rest[:2] in (["auto", "on"], ["auto", "off"]):
+        return f"run auto {rest[1]}"
     if first == "policy" and rest[:1] == ["apply"]:
         return "policy apply"
     if first == "trial" and rest[:1] in (["start"], ["enforce"]):

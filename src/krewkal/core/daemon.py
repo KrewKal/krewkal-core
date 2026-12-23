@@ -560,6 +560,10 @@ class Daemon:
                 task_loader=self._task_loader,
                 on_record_error=lambda t, e: log.error("record %s failed: %s", t, e),
             )
+            # Runs the daemon ends itself (automatic runs gone idle, ADR 0030) or that a
+            # person's start replaces get the end-of-run check that run.end gives; their
+            # summary comes from the surfaces watcher like any run the daemon ends.
+            self.runs.on_finished = lambda run: run_ended(self, run)
             if self._recorder is None:  # the recorder writes its own daemon.started
                 self.records.append(
                     "daemon.started",

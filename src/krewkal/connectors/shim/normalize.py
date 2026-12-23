@@ -14,6 +14,8 @@ import time
 from typing import Any
 
 MAX_STRING = 8 * 1024
+#: How much of a person's prompt reaches the daemon (hook-event.schema.json ``prompt``).
+MAX_PROMPT = 2000
 TOOLS = ("claude_code", "codex", "cursor", "kiro_cli", "kiro_crew")
 PATHS = ("context", "policy", "observe")
 
@@ -331,6 +333,12 @@ def normalize(  # noqa: PLR0912, PLR0913, PLR0915
     model = _text(payload, "subagent_model" if tool == "cursor" else "model", 128)
     if model and tool in ("codex", "cursor"):
         out["model"] = model
+    if event == "user_prompt":
+        # The start of the person's prompt, so the first prompt of an automatic run can
+        # give its one-line task (ADR 0030). Only the daemon sees it; it is never recorded.
+        prompt = payload.get("prompt")
+        if isinstance(prompt, str) and prompt.strip():
+            out["prompt"] = prompt[:MAX_PROMPT]
     if event in ("pre_tool", "post_tool", "permission_request"):
         fields = _tool_fields(tool, raw_event, payload)
         fields["tool_input"], cut = _cut(fields["tool_input"])

@@ -46,8 +46,8 @@
       "properties": {
         "os_user": {"type": "string", "minLength": 1, "maxLength": 64},
         "uid": {"type": "integer", "minimum": 0},
-        "presence": {"description": "How the start was confirmed. P0 interactive starts require os_auth.", "enum": ["os_auth", "none"]},
-        "via": {"enum": ["cli", "console"]}
+        "presence": {"description": "How the start was confirmed. A person's start requires os_auth; an automatic run (via auto, ADR 0030) has none.", "enum": ["os_auth", "none"]},
+        "via": {"description": "Who started the run: a person through the CLI or console, or the daemon on its own (auto, ADR 0030).", "enum": ["cli", "console", "auto"]}
       }
     },
     "started_at": {"$ref": "common.schema.json#/$defs/timestamp"},
@@ -80,7 +80,7 @@
     "state_changed_at": {"$ref": "common.schema.json#/$defs/timestamp"},
     "state_reason": {
       "description": "Why the run is in its current state.",
-      "enum": ["started", "person_pause", "person_resume", "person_kill", "person_end", "kill_file", "deadline", "cap_reached", "drift_threshold", "heartbeat_gap", "policy_rule", "high_severity_detection"]
+      "enum": ["started", "person_pause", "person_resume", "person_kill", "person_end", "kill_file", "deadline", "cap_reached", "drift_threshold", "heartbeat_gap", "policy_rule", "high_severity_detection", "idle"]
     },
     "members": {
       "type": "array",
@@ -107,7 +107,7 @@
     },
     {
       "if": {"properties": {"state": {"const": "ended"}}},
-      "then": {"properties": {"state_reason": {"const": "person_end"}}}
+      "then": {"properties": {"state_reason": {"enum": ["person_end", "idle"]}}}
     }
   ],
   "$defs": {

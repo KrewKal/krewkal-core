@@ -12,17 +12,29 @@ deadline is refused even if the daemon's timer has not fired yet.
 Presence checks can take up to 120 s, so they run without the store lock. Start and
 resume therefore check, prompt, and then check again before committing.
 
-Making a run safer (pause, kill, end) never needs presence. Making it less safe (start,
-resume) always does. No method here, or anywhere, takes a new deadline or new caps for
-an existing run.
+Making a run safer (pause, kill) never needs presence. Making it less safe (start by a
+person, resume, end) always does. No method here, or anywhere, takes a new deadline or new
+caps for an existing run.
+
+Automatic runs (ADR 0030): in a workspace whose applied policy has ``auto_run`` on (the
+default), :meth:`RunManager.auto_start` opens a run without presence when an agent
+session first calls in and no run governs the workspace. Opening it only applies the
+workspace policy and the run's caps, so it can only tighten what agents may do; it
+never replaces a paused, killed or expired run, which keep waiting for a person. The
+daemon ends an automatic run that no agent has called in to for the policy's
+``auto_run_idle`` window (:meth:`RunManager.tick`).
 """
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
+import logging
 import os
+import pwd
 import re
 import secrets
+import threading
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
@@ -48,15 +60,25 @@ from krewkal.board.run import (
     transition,
 )
 from krewkal.board.run_limits import LimitsError, ResolvedLimits, resolve_limits
+from krewkal.core import auto_run
 from krewkal.core.clock import Clock
+from krewkal.core.default_task import DefaultTaskError, write_default_task
 from krewkal.core.errors import ApiError
 from krewkal.core.ids import b64url, iso_ms, new_id, parse_duration, parse_ts, task_id_for
 from krewkal.core.paths import KrewkalHome, atomic_write, kill_file_present, workspace_kill_file
 from krewkal.core.presence_gate import PresenceGate
 from krewkal.core.seams import DAEMON, Actor, RecordSink, TaskLoader
-from krewkal.core.store import Store
+from krewkal.core.store import ApprovedPolicy, Store
+
+log = logging.getLogger(__name__)
 
 TOKEN_TTL = timedelta(hours=24)
+#: Store key prefix for the last time an agent called in to a run (ADR 0030).
+META_ACTIVITY_PREFIX = "run_activity:"
+#: Activity is kept in memory on every call and written to the store at most this often.
+ACTIVITY_SAVE_EVERY = timedelta(seconds=60)
+#: How far up from a hook's working directory the daemon looks for an applied policy.
+MAX_POLICY_DEPTH = 64
 HEARTBEAT_INTERVAL = timedelta(seconds=30)
 DEFAULT_MAX_GAP_S = 60
 META_LAST_HEARTBEAT = "last_heartbeat_at"
@@ -143,6 +165,14 @@ def _session_key(tool: str, session_id: str | None) -> str | None:
     return SESSION_META_PREFIX + digest
 
 
+def _daemon_user() -> str:
+    """The OS user the daemon runs as, for ``started_by`` of an automatic run."""
+    try:
+        return pwd.getpwuid(os.getuid()).pw_name[:64] or str(os.getuid())
+    except KeyError:
+        return str(os.getuid())
+
+
 def root_sha256(root: str) -> str:
     """SHA-256 of the workspace root path bytes (run.schema.json ``root_sha256``)."""
     return "sha256:" + hashlib.sha256(os.fsencode(root)).hexdigest()
@@ -188,6 +218,14 @@ class RunManager:
         self.task_loader = task_loader
         self._on_record_error = on_record_error
         self._last_heartbeat: datetime | None = None
+        #: One automatic start at a time, so two sessions starting together share a run.
+        self._auto_lock = threading.Lock()
+        self._activity: dict[str, datetime] = {}
+        self._activity_saved: dict[str, datetime] = {}
+        self._idle_windows: dict[str, timedelta] = {}
+        #: Called with each run the daemon ends on its own (idle) or a person's start
+        #: replaces, after the transition (the daemon runs the end-of-run check).
+        self.on_finished: Callable[[Run], object] | None = None
 
     # -- records -----------------------------------------------------------------------
 
@@ -304,23 +342,37 @@ class RunManager:
                 reason="workspace_kill",
             )
 
-    def _refuse_if_busy(self, root_hash: str, task_sha256: str) -> None:
-        """One live run per workspace, and one per task-file hash (threat model X1)."""
+    def _refuse_if_busy(
+        self, root_hash: str, task_sha256: str, *, replace_auto: bool = False
+    ) -> Run | None:
+        """One live run per workspace, and one per task-file hash (threat model X1).
+
+        With ``replace_auto`` (a person's ``run start``), an **active** automatic run in
+        the workspace does not refuse the start: it is returned, and the start ends it.
+        A paused automatic run still refuses: its pause waits for a person's resume or end.
+        """
+        replaceable: Run | None = None
         with self.store.lock:
-            for run in self.store.runs_for_root(root_hash, LIVE):
-                if not self.refresh(run).terminal:
-                    raise ApiError(
-                        "run_exists", "this workspace already has a run", run_id=run.run_id
-                    )
+            for stored in self.store.runs_for_root(root_hash, LIVE):
+                run = self.refresh(stored)
+                if run.terminal:
+                    continue
+                if replace_auto and run.started_by.auto and run.state is RunState.ACTIVE:
+                    replaceable = run
+                    continue
+                raise ApiError("run_exists", "this workspace already has a run", run_id=run.run_id)
             for run in self.store.runs_for_task(task_sha256, LIVE):
+                if replaceable is not None and run.run_id == replaceable.run_id:
+                    continue
                 if not self.refresh(run).terminal:
                     raise ApiError(
                         "run_exists", "a run for this task file is already live", run_id=run.run_id
                     )
+        return replaceable
 
     def _prepare_start(
-        self, workspace: str, task_path: str
-    ) -> tuple[str, str, Any, ResolvedLimits, int, str]:
+        self, workspace: str, task_path: str, *, replace_auto: bool = False
+    ) -> tuple[str, str, Any, ResolvedLimits, int, str, Run | None]:
         root_path = Path(workspace)
         if not root_path.is_absolute():
             raise ApiError("invalid_params", "workspace must be an absolute path")
@@ -346,14 +398,21 @@ class RunManager:
                 ],
                 problems=exc.problems,
             ) from exc
-        self._refuse_if_busy(root_hash, task.sha256)
-        return root, root_hash, task, limits, policy.policy_version, policy.sha256
+        replaced = self._refuse_if_busy(root_hash, task.sha256, replace_auto=replace_auto)
+        return root, root_hash, task, limits, policy.policy_version, policy.sha256, replaced
 
     def start(self, workspace: str, task_path: str, *, via: Via, caller: Caller) -> Run:
-        """Start a run (presence required). Returns the new run."""
-        root, root_hash, task, limits, policy_version, policy_sha = self._prepare_start(
-            workspace, task_path
+        """Start a run (presence required). Returns the new run.
+
+        An active automatic run in the workspace is ended by the same start (ADR 0030):
+        the prompt says so, and the person's run takes its place.
+        """
+        root, root_hash, task, limits, policy_version, policy_sha, replaced = self._prepare_start(
+            workspace, task_path, replace_auto=True
         )
+        summary = start_summary(task.title, task.sha256, limits)
+        if replaced is not None:
+            summary += f"; ends automatic run {replaced.run_id}"
         facts = {
             "workspace_sha256": root_hash,
             "task_sha256": task.sha256,
@@ -366,76 +425,313 @@ class RunManager:
             "freeze": limits.freeze,
             "channels": list(limits.channels),
         }
+        if replaced is not None:
+            facts["replaces_run_id"] = replaced.run_id
         self.presence.require(
             action="run_start",
             target=root_hash,
-            summary=start_summary(task.title, task.sha256, limits),
+            summary=summary,
             facts=facts,
             client_kind=caller.client_kind,
             peer_pid=caller.peer_pid,
         )
         # The prompt can take minutes: check everything again before committing.
         self._refuse_if_killed(root)
+        person = Actor(kind="person", os_user=caller.os_user[:64])
+        ended: Run | None = None
         with self.store.lock:
             current = self.store.approved_policy(root_hash)
             if current is None or current.sha256 != policy_sha:
                 raise ApiError("policy_unapproved", "the policy changed during the prompt")
-            self._refuse_if_busy(root_hash, task.sha256)
-            now = self.clock.now()
-            run = new_run(
-                run_id=new_id("run", now),
-                workspace_root=root,
-                workspace_root_sha256=root_hash,
-                task=TaskRef(
-                    task_id=task_id_for(task.rel_path),
-                    path=task.rel_path,
-                    sha256=task.sha256,
-                    format=task.format,
-                    title=task.title,
-                ),
-                policy_sha256=policy_sha,
+            again = self._refuse_if_busy(root_hash, task.sha256, replace_auto=True)
+            if again is not None:
+                if replaced is None or again.run_id != replaced.run_id:
+                    raise ApiError(
+                        "run_exists", "this workspace already has a run", run_id=again.run_id
+                    )
+                ended = self._move(again, RunState.ENDED, StateReason.PERSON_END, person)
+            attrs: dict[str, Any] = {"krewkal.presence.method": self.presence.checker.method}
+            if caller.peer_pid is not None:
+                attrs["process.pid"] = caller.peer_pid
+            run = self._create(
+                root=root,
+                root_hash=root_hash,
+                task=task,
+                limits=limits,
                 policy_version=policy_version,
+                policy_sha=policy_sha,
                 started_by=StartedBy(
                     os_user=caller.os_user[:64], uid=caller.uid, presence="os_auth", via=via
                 ),
-                now=now,
-                deadline=parse_duration(limits.deadline),
-                deadline_duration=limits.deadline,
-                caps=limits.caps,
+                actor=person,
+                attrs=attrs,
             )
-            attrs: dict[str, Any] = {
+        if ended is not None:
+            self._finished(ended)
+        return run
+
+    def _create(  # noqa: PLR0913 - keyword-only; every part of a new run
+        self,
+        *,
+        root: str,
+        root_hash: str,
+        task: Any,
+        limits: ResolvedLimits,
+        policy_version: int,
+        policy_sha: str,
+        started_by: StartedBy,
+        actor: Actor,
+        attrs: Mapping[str, Any],
+        context: Mapping[str, Any] | None = None,
+    ) -> Run:
+        """Create, record and store a new active run. The caller holds the store lock and
+        has checked the workspace is free."""
+        now = self.clock.now()
+        run = new_run(
+            run_id=new_id("run", now),
+            workspace_root=root,
+            workspace_root_sha256=root_hash,
+            task=TaskRef(
+                task_id=task_id_for(task.rel_path),
+                path=task.rel_path,
+                sha256=task.sha256,
+                format=task.format,
+                title=task.title,
+            ),
+            policy_sha256=policy_sha,
+            policy_version=policy_version,
+            started_by=started_by,
+            now=now,
+            deadline=parse_duration(limits.deadline),
+            deadline_duration=limits.deadline,
+            caps=limits.caps,
+        )
+        self._record(
+            "run.started",
+            run_id=run.run_id,
+            attrs={
                 "krewkal.task.sha256": task.sha256,
                 "krewkal.policy.sha256": policy_sha,
                 "krewkal.policy.version": policy_version,
-                "krewkal.presence.method": self.presence.checker.method,
-            }
-            if caller.peer_pid is not None:
-                attrs["process.pid"] = caller.peer_pid
-            self._record(
-                "run.started",
-                run_id=run.run_id,
-                attrs=attrs,
-                actor=Actor(kind="person", os_user=caller.os_user[:64]),
-                required=True,
-            )
-            self.store.put_run(run)
-            self.store.put_run_context(
-                run.run_id,
-                {
-                    "scope_write": list(limits.scope_write),
-                    "scope_scratch": list(limits.scope_scratch),
-                    "egress": list(limits.egress),
-                    "freeze": limits.freeze,
-                    "channels": list(limits.channels),
-                    "task_text": getattr(task, "text", ""),
-                    "acceptance_criteria": list(getattr(task, "acceptance_criteria", ())),
-                    "reference_paths": list(getattr(task, "reference_paths", ())),
-                },
-            )
+                **attrs,
+            },
+            actor=actor,
+            required=True,
+        )
+        self.store.put_run(run)
+        self.store.put_run_context(
+            run.run_id,
+            {
+                "scope_write": list(limits.scope_write),
+                "scope_scratch": list(limits.scope_scratch),
+                "egress": list(limits.egress),
+                "freeze": limits.freeze,
+                "channels": list(limits.channels),
+                "task_text": getattr(task, "text", ""),
+                "acceptance_criteria": list(getattr(task, "acceptance_criteria", ())),
+                "reference_paths": list(getattr(task, "reference_paths", ())),
+                **(context or {}),
+            },
+        )
         run_dir = self.home.run_kill_file(run.run_id).parent
         run_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
         atomic_write(self.home.run_workspace_file(run.run_id), root + "\n", mode=0o600)
         return run
+
+    def _finished(self, run: Run) -> None:
+        """Tell the daemon about a run that ended without its ``run.end`` handler."""
+        self._activity.pop(run.run_id, None)
+        self._activity_saved.pop(run.run_id, None)
+        self._idle_windows.pop(run.run_id, None)
+        if self.on_finished is not None:
+            try:
+                self.on_finished(run)
+            except Exception:
+                log.exception("end-of-run hook failed for %s", run.run_id)
+
+    # -- automatic runs (ADR 0030) -----------------------------------------------------
+
+    def policy_workspace(self, cwd: str) -> tuple[str, ApprovedPolicy] | None:
+        """The nearest folder at or above ``cwd`` with an applied policy, and the policy."""
+        path = os.path.realpath(cwd)
+        for _ in range(MAX_POLICY_DEPTH):
+            approved = self.store.approved_policy(root_sha256(path))
+            if approved is not None:
+                return path, approved
+            parent = os.path.dirname(path)
+            if parent == path:
+                break
+            path = parent
+        return None
+
+    def auto_start(self, cwd: str) -> Run | None:
+        """Open an automatic run for the workspace that holds ``cwd``, without presence.
+
+        Returns the run that now governs ``cwd``: the new run, or a run that was already
+        there (another session opened it first, or a stopped run still blocks the
+        workspace). Returns None when there is no applied policy above ``cwd``,
+        ``auto_run`` is off, a kill file exists, or the start fails; the caller then
+        treats the call as having no run (the policy's ``no_run`` setting).
+
+        Never looser than the policy: the run is bound to a default task with no front
+        matter, so its scope, egress, caps, deadline and rule modes are the policy
+        defaults. A paused, killed or expired run is never replaced: ``run_at`` returns it
+        and that is what the caller gets.
+        """
+        found = self.policy_workspace(cwd)
+        root, policy = found if found is not None else ("", None)
+        conf = auto_run.settings(policy.doc if policy is not None else None)
+        if (
+            policy is None
+            or not conf.enabled
+            or kill_file_present(self.home.kill_file)
+            or kill_file_present(workspace_kill_file(Path(root)))
+        ):
+            return None
+        with self._auto_lock:
+            here = self.run_at(cwd)
+            if here is not None:
+                return here
+            try:
+                run = self._auto_create(root, policy.sha256, conf)
+            except DefaultTaskError as exc:
+                log.warning("automatic run not started in %s: %s", root, exc.message)
+                return None
+            except ApiError as exc:
+                if exc.code == "run_exists":
+                    return self.run_at(cwd)
+                log.warning("automatic run not started in %s: %s", root, exc.message)
+                return None
+            self.note_activity(run.run_id)
+            return run
+
+    def _auto_create(self, root: str, policy_sha: str, conf: auto_run.AutoRunSettings) -> Run:
+        """Write the automatic default task and create the run on it. Raises
+        ``ApiError`` (``policy_unapproved`` when the policy changed since ``conf`` was
+        read) or :class:`DefaultTaskError`."""
+        written = write_default_task(Path(root), None, auto=True)
+        _root, root_hash, task, limits, version, sha, _replaced = self._prepare_start(
+            root, written.rel_path
+        )
+        with self.store.lock:
+            current = self.store.approved_policy(root_hash)
+            if sha != policy_sha or current is None or current.sha256 != policy_sha:
+                raise ApiError("policy_unapproved", "the policy changed during the start")
+            self._refuse_if_busy(root_hash, task.sha256)
+            return self._create(
+                root=root,
+                root_hash=root_hash,
+                task=task,
+                limits=limits,
+                policy_version=version,
+                policy_sha=policy_sha,
+                started_by=StartedBy(
+                    os_user=_daemon_user(), uid=os.getuid(), presence="none", via="auto"
+                ),
+                actor=DAEMON,
+                attrs={"krewkal.presence.method": "none", "krewkal.run.auto": True},
+                context={
+                    "auto": True,
+                    "idle_end_s": int(conf.idle.total_seconds()),
+                    "idle_end": conf.idle_text,
+                },
+            )
+
+    def note_activity(self, run_id: str) -> None:
+        """An agent called in to the run: a hook call or an MCP call (ADR 0030)."""
+        now = self.clock.now()
+        self._activity[run_id] = now
+        saved = self._activity_saved.get(run_id)
+        if saved is None or now - saved >= ACTIVITY_SAVE_EVERY:
+            self._activity_saved[run_id] = now
+            try:
+                self.store.meta_set(META_ACTIVITY_PREFIX + run_id, iso_ms(now))
+            except Exception:
+                log.exception("saving run activity failed")
+
+    def last_activity(self, run: Run) -> datetime:
+        """When an agent last called in to ``run``; at least when it last changed state."""
+        times = [run.state_changed_at]
+        if run.run_id in self._activity:
+            times.append(self._activity[run.run_id])
+        saved = self.store.meta_get(META_ACTIVITY_PREFIX + run.run_id)
+        if saved:
+            with contextlib.suppress(ValueError):
+                times.append(parse_ts(saved))
+        return max(times)
+
+    def idle_window(self, run: Run) -> timedelta:
+        """The idle window an automatic run started with (fixed at its start)."""
+        known = self._idle_windows.get(run.run_id)
+        if known is not None:
+            return known
+        stored = self.store.run_context(run.run_id) or {}
+        value = stored.get("idle_end_s")
+        window = (
+            timedelta(seconds=value)
+            if isinstance(value, int) and value > 0
+            else auto_run.settings(None).idle
+        )
+        self._idle_windows[run.run_id] = window
+        return window
+
+    def idle_due(self, run: Run, now: datetime) -> bool:
+        """True when an active automatic run has had no agent call for its idle window."""
+        if run.state is not RunState.ACTIVE or not run.started_by.auto:
+            return False
+        return now - self.last_activity(run) >= self.idle_window(run)
+
+    def end_idle(self, run_id: str) -> Run | None:
+        """End an automatic run that went idle. Returns the ended run, or None when the
+        run is no longer an idle active automatic run."""
+        with self.store.lock:
+            run = self.get(run_id)
+            if not self.idle_due(run, self.clock.now()):
+                return None
+            ended = self._move(run, RunState.ENDED, StateReason.IDLE, DAEMON)
+        self._finished(ended)
+        return ended
+
+    def prompt_task(self, run_id: str) -> str | None:
+        """The task line taken from the first prompt of an automatic run, if any."""
+        stored = self.store.run_context(run_id) or {}
+        line = stored.get("prompt_task")
+        return line if isinstance(line, str) and line else None
+
+    def set_prompt_task(self, run_id: str, prompt: str) -> str | None:
+        """Take the task line of an automatic run from the person's first prompt.
+
+        Only once per run, only for an active automatic run, and only a line that passes
+        :func:`krewkal.core.auto_run.task_from_prompt`. The run object and its task file
+        do not change; the line is added to the run's stored task text, which lesson
+        matching and the off-task score read. One content-free ``run.task_set`` record
+        says whether the line was used. Returns the line when it was set.
+        """
+        with self.store.lock:
+            run = self.get(run_id)
+            if run.state is not RunState.ACTIVE or not run.started_by.auto:
+                return None
+            stored = dict(self.store.run_context(run_id) or {})
+            if stored.get("prompt_task") is not None or stored.get("prompt_seen"):
+                return None
+            result = auto_run.task_from_prompt(prompt)
+            attrs: dict[str, Any] = {
+                "krewkal.task.source": "prompt" if result.line else "default",
+                "krewkal.scan.result": result.verdict.value,
+                "krewkal.secrets.redacted": result.redacted,
+            }
+            if result.families:
+                attrs["krewkal.scan.families"] = list(result.families[:16])
+            if result.line:
+                attrs["krewkal.content_sha256"] = (
+                    "sha256:" + hashlib.sha256(result.line.encode("utf-8")).hexdigest()
+                )
+                stored["prompt_task"] = result.line
+                stored["task_text"] = f"{result.line}\n{stored.get('task_text', '')}"
+            stored["prompt_seen"] = True
+            self._record("run.task_set", run_id=run_id, attrs=attrs, required=False)
+            self.store.put_run_context(run_id, stored)
+            return result.line
 
     # -- person-triggered transitions --------------------------------------------------
 
@@ -790,6 +1086,7 @@ class RunManager:
             member = run.member(row.agent_ref)
             if member is None or member.status != "active":
                 raise ApiError("token_revoked", "the membership is not active")
+            self.note_activity(run.run_id)
             return run, member
 
     def revoke_member(self, run_id: str, agent_ref: str) -> Run:
@@ -816,10 +1113,16 @@ class RunManager:
     # -- timer, heartbeat and gap check (run.md section 6) -----------------------------
 
     def tick(self) -> list[Run]:
-        """Apply kill files and deadlines to every live run, and write a heartbeat at
-        most every 30 s while a run is active. Called by the daemon at least every 1 s."""
+        """Apply kill files and deadlines to every live run, end automatic runs that went
+        idle (ADR 0030), and write a heartbeat at most every 30 s while a run is active.
+        Called by the daemon at least every 1 s."""
         runs = self.live_runs()
         now = self.clock.now()
+        for index, run in enumerate(runs):
+            if self.idle_due(run, now):
+                ended = self.end_idle(run.run_id)
+                if ended is not None:
+                    runs[index] = ended
         active = any(r.state is RunState.ACTIVE for r in runs)
         due = self._last_heartbeat is None or now - self._last_heartbeat >= HEARTBEAT_INTERVAL
         if active and due:
@@ -862,6 +1165,11 @@ class RunManager:
                 attrs={"krewkal.heartbeat.gap_s": int(gap.total_seconds())},
                 required=False,
             )
+            # An automatic run nobody had used for its idle window would have been ended
+            # had the daemon been up; end it as idle rather than leave it paused. While the
+            # daemon was down every policy hook failed closed, so nothing ran unchecked.
+            if self.idle_due(run, now) and self.end_idle(run.run_id) is not None:
+                continue
             self.system_pause(run.run_id, StateReason.HEARTBEAT_GAP)
             paused.append(run.run_id)
         return paused

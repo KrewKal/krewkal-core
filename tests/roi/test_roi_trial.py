@@ -29,6 +29,7 @@ POLICY = """\
 # Team policy. Comments must survive 'trial enforce'.
 schema: krewkal.policy/1
 policy_version: {version}
+auto_run: false
 rules:
   - id: no-pipe-to-shell   # downloads piped into a shell
     kind: command

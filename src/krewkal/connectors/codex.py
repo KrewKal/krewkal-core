@@ -44,6 +44,7 @@ _HOOKS: tuple[tuple[str, str, int, str | None], ...] = (
     ("PreToolUse", "policy", POLICY_TIMEOUT_S, ".*"),
     ("PostToolUse", "observe", OBSERVE_TIMEOUT_S, ".*"),
     ("SessionStart", "context", CONTEXT_TIMEOUT_S, None),
+    ("UserPromptSubmit", "observe", OBSERVE_TIMEOUT_S, None),
     ("SubagentStart", "observe", OBSERVE_TIMEOUT_S, None),
     ("SubagentStop", "observe", OBSERVE_TIMEOUT_S, None),
 )

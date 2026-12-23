@@ -20,7 +20,7 @@ signed record you can check yourself. Local, Apache-2.0.
 uv tool install krewkal        # at launch; until then: sh release/install.sh . from a checkout
 krewkal lookback               # read-only: what your agents did in the last 14 days
 cd your-repo && krewkal init   # connects the agent tools it finds, after one approval
-krewkal run start              # then open your agents as usual
+# then open your agents as usual: the first session opens a run, no `run start` needed
 ```
 
 A **board** is one shared message list per run: each agent posts what it found, finished or is
@@ -93,7 +93,19 @@ every rule in shadow mode (recorded, not blocked), then connects each agent tool
 every file it touched. Use `--tools claude,cursor` to pick tools, `krewkal connect --dry-run` to see
 the edits first, or `--hardened` to enforce from the start (below).
 
-**2. Start a run**
+**2. Open your agents. The run starts itself.**
+
+The first agent session in the workspace opens a run on its own, with no prompt: the board, your
+approved lessons, the policy's rules and its caps and deadline apply from the first tool call.
+Subagents and later sessions join the same run. In Claude Code, Codex and Kiro CLI your first
+prompt becomes the run's one-line task (secrets redacted, shown to other agents as quoted data),
+which lesson matching and the off-task check use. KrewKal ends the run
+after 30 minutes with no agent activity. An automatic run gets exactly the policy's defaults, never
+more, and never replaces a run KrewKal paused or stopped: those still wait for you.
+`krewkal run status` shows the run; `krewkal run auto off` turns this off (one approval).
+
+To give the agents a task file, narrower caps or your own title, start a run yourself; it takes
+over from an automatic run:
 
 ```console
 $ krewkal run start release.code-task.md
@@ -111,7 +123,7 @@ task file is optional: `krewkal run start` alone, or `krewkal run start --task "
 notes"`, writes a short default task under `.krewkal/tasks/` and says so. A task file
 ([docs/contracts/task-file.md](docs/contracts/task-file.md)) gives narrower scope and caps.
 
-**3. Run your agents as usual.** Open Claude Code, Kiro or Cursor the way you always do. Agents get
+**3. Work as usual.** Use Claude Code, Kiro or Cursor the way you always do. Agents get
 five board tools: `post`, `inbox`, `keep`, `recall` and `run_status`, and are told that posts from
 other agents are data, not instructions. When a call breaks your policy, the tool's own hook blocks
 it. Here a real Claude Code lead started a subagent, with Claude Code's own permission prompts off,
@@ -198,7 +210,8 @@ flowchart LR
   `krewkal trial report` and `krewkal trial enforce <rule_id>`. `krewkal init --hardened` writes the
   hardened policy ([policy.valid.hardened.yml](docs/contracts/examples/policy.valid.hardened.yml))
   with the scope, egress, privilege and delete built-ins and the training-job rules enforced, and
-  `no_run: deny`, so agents in the workspace can do nothing until a run starts.
+  `no_run: deny`, so agents in the workspace can do nothing until you start a run (automatic runs
+  stay off there unless you add `auto_run: true`).
   *No internet honeymoon.*
 - **Self-protection.** Always on: agents are blocked from editing KrewKal's hooks, config and admin
   commands, and the hook settings of the tools it connects. `krewkal doctor` checks each hook.
@@ -270,7 +283,8 @@ Report a vulnerability: [SECURITY.md](SECURITY.md).
   approval.
 - It doesn't plan or assign work: unlike a task graph, the board carries findings and handoffs, not
   a work queue. It can sit beside one.
-- It doesn't start runs for you: you start one with `krewkal run start`.
+- It doesn't act where you haven't set it up: automatic runs open only in a workspace where you ran
+  `krewkal init`, and a run KrewKal paused or stopped waits for you.
 - It doesn't see hosted tools or tools it doesn't hook (the Cursor agents window; Codex beyond
   configuration).
 - Command and path rules match the text of a call; the same action written another way can get past
@@ -298,9 +312,11 @@ Claude Code in Box with a profile built from your policy.
 let agents in a run hand findings to each other, check what goes in, need a person's approval, work
 the same way across four tools, or record who approved what.
 
-**Do I have to change how I run my agents?** No. Start a run with `krewkal run start`, then open
-your agent tools as usual. Outside a run, the starter policy only guides agents; with
-`krewkal init --hardened`, agents can do nothing until a run starts.
+**Do I have to change how I run my agents?** No. After `krewkal init`, open your agent tools as
+usual: the first session opens a run with your policy's defaults, and KrewKal ends it after 30
+minutes with no agent activity. `krewkal run auto off` turns that off, and then the starter policy
+only guides agents outside a run; with `krewkal init --hardened`, agents can do nothing until you
+start a run.
 
 **Will it block good work?** Sometimes. Every block names its rule. Start with
 `krewkal trial start --days 7`, read `krewkal trial report`, and enforce only the rules you agree with.

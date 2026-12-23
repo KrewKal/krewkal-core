@@ -262,8 +262,10 @@ def test_push_can_be_turned_off_and_kinds_chosen(
 
 
 def test_no_push_when_the_run_is_not_active_or_absent(board: Board) -> None:
-    assert _context(board) == ""
+    # With no run the session opens an automatic one (ADR 0030); there is nothing to push.
+    assert "automatically" in _context(board)
     assert _context(board, event="post_tool") == ""
+    assert _pushes(board) == []
     board.start()
     alice = board.register("alice")
     _finding(board, alice, "Parser tests need a flag")

@@ -56,6 +56,7 @@ CONTRACT_TABLE = {
     (S.PAUSED, S.EXPIRED, R.DEADLINE),
     (S.ACTIVE, S.ENDED, R.PERSON_END),
     (S.PAUSED, S.ENDED, R.PERSON_END),
+    (S.ACTIVE, S.ENDED, R.IDLE),  # automatic runs only (ADR 0030)
 }
 
 CAPS = Caps(

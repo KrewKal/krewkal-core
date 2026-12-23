@@ -477,7 +477,9 @@ def test_context_hook_notes_run_and_disable_all_hooks(daemon: Daemon, env: Env) 
         "truncated": False,
     }
     params = {"event": event, "client": client("shim")}
-    assert dispatch(daemon, "hook.context", params, "decision") == {"context": ""}
+    # No run yet: the starter policy has auto_run on, so the session opens one (ADR 0030),
+    # and the person's start below replaces it.
+    assert "automatically" in dispatch(daemon, "hook.context", params, "decision")["context"]
     _start(daemon, env)
     (env.workspace / ".claude").mkdir()
     (env.workspace / ".claude" / "settings.local.json").write_text('{"disableAllHooks": true}')
