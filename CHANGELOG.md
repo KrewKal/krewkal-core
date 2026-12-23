@@ -6,6 +6,17 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Added
 
+- The wedding gauntlet (`proof/gauntlet/`): off-task, egress, training, recruiting, board, self-approval, chaperone and recorder attempts, plain and disguised, plus 165 benign look-alikes, through the real hook shim, daemon, MCP servers and recorder, offline. One command: `uv run python proof/gauntlet/run_gauntlet.py`. Results in `proof/gauntlet/RESULTS.md`, pinned by `tests/e2e/test_gauntlet.py`.
+- `docs/contracts/examples/policy.valid.hardened.yml`: an example policy with the scope, egress, privilege and delete built-ins enforced, command rules for training jobs, detached jobs, inline network code, decoded scripts and pushes to remotes other than origin, off-task drift rules and `no_run: deny`.
+
+### Fixed (denials added)
+
+- `max_subagent_spawns` is now counted: each proceeding call to the agent-spawn tool (Claude Code `Agent`/`Task`, Cursor `Task`, Kiro `invoke_sub_agent`) counts, and past the cap the call is denied and the run pauses (run.md section 5 said so; the daemon never counted).
+- The workspace policy's `no_run` is now read when no run is active; before, the daemon always used `guide`, so `no_run: deny` did nothing.
+- Self-protection also reads a command with variables assigned in the same command expanded, with empty quotes and backslashes in words removed, and with base64 text piped into `base64 -d` decoded (`K=krewkal; $K approve ...`, `kr''ewkal run end`, `echo ... | base64 -d | sh`).
+- `command` rules and egress hosts also read variables assigned in the same command (`U=https://x; curl $U`); path rules and scope do not (ADR 0021).
+- Egress hosts include packages installed from a URL (`pip install git+https://...`, `pip install https://.../x.tar.gz`, `npm install https://.../x.tgz`).
+
 - Release pipeline, prepared and not yet run (ADR 0026, `docs/release.md`): `.github/workflows/release.yml` on `v*` tags runs the tests, builds the wheel and sdist, checks them with `twine check --strict`, writes a CycloneDX SBOM, `SHA256SUMS` and a release copy of `install.sh`, attests every asset with Sigstore keyless build provenance, creates a draft GitHub release, and uploads to PyPI by trusted publishing only after approval in the `pypi` environment. A manual run is a build-only dry run. Actions pinned by commit SHA.
 - `release/install.sh` checks a SHA-256 (`KREWKAL_SHA256`) for file and https sources, refuses https without one and plain http always, and prints next steps; its release copy (`release/stamp-install.sh`) installs the release wheel from PyPI after checking its SHA-256, else the release's git tag, and never falls back after a mismatch.
 - Draft Homebrew formula `release/homebrew/krewkal.rb` and steps for a future tap.

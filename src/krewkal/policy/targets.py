@@ -221,8 +221,11 @@ def event_hosts(event: Mapping[str, Any]) -> list[HostUse]:
     if tool_name == "shell":
         command = tool_input.get("command")
         if isinstance(command, str):
-            for cmd in shell.parse(command):
-                hosts += shell.host_uses(cmd)
+            expanded = shell.expand_assignments(command)
+            forms = [command] if expanded == command else [command, expanded]
+            for form in forms:
+                for cmd in shell.parse(form):
+                    hosts += shell.host_uses(cmd)
     elif tool_name in ("web_fetch", "mcp", "other"):
         for url in _urls(tool_input):
             found = shell.url_host(url, str(tool_name))
