@@ -30,6 +30,7 @@ from krewkal.core.seams import DAEMON
 from krewkal.policy.approvals import APPROVAL_TTL
 from krewkal.recorder.files import RecorderPaths, parse_line, read_lines
 from krewkal.recorder.ids import format_ts, parse_ts
+from krewkal.roi.usage import UsageLedger
 from krewkal.surfaces.notify import Notifier, Sender, Settings, message_for, system_sender
 from krewkal.surfaces.statusline import STATE_SCHEMA, state_path
 from krewkal.surfaces.summary import (
@@ -66,6 +67,7 @@ class SurfaceWatcher:
         self.tallies: dict[str, RunTally] = {}
         self.summaries: dict[str, dict[str, Any]] = {}
         self.resolved: set[str] = set()
+        self.usage_ledger = UsageLedger()
         self.notifier = Notifier(sender=sender or system_sender, background=background)
         self._local_now = local_now or (lambda: datetime.now().astimezone())
         self._lock = threading.RLock()
@@ -106,12 +108,15 @@ class SurfaceWatcher:
             if isinstance(lesson_id, str):
                 self.resolved.add(lesson_id)
                 self._dirty = True
+        prior = self.usage_ledger.observe(record)
         run_id = record.get("run_id")
         if not isinstance(run_id, str) or not run_id or kind == "run.summarized":
             return None
         tally = self.tallies.get(run_id)
         if tally is None:
             tally = self.tallies[run_id] = RunTally(run_id)
+        if kind == "usage.recorded":
+            tally.note_prior(record, prior)
         tally.add(record)
         self._dirty = True
         if kind == "run.state_changed" and needs_summary(tally.state, tally.reason):
@@ -149,18 +154,24 @@ class SurfaceWatcher:
         with self._lock:
             needles = [run_id.encode("ascii") for run_id in live]
             for line in lines:
-                if not any(n in line for n in needles) and not any(
-                    kind in line for kind in RESOLVED_BYTES
+                usage = b'"usage.recorded"' in line
+                if (
+                    not usage
+                    and not any(n in line for n in needles)
+                    and not any(kind in line for kind in RESOLVED_BYTES)
                 ):
                     continue
                 try:
                     record = parse_line(line)
                 except ValueError:
                     continue
-                if isinstance(record, dict) and (
-                    record.get("run_id") in live or record.get("type") in RESOLVED
-                ):
+                if not isinstance(record, dict):
+                    continue
+                if record.get("run_id") in live or record.get("type") in RESOLVED:
                     self._count(record)
+                elif record.get("type") == "usage.recorded":
+                    # Usage outside the live runs only sets transcript baselines.
+                    self.usage_ledger.observe(record)
             self._finish_queue.clear()
 
     # -- summaries ---------------------------------------------------------------------

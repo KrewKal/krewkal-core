@@ -21,6 +21,8 @@ krewkal report --run <run_id> --summary [--json]
 
 Default period: the last 7 days. `--json` prints a `krewkal.report/1` document, which is also what the console shows. Exit codes: 0, 1 when the chain fails verify, 2 for a bad `--since`.
 
+`--since 1d` (or `24h`, `7d`) is the day or week view: besides the sections it prints `RUNS IN THIS PERIOD`, the period's totals (`rollup`: posts shared, inbox reads, lessons offered, approved, injected at session start and recalled, blocks, est. cost) and one row per run (`runs`), each counted from that run's records only. `rollup.repeats_avoided` is always null: a mistake an agent did not repeat leaves no record, so KrewKal counts what it handed out, not what it prevented; `krewkal lookback` ([lookback.md](lookback.md)) shows the repeats that happened before KrewKal ran.
+
 `--run <run_id> --summary` prints the short end-of-run summary instead (`krewkal.run_summary/1`, [surfaces.md](surfaces.md) section 2), counted with the same code: the report's loop is `Collector`, which counts one record at a time, so the daemon can keep the same tally live while a run goes on.
 
 ### 2.1 Shared memory
@@ -104,7 +106,7 @@ Claude Code passes `transcript_path` to every hook, and `agent_transcript_path` 
 
 The daemon prices each (model, tier) and writes one `usage.recorded` record per item, with the run and agent found as for a hook call. Attributes: `gen_ai.conversation.id`, `gen_ai.agent.id`, `gen_ai.request.model`, `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`, `krewkal.usage.cache_read_tokens`, `krewkal.usage.cache_write_tokens`, `krewkal.usage.cache_write_1h_tokens`, `krewkal.usage.message_count`, `krewkal.usage.tier`, `krewkal.usage.source`, `krewkal.transcript.path_sha256`, `krewkal.cost.usd_micros` (null when the model has no price), `krewkal.cost.price_table`.
 
-Totals are cumulative per transcript. A report keeps the latest record per (transcript, model, tier), so reporting at every `Stop` never counts twice. A transcript's cost is counted in the period of its latest record.
+Totals are cumulative per transcript, and one session can start before a run or span several runs on the shared recorder. So each `usage.recorded` record counts only the increase since the previous record of the same (transcript, model, tier), wherever that record was (a lower value means the transcript started again and counts in full). A run counts the increases recorded in it; a period counts the increases recorded in it; reporting at every `Stop` never counts twice. Before 2026-12-23 a run counted the transcript's whole total, so a long session's earlier spend was counted again in every run it joined (field report issue 10). The live end-of-run summary keeps each transcript's value from before the run as its baseline, and `report --run <id> --summary` rebuilds it from the whole chain.
 
 Checked once against a live Claude Code 2.1.353 session on Bedrock with a subagent: token counts equal Claude Code's own `modelUsage` in all four categories and the cost is within 1.25 micro-USD of its `total_cost_usd` (`proof/benchmarks/usage-vs-claude-code-darwin.json`). One session is not a measurement of accuracy in general.
 

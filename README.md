@@ -18,12 +18,18 @@ signed record you can check yourself. Local, Apache-2.0.
 
 ```sh
 uv tool install krewkal        # at launch; until then: sh release/install.sh . from a checkout
+krewkal lookback               # read-only: what your agents did in the last 14 days
 cd your-repo && krewkal init   # connects the agent tools it finds, after one approval
 krewkal run start              # then open your agents as usual
 ```
 
 A **board** is one shared message list per run: each agent posts what it found, finished or is
 handing off, and the next agent reads it before it starts.
+
+`krewkal lookback` needs no daemon and no run: it reads the agent transcripts already on your
+machine and shows risky calls that ran with no one asked, failures repeated across agents, and
+secrets (redacted), each with what KrewKal would do. Nothing leaves the machine
+([docs/contracts/lookback.md](docs/contracts/lookback.md)).
 
 - **Better subagent orchestration.** Agents hand off findings through one shared board, so the next
   one doesn't redo the work.

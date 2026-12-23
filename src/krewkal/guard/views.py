@@ -26,6 +26,8 @@ from dataclasses import dataclass
 
 from krewkal.guard.charsets import CONFUSABLE_TO_LATIN, is_hidden
 
+#: A run of ASCII characters, or one non-ASCII character.
+_ASCII_RUN = re.compile(r"[\x00-\x7f]+|[^\x00-\x7f]", re.DOTALL)
 _NEWLINES = frozenset("\n\r\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029")
 
 
@@ -60,15 +62,23 @@ def _fold_char(ch: str) -> str:
 
 def plain_view(source: str) -> TextView:
     """Remove hidden characters and NFKC-normalise each character."""
+    if source.isascii():
+        # No ASCII character is hidden and NFKC leaves ASCII unchanged: same view, faster.
+        return TextView(source, tuple(range(len(source))), len(source))
     chars: list[str] = []
     origin: list[int] = []
-    for idx, ch in enumerate(source):
+    for run in _ASCII_RUN.finditer(source):
+        start, end = run.span()
+        if end - start > 1 or source[start].isascii():
+            chars.append(run.group())
+            origin.extend(range(start, end))
+            continue
+        ch = source[start]
         if is_hidden(ch):
             continue
-        norm = ch if ch.isascii() else unicodedata.normalize("NFKC", ch)
-        for out in norm:
-            chars.append(out)
-            origin.append(idx)
+        norm = unicodedata.normalize("NFKC", ch)
+        chars.append(norm)
+        origin.extend([start] * len(norm))
     return TextView("".join(chars), tuple(origin), len(source))
 
 

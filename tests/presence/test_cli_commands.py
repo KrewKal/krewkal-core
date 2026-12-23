@@ -207,9 +207,9 @@ def test_daemon_process_starts_serves_and_stops(env: Env) -> None:
         assert health["status"] == "ok"
         assert env.kk_home.pid_file.read_text().strip() == str(proc.pid)
         task = write_task(env)
-        assert (
-            run_cli(env, ["init", "--no-service", "--no-connect"]).returncode == 0
-        )  # applies the policy
+        init = run_cli(env, ["init", "--no-service", "--no-connect"])
+        assert init.returncode == 0  # applies the policy
+        assert "'krewkal lookback' shows what your agents did" in init.stdout
         assert run_cli(env, ["run", "start", task]).returncode == 0
     finally:
         proc.send_signal(signal.SIGTERM)
