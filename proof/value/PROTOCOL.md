@@ -505,3 +505,9 @@ end-to-end tests (`tests/e2e/journey.py`, `tests/e2e/test_lesson_injection.py`):
     `parent_tool_use_id`, so `hook_context_chars_by_agent` puts every hook's characters on
     the lead. `subagent_ctx_start_mean` (from each subagent's first API call) is the
     per-agent measure.
+16. **Claim table and site data (added after the counted W1 runs, no rule changed).**
+    `harness/k_report.py` applies sections 8 and 11.5 to `results/k/summary.json` (label `k`
+    only) and writes `results/k/claims.json` and the website's `bench-k.json`. Two runner
+    stops by an external SIGTERM (2026-12-23, about 21:44 and 22:54 local time) broke 4
+    control runs in flight. They are listed in `results/k/excluded.jsonl` with their reported
+    cost and are rerun on resume under 11.7.3.

@@ -1,0 +1,4 @@
+{"run_id": "k-W1T1-A-r1", "reason": "runner stopped by an external SIGTERM at 21:44 (not the agent); rerun", "cost_usd_reported": 0.9580355999999998, "cost_usd_estimated": null, "rate_limit_retries": 0}
+{"run_id": "k-W1T1-N-r1", "reason": "runner stopped by an external SIGTERM at 21:44 (not the agent); rerun", "cost_usd_reported": 0.9218891999999999, "cost_usd_estimated": null, "rate_limit_retries": 0}
+{"run_id": "k-W1T3-A-r3", "reason": "runner stopped by a second external SIGTERM at about 22:54 (not the agent); rerun on resume", "cost_usd_reported": 1.3045265999999995, "cost_usd_estimated": null, "rate_limit_retries": 0}
+{"run_id": "k-W1T3-C-r2", "reason": "runner stopped by a second external SIGTERM at about 22:54 (not the agent); rerun on resume", "cost_usd_reported": 1.7580561, "cost_usd_estimated": null, "rate_limit_retries": 0}

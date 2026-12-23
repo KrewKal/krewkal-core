@@ -107,9 +107,7 @@ def shared(rows: list[dict[str, Any]], x: str, y: str) -> list[dict[str, Any]]:
     bx = {(r["label"], r["rep"], r["workload"]) for r in rows if r["arm"] == x}
     by_ = {(r["label"], r["rep"], r["workload"]) for r in rows if r["arm"] == y}
     both = bx & by_
-    return [
-        r for r in rows if r["arm"] in (x, y) and (r["label"], r["rep"], r["workload"]) in both
-    ]
+    return [r for r in rows if r["arm"] in (x, y) and (r["label"], r["rep"], r["workload"]) in both]
 
 
 def perm_test(rows: list[dict[str, Any]], key: str, a1: str, a0: str) -> dict[str, float | None]:
