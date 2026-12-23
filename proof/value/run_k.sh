@@ -26,7 +26,7 @@ fi
 cmp -s proof/value/results/k/freeze/kk-commit.txt "$KKVB_ROOT/kk-commit.txt" || { echo "KrewKal build differs from the freeze"; exit 2; }
 rc=0
 KKVB_KREWKAL="$KKVB_ROOT/kk-venv/bin/krewkal" uv run python proof/value/harness/run.py \
-  --arms "${ARMS:-A,C,S,N,K}" --reps "${REPS:-3}" --concurrency "${CONCURRENCY:-2}" \
+  --arms "${ARMS:-A,C,S,N,K}" ${TASKS:+--tasks "$TASKS"} --reps "${REPS:-3}" --concurrency "${CONCURRENCY:-2}" \
   --budget "$BUDGET" --label "${LABEL:-k}" || rc=$?
 uv run python proof/value/harness/analyze.py --labels baseline,"${LABEL:-k}" > /dev/null
 exit "$rc"

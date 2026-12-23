@@ -1,0 +1,9 @@
+{
+  "name": "krewkal",
+  "description": "KrewKal guardrails for this machine's agent runs: policy checks on every tool call, kill switch, signed flight recorder.",
+  "author": {
+    "name": "KrewKal"
+  },
+  "homepage": "https://krewkal.dev",
+  "license": "Apache-2.0"
+}

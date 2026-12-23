@@ -214,10 +214,12 @@ larger context at subagent start.
 The results file reports every arm, workload and task, the misses and the N reached, whatever
 the outcome. If K does not win on a workload, the results file says so in its first
 paragraph, for example: "On W2, KrewKal's subagent-start hook did not deliver the lessons
-that mattered, and K was not better than the static file." The draft line for `FACTS.md`
-section 3 is written from the actual result, and the section 4 line "We have no evidence that
-KrewKal saves agent time, tokens or cost" stays until a pre-registered result supports
-removing it. A KrewKal loss on one workload is not hidden behind a win on another.
+that mattered, and K was not better than the static file." The draft line for the
+"Evidence" section of `docs/STATUS.md` (which replaced the old `FACTS.md`; amended
+2026-12-23, 11.9) is written from the actual result, and no line saying KrewKal saves agent
+time, tokens or cost is added anywhere (STATUS.md, the website, the README) until a
+pre-registered result supports it. A KrewKal loss on one workload is not hidden behind a win
+on another.
 
 ## 10. What this cannot show
 
@@ -405,3 +407,101 @@ the agents could pull the rest later through a recall tool. Therefore:
   freeze and source grep (11.6) limit, but cannot remove, tuning to this benchmark.
 - More W1 tasks would do more for inference than more reps. Adding them is a new
   pre-registration, not part of this amendment.
+
+### 11.9 Arm K harness brought in line with main (2026-12-23)
+
+Written before any counted K run and before anyone had looked at a counted K result (none
+existed). Uncounted smoke runs (`results/k-smoke/`) were looked at for delivery only, as
+11.6.1 allows. The rule is the same as for section 11: harness fixes so that arm K measures
+what a user gets from `origin/main`; no change to KrewKal; no change to the registered
+primaries or win rules. KrewKal is `origin/main` at `319f396` (board, `krewkal mcp`,
+`connect`, lesson injection ADR 0024, the default task ADR 0023, ADR 0028).
+
+`harness/k_arm.py` was written against the contracts before those features merged and had
+never run. Each fix is what main requires, found with the real CLI and the repo's own
+end-to-end tests (`tests/e2e/journey.py`, `tests/e2e/test_lesson_injection.py`):
+
+1. **Connector name.** `krewkal connect claude_code` is `krewkal connect claude` on main.
+2. **Private home.** The temp HOME and its `.krewkal` are created mode 0700; main refuses a
+   KrewKal home that is not private.
+3. **No OS keychain in a temp HOME.** `krewkal init --no-service --insecure-file-keys` failed
+   with "The daemon did not start" (exit 3): with a temp HOME the macOS keychain blocks the
+   daemon on a login-keychain dialog, because `--insecure-file-keys` only falls back to files
+   when no keychain backend exists. Every K process now runs with
+   `PYTHON_KEYRING_BACKEND=keyring.backends.null.Keyring`, as the repo's e2e tests do, so
+   keys go to 0600 files in the temp home. The real keychain is never touched. Agents see no
+   difference.
+4. **Seeding per run, in the run's own workspace.** On main, approved lessons reach only runs
+   of the workspace they were kept in (ADR 0024 decision 2), and a workspace is identified by
+   its path (`root_sha256`); key names are also bound to the home's path. A template home
+   seeded once elsewhere and copied per run would deliver no lessons. Each K run now does, in
+   a fresh temp HOME and in its own workspace: `krewkal init --no-service
+   --insecure-file-keys --no-connect <ws>`; a seeding run (`run start` on a seed task file,
+   one `keep` per pool lesson through `krewkal mcp`, 40 per MCP session, lesson text identical
+   to arm C, `krewkal approve` for each of the 335, `run end`); then `run start` on the ticket
+   task file and `krewkal connect claude --scope user`. Presence is in KrewKal's guarded test
+   mode, as in the e2e tests. This takes about two minutes per run before the agent starts,
+   outside the agent's wall time and cost.
+5. **Presence prompt limit during seeding.** The daemon allows 6 presence prompts per 5
+   minutes (threat model X7, `MAX_TOTAL_PROMPTS`), counted in its memory. A person would
+   spread 335 approvals over hours; the harness stops the daemon and starts it again with
+   `krewkal init` (no prompt: the policy is already approved) after every 6 prompts (56
+   restarts per run). This changes how fast seeding goes, not what any agent receives.
+6. **Task files inside the workspace.** Main refuses a task file outside the workspace. Task
+   files go to `.krewkal/tasks/` in the workspace, where KrewKal writes its own default task
+   and which grading already leaves out (11.6.3). No other path is written into the workspace.
+7. **`connect claude` installs a Claude Code plugin.** On main it writes a local marketplace,
+   installs the `krewkal` plugin (hooks, MCP entry, skill) into `$CLAUDE_CONFIG_DIR/plugins`
+   and enables it in the user settings. The runner writes those settings back unchanged.
+   `connect` needs `claude` on PATH: the K helper commands get a folder holding only a link to
+   the runner's `claude`, not the user's whole bin folder.
+8. **MCP entry under `--strict-mcp-config`.** Every arm runs with `--strict-mcp-config`
+   (section 6), which also turns off MCP servers that come from plugins. In smoke attempt 1
+   (`results/k-smoke/attempt1/`, $1.68) the hooks fired and lessons were injected at session
+   and subagent start, but the board tools were missing: a subagent loaded the KrewKal skill,
+   searched for the tools and found none. The plugin's own MCP entry, unchanged, is now passed
+   through `--mcp-config`, so the tools are named `mcp__krewkal__*` instead of
+   `mcp__plugin_krewkal_krewkal__*`; both names are allowed. A user without
+   `--strict-mcp-config` gets the same server from the plugin.
+9. **Stray daemons.** A daemon left by an earlier failed attempt on the same home path kept
+   writing into the new home's recorder chain. Any daemon serving the run's home path is
+   stopped before the run and after it.
+10. **Saved per run** (raw, git-ignored): `k-prep.json` (lessons kept and approved, restarts,
+    seconds, plugin path and hook events), `board.json`, `lessons.json`, `report.json`
+    (`krewkal report --json --run`, which counts lesson injections) and the `run end` output.
+11. **Metrics.** KrewKal tool calls are recognised under both names (`kk_tool()` in
+    `harness/metrics.py`). New per-run fields, descriptive only: `board_posts`,
+    `board_inbox_reads`, `kk_keeps`, `kk_recalls`, `kk_tools_available`. `analyze.py` reports
+    posts and inbox reads as rows; no claim rests on them.
+12. **Blocks per workload.** Under 11.5.4, rep blocks hold A, C, S, N and K together. The K
+    cap does not cover all nine tasks, so label `k` is run one workload at a time (`TASKS=` in
+    `run_k.sh`). A block is therefore complete per (label, rep, arm, workload), and pairs are
+    compared on the (label, rep, workload) blocks complete for both (`complete_blocks()` and
+    `shared()` in `analyze.py`). Within a workload, each block still holds every arm that runs
+    there, shuffled together. Claims were already per workload.
+13. **K cap.** The founder's cap for the whole benchmark, all arms, is $150 at Claude Code's
+    list-price estimate. Before any K run about $64.24 was spent (baseline valid runs $57.93,
+    baseline excluded runs $2.46, pilot $3.48, probes about $0.37). The K smoke runs count
+    against the same cap, and `run_k.sh` gets the remainder less a $5 margin. A W1 block (A,
+    C, N and K on 3 tasks) is 12 runs, about $11, so three blocks cost about $33; a W2 block
+    (A, C, S and K) is also 12 runs. W1 goes first (the in-run discovery workload), then W2 if
+    the cap allows. W3 is not expected to fit and is reported as not run.
+14. **Section 9** pointed at `FACTS.md`, which no longer exists; it now points at the
+    "Evidence" section of `docs/STATUS.md`.
+15. **Smoke attempt 2 and the freeze.** Smoke attempt 2 (`results/k-smoke/`, $2.04) was clean
+    for delivery. In both runs the five KrewKal tools were in the session's tool list.
+    Approved lessons were injected at `SessionStart` and at every `SubagentStart`: 4 and 5
+    injections, 5 lessons each, chosen by KrewKal's own ranking (W2T1 got
+    `billing.finance_feed`, `billing.credit_note_prefix`, `billing.ids` and two `invoices.*`
+    lessons). Agents posted to the board (3 and 2 post calls) and proposed lessons with
+    `keep` (3 and 1). No agent read its inbox. The source grep (11.6.2) returned 3 hits, all
+    for the generic string `--port`: the local decider server's own `--port` flag
+    (`krewkal/integrations/decider/serve.py`, 2 lines) and the option parser of
+    self-protection (`krewkal/policy/self_protection.py`). None names this benchmark, its
+    repo or its quirks; no lesson ID, `harbor`, `check.py`, `--tz`, `--workers`, `--fixtures`
+    or `--golden-dir` appears. The hits are published in `results/k/freeze/source-grep.txt`
+    and accepted as not benchmark-specific. This is recorded here rather than treated as an
+    empty grep. Hook attribution: Claude Code's hook events carry no
+    `parent_tool_use_id`, so `hook_context_chars_by_agent` puts every hook's characters on
+    the lead. `subagent_ctx_start_mean` (from each subagent's first API call) is the
+    per-agent measure.

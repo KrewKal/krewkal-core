@@ -42,6 +42,8 @@ CONT = [  # (key, label, scale)
     ("rate_limit_retries", "429 retries", 1.0),
     ("krewkal_blocked", "Commands blocked by a KrewKal hook", 1.0),
     ("krewkal_delivered_chars_per_agent", "KrewKal hook and tool chars per agent", 1.0),
+    ("board_posts", "KrewKal board posts", 1.0),
+    ("board_inbox_reads", "KrewKal inbox reads", 1.0),
     ("num_turns", "Lead turns", 1.0),
     ("subagents", "Subagents started", 1.0),
 ]
@@ -87,23 +89,27 @@ PAIRS = [
 
 
 def complete_blocks(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Rows from (label, rep, arm) blocks in which the arm has every one of its tasks."""
-    tasks_of: dict[tuple[str, str], set[str]] = defaultdict(set)
+    """Rows from (label, rep, arm, workload) blocks in which the arm has every one of its tasks
+    of that workload (PROTOCOL.md 11.9: blocks are per workload, so a label can be run one
+    workload at a time and a budget stop in one workload drops nothing from another)."""
+    tasks_of: dict[tuple[str, str, str], set[str]] = defaultdict(set)
     for r in rows:
-        tasks_of[(r["label"], r["arm"])].add(r["task"])
-    have: dict[tuple[str, int, str], set[str]] = defaultdict(set)
+        tasks_of[(r["label"], r["arm"], r["workload"])].add(r["task"])
+    have: dict[tuple[str, int, str, str], set[str]] = defaultdict(set)
     for r in rows:
-        have[(r["label"], r["rep"], r["arm"])].add(r["task"])
-    ok = {k for k, v in have.items() if v == tasks_of[(k[0], k[2])]}
-    return [r for r in rows if (r["label"], r["rep"], r["arm"]) in ok]
+        have[(r["label"], r["rep"], r["arm"], r["workload"])].add(r["task"])
+    ok = {k for k, v in have.items() if v == tasks_of[(k[0], k[2], k[3])]}
+    return [r for r in rows if (r["label"], r["rep"], r["arm"], r["workload"]) in ok]
 
 
 def shared(rows: list[dict[str, Any]], x: str, y: str) -> list[dict[str, Any]]:
-    """Rows of arms x and y from the (label, rep) blocks complete for both."""
-    bx = {(r["label"], r["rep"]) for r in rows if r["arm"] == x}
-    by_ = {(r["label"], r["rep"]) for r in rows if r["arm"] == y}
+    """Rows of arms x and y from the (label, rep, workload) blocks complete for both."""
+    bx = {(r["label"], r["rep"], r["workload"]) for r in rows if r["arm"] == x}
+    by_ = {(r["label"], r["rep"], r["workload"]) for r in rows if r["arm"] == y}
     both = bx & by_
-    return [r for r in rows if r["arm"] in (x, y) and (r["label"], r["rep"]) in both]
+    return [
+        r for r in rows if r["arm"] in (x, y) and (r["label"], r["rep"], r["workload"]) in both
+    ]
 
 
 def perm_test(rows: list[dict[str, Any]], key: str, a1: str, a0: str) -> dict[str, float | None]:

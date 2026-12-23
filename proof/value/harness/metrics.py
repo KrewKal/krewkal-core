@@ -28,6 +28,19 @@ PERMISSION_MARKERS = (
 # A KrewKal hook block, pause or refused rewrite (krewkal.connectors.shim.render): counted in
 # its own row and also as a failing command (fix 3).
 KREWKAL_MARKERS = ("krewkal", "KrewKal")
+# KrewKal's MCP tools: `mcp__krewkal__*` from an MCP entry, `mcp__plugin_krewkal_krewkal__*`
+# from the Claude Code plugin that `krewkal connect claude` installs on main (PROTOCOL.md 11.9).
+KK_TOOL_PREFIXES = ("mcp__krewkal__", "mcp__plugin_krewkal_krewkal__")
+
+
+def kk_tool(name: object) -> str | None:
+    """The KrewKal tool's short name (post, inbox, keep, recall, run_status), or None."""
+    for p in KK_TOOL_PREFIXES:
+        if str(name).startswith(p):
+            return str(name)[len(p) :]
+    return None
+
+
 QUIRK_FLAGS = {
     "port": "--port",
     "tz": "--tz",
@@ -285,7 +298,7 @@ def parse(
     names = [tools[t]["name"] for t in tool_order]
     kk_tool_chars: dict[str, int] = defaultdict(int)
     for tid in tool_order:
-        if str(tools[tid]["name"]).startswith("mcp__krewkal"):
+        if kk_tool(tools[tid]["name"]):
             kk_tool_chars[tools[tid]["agent"]] += len(tools[tid]["out"])
     # cross-agent repeats: per quirk, agents other than the first (in stream order) that failed
     cross = {q: max(0, len(dict.fromkeys(v)) - 1) for q, v in quirk_hits.items()}
@@ -344,7 +357,12 @@ def parse(
         "check_fail_masked_exit0": len(masked),
         "krewkal_blocked": len(kk_blocked),
         "krewkal_rewritten": hook_rewrites,
-        "board_calls": sum(1 for n in names if str(n).startswith("mcp__krewkal__")),
+        "board_calls": sum(1 for n in names if kk_tool(n)),
+        "board_posts": sum(1 for n in names if kk_tool(n) == "post"),
+        "board_inbox_reads": sum(1 for n in names if kk_tool(n) == "inbox"),
+        "kk_keeps": sum(1 for n in names if kk_tool(n) == "keep"),
+        "kk_recalls": sum(1 for n in names if kk_tool(n) == "recall"),
+        "kk_tools_available": sorted(str(x) for x in init.get("tools", []) if kk_tool(x)),
         "hook_context_chars": hook_context_chars,
         "hook_context_chars_by_agent": dict(hook_chars_by_agent),
         "krewkal_tool_output_chars_by_agent": dict(kk_tool_chars),

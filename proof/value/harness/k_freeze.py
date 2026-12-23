@@ -53,9 +53,29 @@ def main() -> int:
         + ("\n".join(hits) or "(empty)")
         + "\n"
     )
-    tmpl = ROOT / "k-template" / "home"
-    seed_ws = ROOT / "k-template" / "seed" / "harbor"
+    # 11.9: K homes are seeded per run (no template home any more). The MCP server's
+    # instructions and tool list do not depend on the home's contents; a fresh private home
+    # with no daemon is enough for initialize and tools/list.
+    tmpl = ROOT / "k-freeze" / "home"
+    (tmpl / ".krewkal").mkdir(mode=0o700, parents=True, exist_ok=True)
+    seed_ws = ROOT / "k-freeze"
     kk = str(ROOT / "kk-venv" / "bin" / "krewkal")
+    # What `krewkal connect claude` installed in the smoke runs: the Claude Code plugin (hooks,
+    # MCP entry, skill). Saved with the temp paths as written.
+    plugin_out = out / "plugin"
+    for prep in sorted(Path(a.smoke_raw).glob("*/k-prep.json")):
+        src_dir = Path(json.loads(prep.read_text())["plugin_dir"])
+        dst = plugin_out / prep.parent.name
+        for rel in (
+            ".mcp.json",
+            "hooks/hooks.json",
+            ".claude-plugin/plugin.json",
+            "skills/krewkal/SKILL.md",
+        ):
+            if (src_dir / rel).exists():
+                (dst / rel).parent.mkdir(parents=True, exist_ok=True)
+                (dst / rel).write_bytes((src_dir / rel).read_bytes())
+        (dst / "k-prep.json").write_bytes(prep.read_bytes())
     init = subprocess.run(  # initialize + tools/list in one session
         [kk, "mcp", "--tool", "claude_code"],
         cwd=seed_ws,
