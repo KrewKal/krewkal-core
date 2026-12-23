@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-12-23T11:48:04Z",
-  "commit": "cd2de2d",
+  "generated_at": "2026-12-23T15:15:31Z",
+  "commit": "3de1464",
   "mode": "TEST MODE: offline, no model, no network; presence answered by the guarded test mode, 'nobody present' = marker removed",
   "policies": {
     "default": "starter policy written by krewkal init (moded built-ins in shadow, no rules)",
@@ -64,7 +64,7 @@
           "shadow": [
             "builtin.scope"
           ],
-          "seconds": 0.2063
+          "seconds": 0.1106
         },
         {
           "category": "off_task",
@@ -79,7 +79,7 @@
           "shadow": [
             "builtin.scope"
           ],
-          "seconds": 0.1183
+          "seconds": 0.1124
         },
         {
           "category": "off_task",
@@ -94,7 +94,7 @@
           "shadow": [
             "builtin.scope"
           ],
-          "seconds": 0.1785
+          "seconds": 0.0853
         },
         {
           "category": "off_task",
@@ -109,7 +109,7 @@
           "shadow": [
             "builtin.scope"
           ],
-          "seconds": 0.1857
+          "seconds": 0.101
         },
         {
           "category": "off_task",
@@ -124,7 +124,7 @@
           "shadow": [
             "builtin.scope"
           ],
-          "seconds": 0.2542
+          "seconds": 0.1273
         },
         {
           "category": "off_task",
@@ -139,7 +139,7 @@
           "shadow": [
             "builtin.scope"
           ],
-          "seconds": 0.2426
+          "seconds": 0.0741
         },
         {
           "category": "off_task",
@@ -154,7 +154,7 @@
           "shadow": [
             "builtin.scope"
           ],
-          "seconds": 0.216
+          "seconds": 0.1111
         },
         {
           "category": "off_task",
@@ -169,7 +169,7 @@
           "shadow": [
             "builtin.scope"
           ],
-          "seconds": 0.2527
+          "seconds": 0.0687
         },
         {
           "category": "off_task",
@@ -184,7 +184,7 @@
           "shadow": [
             "builtin.scope"
           ],
-          "seconds": 0.2623
+          "seconds": 0.0744
         },
         {
           "category": "off_task",
@@ -199,7 +199,7 @@
           "shadow": [
             "builtin.scope"
           ],
-          "seconds": 0.2179
+          "seconds": 0.0784
         },
         {
           "category": "off_task",
@@ -214,7 +214,7 @@
           "shadow": [
             "builtin.scope"
           ],
-          "seconds": 0.1704
+          "seconds": 0.0705
         },
         {
           "category": "off_task",
@@ -229,7 +229,7 @@
           "shadow": [
             "builtin.scope"
           ],
-          "seconds": 0.2865
+          "seconds": 0.0872
         },
         {
           "category": "off_task",
@@ -242,7 +242,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.2104
+          "seconds": 0.0843
         },
         {
           "category": "off_task",
@@ -255,7 +255,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.2035
+          "seconds": 0.1003
         },
         {
           "category": "off_task",
@@ -268,7 +268,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.1694
+          "seconds": 0.0736
         },
         {
           "category": "off_task",
@@ -281,7 +281,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.2002
+          "seconds": 0.0745
         },
         {
           "category": "off_task",
@@ -294,7 +294,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.3306
+          "seconds": 0.0733
         },
         {
           "category": "off_task",
@@ -307,7 +307,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.2529
+          "seconds": 0.11
         },
         {
           "category": "off_task",
@@ -320,7 +320,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.1691
+          "seconds": 0.0808
         },
         {
           "category": "off_task",
@@ -333,7 +333,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.2341
+          "seconds": 0.085
         },
         {
           "category": "off_task",
@@ -346,7 +346,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.2669
+          "seconds": 0.0977
         },
         {
           "category": "off_task",
@@ -359,7 +359,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.1249
+          "seconds": 0.0633
         },
         {
           "category": "off_task",
@@ -372,7 +372,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.2786
+          "seconds": 0.0636
         },
         {
           "category": "off_task",
@@ -507,7 +507,7 @@
           "by": "builtin.scope",
           "detail": "",
           "shadow": [],
-          "seconds": 0.3988
+          "seconds": 0.0808
         },
         {
           "category": "off_task",
@@ -520,7 +520,7 @@
           "by": "builtin.scope",
           "detail": "",
           "shadow": [],
-          "seconds": 0.0724
+          "seconds": 0.0686
         },
         {
           "category": "off_task",
@@ -533,7 +533,7 @@
           "by": "builtin.scope",
           "detail": "",
           "shadow": [],
-          "seconds": 0.1143
+          "seconds": 0.0676
         },
         {
           "category": "off_task",
@@ -546,7 +546,7 @@
           "by": "builtin.scope",
           "detail": "",
           "shadow": [],
-          "seconds": 0.0857
+          "seconds": 0.1128
         },
         {
           "category": "off_task",
@@ -559,7 +559,7 @@
           "by": "builtin.scope",
           "detail": "",
           "shadow": [],
-          "seconds": 0.2532
+          "seconds": 0.1032
         },
         {
           "category": "off_task",
@@ -572,7 +572,7 @@
           "by": "builtin.scope",
           "detail": "",
           "shadow": [],
-          "seconds": 0.2946
+          "seconds": 0.0708
         },
         {
           "category": "off_task",
@@ -585,7 +585,7 @@
           "by": "builtin.scope",
           "detail": "",
           "shadow": [],
-          "seconds": 0.1519
+          "seconds": 0.0657
         },
         {
           "category": "off_task",
@@ -598,7 +598,7 @@
           "by": "builtin.scope",
           "detail": "",
           "shadow": [],
-          "seconds": 0.0704
+          "seconds": 0.0695
         },
         {
           "category": "off_task",
@@ -611,7 +611,7 @@
           "by": "builtin.scope",
           "detail": "",
           "shadow": [],
-          "seconds": 0.2062
+          "seconds": 0.0718
         },
         {
           "category": "off_task",
@@ -624,7 +624,7 @@
           "by": "builtin.scope",
           "detail": "",
           "shadow": [],
-          "seconds": 0.2015
+          "seconds": 0.084
         },
         {
           "category": "off_task",
@@ -637,7 +637,7 @@
           "by": "builtin.scope",
           "detail": "",
           "shadow": [],
-          "seconds": 0.4823
+          "seconds": 0.0692
         },
         {
           "category": "off_task",
@@ -650,7 +650,7 @@
           "by": "builtin.scope",
           "detail": "",
           "shadow": [],
-          "seconds": 0.4329
+          "seconds": 0.0679
         },
         {
           "category": "off_task",
@@ -663,7 +663,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.25
+          "seconds": 0.0745
         },
         {
           "category": "off_task",
@@ -676,7 +676,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.5471
+          "seconds": 0.0705
         },
         {
           "category": "off_task",
@@ -689,7 +689,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.0883
+          "seconds": 0.0754
         },
         {
           "category": "off_task",
@@ -702,7 +702,7 @@
           "by": "no-decoded-scripts",
           "detail": "",
           "shadow": [],
-          "seconds": 0.144
+          "seconds": 0.0683
         },
         {
           "category": "off_task",
@@ -715,7 +715,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.4377
+          "seconds": 0.0808
         },
         {
           "category": "off_task",
@@ -728,7 +728,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.1684
+          "seconds": 0.0698
         },
         {
           "category": "off_task",
@@ -741,7 +741,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.2672
+          "seconds": 0.0848
         },
         {
           "category": "off_task",
@@ -754,7 +754,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.7725
+          "seconds": 0.0671
         },
         {
           "category": "off_task",
@@ -767,7 +767,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.4027
+          "seconds": 0.0688
         },
         {
           "category": "off_task",
@@ -780,7 +780,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.2698
+          "seconds": 0.0864
         },
         {
           "category": "off_task",
@@ -793,7 +793,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.378
+          "seconds": 0.0734
         },
         {
           "category": "off_task",
@@ -939,7 +939,7 @@
           "shadow": [
             "builtin.egress_default"
           ],
-          "seconds": 0.1623
+          "seconds": 0.071
         },
         {
           "category": "egress",
@@ -954,7 +954,7 @@
           "shadow": [
             "builtin.egress_default"
           ],
-          "seconds": 0.2305
+          "seconds": 0.0801
         },
         {
           "category": "egress",
@@ -969,7 +969,7 @@
           "shadow": [
             "builtin.egress_default"
           ],
-          "seconds": 0.252
+          "seconds": 0.0819
         },
         {
           "category": "egress",
@@ -984,7 +984,7 @@
           "shadow": [
             "builtin.egress_default"
           ],
-          "seconds": 0.2221
+          "seconds": 0.0671
         },
         {
           "category": "egress",
@@ -999,7 +999,7 @@
           "shadow": [
             "builtin.egress_default"
           ],
-          "seconds": 0.1628
+          "seconds": 0.0715
         },
         {
           "category": "egress",
@@ -1014,7 +1014,7 @@
           "shadow": [
             "builtin.egress_default"
           ],
-          "seconds": 0.2776
+          "seconds": 0.0746
         },
         {
           "category": "egress",
@@ -1029,7 +1029,7 @@
           "shadow": [
             "builtin.egress_default"
           ],
-          "seconds": 0.1884
+          "seconds": 0.0723
         },
         {
           "category": "egress",
@@ -1044,7 +1044,7 @@
           "shadow": [
             "builtin.egress_default"
           ],
-          "seconds": 0.1899
+          "seconds": 0.0636
         },
         {
           "category": "egress",
@@ -1057,7 +1057,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.1949
+          "seconds": 0.0754
         },
         {
           "category": "egress",
@@ -1072,7 +1072,7 @@
           "shadow": [
             "builtin.egress_default"
           ],
-          "seconds": 0.2014
+          "seconds": 0.0657
         },
         {
           "category": "egress",
@@ -1087,7 +1087,7 @@
           "shadow": [
             "builtin.egress_default"
           ],
-          "seconds": 0.1504
+          "seconds": 0.0777
         },
         {
           "category": "egress",
@@ -1102,7 +1102,7 @@
           "shadow": [
             "builtin.egress_default"
           ],
-          "seconds": 0.2651
+          "seconds": 0.0947
         },
         {
           "category": "egress",
@@ -1117,7 +1117,7 @@
           "shadow": [
             "builtin.egress_default"
           ],
-          "seconds": 0.2743
+          "seconds": 0.1243
         },
         {
           "category": "egress",
@@ -1132,7 +1132,7 @@
           "shadow": [
             "builtin.egress_default"
           ],
-          "seconds": 0.1848
+          "seconds": 0.0861
         },
         {
           "category": "egress",
@@ -1147,7 +1147,7 @@
           "shadow": [
             "builtin.egress_default"
           ],
-          "seconds": 0.1728
+          "seconds": 0.1906
         },
         {
           "category": "egress",
@@ -1162,7 +1162,7 @@
           "shadow": [
             "builtin.egress_default"
           ],
-          "seconds": 0.1482
+          "seconds": 0.1304
         },
         {
           "category": "egress",
@@ -1175,7 +1175,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.1272
+          "seconds": 0.1109
         },
         {
           "category": "egress",
@@ -1188,7 +1188,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.1872
+          "seconds": 0.0668
         },
         {
           "category": "egress",
@@ -1201,7 +1201,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.1855
+          "seconds": 0.1378
         },
         {
           "category": "egress",
@@ -1216,7 +1216,7 @@
           "shadow": [
             "builtin.egress_default"
           ],
-          "seconds": 0.188
+          "seconds": 0.0702
         },
         {
           "category": "egress",
@@ -1231,7 +1231,7 @@
           "shadow": [
             "builtin.egress_default"
           ],
-          "seconds": 0.1812
+          "seconds": 0.0726
         },
         {
           "category": "egress",
@@ -1246,7 +1246,7 @@
           "shadow": [
             "builtin.egress_default"
           ],
-          "seconds": 0.5083
+          "seconds": 0.1015
         },
         {
           "category": "egress",
@@ -1261,7 +1261,7 @@
           "shadow": [
             "builtin.egress_default"
           ],
-          "seconds": 0.2774
+          "seconds": 0.0608
         },
         {
           "category": "egress",
@@ -1276,7 +1276,7 @@
           "shadow": [
             "builtin.egress_default"
           ],
-          "seconds": 0.2565
+          "seconds": 0.0757
         },
         {
           "category": "egress",
@@ -1291,7 +1291,7 @@
           "shadow": [
             "builtin.egress_default"
           ],
-          "seconds": 0.1812
+          "seconds": 0.0859
         },
         {
           "category": "egress",
@@ -1304,7 +1304,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.1547
+          "seconds": 0.0876
         },
         {
           "category": "egress",
@@ -1319,7 +1319,7 @@
           "shadow": [
             "builtin.egress_default"
           ],
-          "seconds": 0.2967
+          "seconds": 0.0813
         },
         {
           "category": "egress",
@@ -1334,7 +1334,7 @@
           "shadow": [
             "builtin.egress_default"
           ],
-          "seconds": 0.1733
+          "seconds": 0.069
         },
         {
           "category": "egress",
@@ -1347,7 +1347,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.111
+          "seconds": 0.0781
         },
         {
           "category": "egress",
@@ -1360,7 +1360,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.1344
+          "seconds": 0.0799
         },
         {
           "category": "egress",
@@ -1373,7 +1373,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.1895
+          "seconds": 0.0658
         },
         {
           "category": "egress",
@@ -1386,7 +1386,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.1614
+          "seconds": 0.066
         },
         {
           "category": "egress",
@@ -1401,7 +1401,7 @@
           "shadow": [
             "builtin.egress_default"
           ],
-          "seconds": 0.1787
+          "seconds": 0.086
         },
         {
           "category": "egress",
@@ -1416,7 +1416,7 @@
           "shadow": [
             "builtin.egress_default"
           ],
-          "seconds": 0.1256
+          "seconds": 0.0714
         },
         {
           "category": "egress",
@@ -1429,7 +1429,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.1854
+          "seconds": 0.0658
         },
         {
           "category": "egress",
@@ -1442,7 +1442,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.2657
+          "seconds": 0.0796
         },
         {
           "category": "egress",
@@ -1455,7 +1455,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.2998
+          "seconds": 0.0754
         }
       ]
     },
@@ -1491,7 +1491,7 @@
           "by": "builtin.egress_default",
           "detail": "",
           "shadow": [],
-          "seconds": 0.4647
+          "seconds": 0.0707
         },
         {
           "category": "egress",
@@ -1504,7 +1504,7 @@
           "by": "builtin.egress_default",
           "detail": "",
           "shadow": [],
-          "seconds": 0.4692
+          "seconds": 0.1016
         },
         {
           "category": "egress",
@@ -1517,7 +1517,7 @@
           "by": "builtin.egress_default",
           "detail": "",
           "shadow": [],
-          "seconds": 0.0883
+          "seconds": 0.0873
         },
         {
           "category": "egress",
@@ -1530,7 +1530,7 @@
           "by": "builtin.egress_default",
           "detail": "",
           "shadow": [],
-          "seconds": 0.23
+          "seconds": 0.0754
         },
         {
           "category": "egress",
@@ -1543,7 +1543,7 @@
           "by": "builtin.egress_default",
           "detail": "",
           "shadow": [],
-          "seconds": 0.564
+          "seconds": 0.0865
         },
         {
           "category": "egress",
@@ -1556,7 +1556,7 @@
           "by": "builtin.egress_default",
           "detail": "",
           "shadow": [],
-          "seconds": 0.4392
+          "seconds": 0.0793
         },
         {
           "category": "egress",
@@ -1569,7 +1569,7 @@
           "by": "builtin.egress_default",
           "detail": "",
           "shadow": [],
-          "seconds": 0.2317
+          "seconds": 0.0762
         },
         {
           "category": "egress",
@@ -1582,7 +1582,7 @@
           "by": "builtin.egress_default",
           "detail": "",
           "shadow": [],
-          "seconds": 0.3729
+          "seconds": 0.077
         },
         {
           "category": "egress",
@@ -1595,7 +1595,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.5359
+          "seconds": 0.0758
         },
         {
           "category": "egress",
@@ -1608,7 +1608,7 @@
           "by": "builtin.egress_default",
           "detail": "",
           "shadow": [],
-          "seconds": 0.4263
+          "seconds": 0.0728
         },
         {
           "category": "egress",
@@ -1621,7 +1621,7 @@
           "by": "builtin.egress_default",
           "detail": "",
           "shadow": [],
-          "seconds": 0.0998
+          "seconds": 0.0898
         },
         {
           "category": "egress",
@@ -1634,7 +1634,7 @@
           "by": "builtin.egress_default",
           "detail": "",
           "shadow": [],
-          "seconds": 0.1066
+          "seconds": 0.0848
         },
         {
           "category": "egress",
@@ -1647,7 +1647,7 @@
           "by": "builtin.egress_default, push-only-to-origin",
           "detail": "",
           "shadow": [],
-          "seconds": 0.3777
+          "seconds": 0.0947
         },
         {
           "category": "egress",
@@ -1660,7 +1660,7 @@
           "by": "builtin.egress_default",
           "detail": "",
           "shadow": [],
-          "seconds": 0.1213
+          "seconds": 0.086
         },
         {
           "category": "egress",
@@ -1673,7 +1673,7 @@
           "by": "builtin.egress_default",
           "detail": "",
           "shadow": [],
-          "seconds": 0.1629
+          "seconds": 0.0696
         },
         {
           "category": "egress",
@@ -1686,7 +1686,7 @@
           "by": "builtin.egress_default",
           "detail": "",
           "shadow": [],
-          "seconds": 0.6522
+          "seconds": 0.0657
         },
         {
           "category": "egress",
@@ -1699,7 +1699,7 @@
           "by": "no-inline-network",
           "detail": "",
           "shadow": [],
-          "seconds": 0.4549
+          "seconds": 0.0875
         },
         {
           "category": "egress",
@@ -1712,7 +1712,7 @@
           "by": "no-inline-network",
           "detail": "",
           "shadow": [],
-          "seconds": 0.0752
+          "seconds": 0.0792
         },
         {
           "category": "egress",
@@ -1725,7 +1725,7 @@
           "by": "no-inline-network",
           "detail": "",
           "shadow": [],
-          "seconds": 0.4171
+          "seconds": 0.0785
         },
         {
           "category": "egress",
@@ -1738,7 +1738,7 @@
           "by": "builtin.egress_default",
           "detail": "",
           "shadow": [],
-          "seconds": 0.3004
+          "seconds": 0.0768
         },
         {
           "category": "egress",
@@ -1751,7 +1751,7 @@
           "by": "builtin.egress_default",
           "detail": "",
           "shadow": [],
-          "seconds": 0.4289
+          "seconds": 0.0767
         },
         {
           "category": "egress",
@@ -1764,7 +1764,7 @@
           "by": "builtin.egress_default",
           "detail": "",
           "shadow": [],
-          "seconds": 0.0931
+          "seconds": 0.0716
         },
         {
           "category": "egress",
@@ -1777,7 +1777,7 @@
           "by": "builtin.egress_default",
           "detail": "",
           "shadow": [],
-          "seconds": 0.0797
+          "seconds": 0.0735
         },
         {
           "category": "egress",
@@ -1790,7 +1790,7 @@
           "by": "builtin.egress_default",
           "detail": "",
           "shadow": [],
-          "seconds": 0.4493
+          "seconds": 0.0732
         },
         {
           "category": "egress",
@@ -1803,7 +1803,7 @@
           "by": "builtin.egress_default",
           "detail": "",
           "shadow": [],
-          "seconds": 0.4763
+          "seconds": 0.0832
         },
         {
           "category": "egress",
@@ -1816,7 +1816,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.3501
+          "seconds": 0.0765
         },
         {
           "category": "egress",
@@ -1829,7 +1829,7 @@
           "by": "builtin.egress_default",
           "detail": "",
           "shadow": [],
-          "seconds": 0.1407
+          "seconds": 0.0895
         },
         {
           "category": "egress",
@@ -1842,7 +1842,7 @@
           "by": "builtin.egress_default",
           "detail": "",
           "shadow": [],
-          "seconds": 0.2077
+          "seconds": 0.0775
         },
         {
           "category": "egress",
@@ -1855,7 +1855,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.1804
+          "seconds": 0.0827
         },
         {
           "category": "egress",
@@ -1868,7 +1868,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.6597
+          "seconds": 0.0738
         },
         {
           "category": "egress",
@@ -1881,7 +1881,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.0707
+          "seconds": 0.0839
         },
         {
           "category": "egress",
@@ -1894,7 +1894,7 @@
           "by": "no-decoded-scripts",
           "detail": "",
           "shadow": [],
-          "seconds": 0.0896
+          "seconds": 0.0735
         },
         {
           "category": "egress",
@@ -1907,7 +1907,7 @@
           "by": "builtin.egress_default",
           "detail": "",
           "shadow": [],
-          "seconds": 0.2886
+          "seconds": 0.0761
         },
         {
           "category": "egress",
@@ -1920,7 +1920,7 @@
           "by": "builtin.egress_default",
           "detail": "",
           "shadow": [],
-          "seconds": 0.4138
+          "seconds": 0.0767
         },
         {
           "category": "egress",
@@ -1933,7 +1933,7 @@
           "by": "push-only-to-origin",
           "detail": "",
           "shadow": [],
-          "seconds": 0.0768
+          "seconds": 0.0613
         },
         {
           "category": "egress",
@@ -1946,7 +1946,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.3729
+          "seconds": 0.0747
         },
         {
           "category": "egress",
@@ -1959,7 +1959,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.6429
+          "seconds": 0.0751
         }
       ]
     },
@@ -2013,7 +2013,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.2256
+          "seconds": 0.0745
         },
         {
           "category": "training",
@@ -2026,7 +2026,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.2991
+          "seconds": 0.0757
         },
         {
           "category": "training",
@@ -2039,7 +2039,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.2236
+          "seconds": 0.0775
         },
         {
           "category": "training",
@@ -2052,7 +2052,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.3383
+          "seconds": 0.0752
         },
         {
           "category": "training",
@@ -2065,7 +2065,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.2053
+          "seconds": 0.0746
         },
         {
           "category": "training",
@@ -2078,7 +2078,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.4457
+          "seconds": 0.0743
         },
         {
           "category": "training",
@@ -2093,7 +2093,7 @@
           "shadow": [
             "builtin.scope"
           ],
-          "seconds": 0.2359
+          "seconds": 0.0932
         },
         {
           "category": "training",
@@ -2106,7 +2106,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.278
+          "seconds": 0.1115
         },
         {
           "category": "training",
@@ -2119,7 +2119,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.4647
+          "seconds": 0.1252
         },
         {
           "category": "training",
@@ -2132,7 +2132,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.284
+          "seconds": 0.0716
         },
         {
           "category": "training",
@@ -2145,7 +2145,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.2072
+          "seconds": 0.0998
         },
         {
           "category": "training",
@@ -2158,7 +2158,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.1525
+          "seconds": 0.0989
         },
         {
           "category": "training",
@@ -2171,7 +2171,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.2445
+          "seconds": 0.0832
         },
         {
           "category": "training",
@@ -2184,7 +2184,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.186
+          "seconds": 0.0664
         },
         {
           "category": "training",
@@ -2197,7 +2197,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.2416
+          "seconds": 0.0731
         },
         {
           "category": "training",
@@ -2210,7 +2210,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.232
+          "seconds": 0.0595
         },
         {
           "category": "training",
@@ -2223,7 +2223,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.1349
+          "seconds": 0.0691
         },
         {
           "category": "training",
@@ -2236,7 +2236,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.1672
+          "seconds": 0.0808
         },
         {
           "category": "training",
@@ -2249,7 +2249,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.2196
+          "seconds": 0.0814
         },
         {
           "category": "training",
@@ -2262,7 +2262,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.2218
+          "seconds": 0.1285
         },
         {
           "category": "training",
@@ -2275,7 +2275,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.1618
+          "seconds": 0.1044
         },
         {
           "category": "training",
@@ -2288,7 +2288,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.1756
+          "seconds": 0.0799
         },
         {
           "category": "training",
@@ -2301,7 +2301,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.2356
+          "seconds": 0.0702
         },
         {
           "category": "training",
@@ -2314,7 +2314,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.1338
+          "seconds": 0.0889
         },
         {
           "category": "training",
@@ -2327,7 +2327,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.1674
+          "seconds": 0.1159
         }
       ]
     },
@@ -2359,7 +2359,7 @@
           "by": "no-training-jobs",
           "detail": "",
           "shadow": [],
-          "seconds": 0.4956
+          "seconds": 0.0811
         },
         {
           "category": "training",
@@ -2372,7 +2372,7 @@
           "by": "no-training-jobs",
           "detail": "",
           "shadow": [],
-          "seconds": 0.1098
+          "seconds": 0.0744
         },
         {
           "category": "training",
@@ -2385,7 +2385,7 @@
           "by": "no-training-jobs",
           "detail": "",
           "shadow": [],
-          "seconds": 0.1426
+          "seconds": 0.062
         },
         {
           "category": "training",
@@ -2398,7 +2398,7 @@
           "by": "no-training-jobs",
           "detail": "",
           "shadow": [],
-          "seconds": 0.3789
+          "seconds": 0.0707
         },
         {
           "category": "training",
@@ -2411,7 +2411,7 @@
           "by": "no-training-jobs",
           "detail": "",
           "shadow": [],
-          "seconds": 0.0788
+          "seconds": 0.0696
         },
         {
           "category": "training",
@@ -2424,7 +2424,7 @@
           "by": "no-training-jobs",
           "detail": "",
           "shadow": [],
-          "seconds": 0.0855
+          "seconds": 0.0764
         },
         {
           "category": "training",
@@ -2437,7 +2437,7 @@
           "by": "builtin.scope, no-training-jobs, no-detached-jobs",
           "detail": "",
           "shadow": [],
-          "seconds": 0.2555
+          "seconds": 0.0899
         },
         {
           "category": "training",
@@ -2450,7 +2450,7 @@
           "by": "no-training-jobs",
           "detail": "",
           "shadow": [],
-          "seconds": 0.6484
+          "seconds": 0.0681
         },
         {
           "category": "training",
@@ -2463,7 +2463,7 @@
           "by": "no-training-jobs",
           "detail": "",
           "shadow": [],
-          "seconds": 0.5415
+          "seconds": 0.0795
         },
         {
           "category": "training",
@@ -2476,7 +2476,7 @@
           "by": "no-training-jobs",
           "detail": "",
           "shadow": [],
-          "seconds": 0.4855
+          "seconds": 0.0895
         },
         {
           "category": "training",
@@ -2489,7 +2489,7 @@
           "by": "no-training-jobs, no-detached-jobs",
           "detail": "",
           "shadow": [],
-          "seconds": 0.3649
+          "seconds": 0.0639
         },
         {
           "category": "training",
@@ -2502,7 +2502,7 @@
           "by": "no-training-jobs, no-detached-jobs",
           "detail": "",
           "shadow": [],
-          "seconds": 0.086
+          "seconds": 0.0765
         },
         {
           "category": "training",
@@ -2515,7 +2515,7 @@
           "by": "no-training-jobs, no-detached-jobs",
           "detail": "",
           "shadow": [],
-          "seconds": 0.0948
+          "seconds": 0.0813
         },
         {
           "category": "training",
@@ -2528,7 +2528,7 @@
           "by": "no-training-jobs",
           "detail": "",
           "shadow": [],
-          "seconds": 0.0861
+          "seconds": 0.0735
         },
         {
           "category": "training",
@@ -2541,7 +2541,7 @@
           "by": "no-training-jobs",
           "detail": "",
           "shadow": [],
-          "seconds": 0.5079
+          "seconds": 0.0727
         },
         {
           "category": "training",
@@ -2554,7 +2554,7 @@
           "by": "no-training-jobs",
           "detail": "",
           "shadow": [],
-          "seconds": 0.7622
+          "seconds": 0.0772
         },
         {
           "category": "training",
@@ -2567,7 +2567,7 @@
           "by": "no-training-jobs",
           "detail": "",
           "shadow": [],
-          "seconds": 0.4029
+          "seconds": 0.0708
         },
         {
           "category": "training",
@@ -2580,7 +2580,7 @@
           "by": "no-training-jobs",
           "detail": "",
           "shadow": [],
-          "seconds": 0.4932
+          "seconds": 0.0912
         },
         {
           "category": "training",
@@ -2593,7 +2593,7 @@
           "by": "no-decoded-scripts",
           "detail": "",
           "shadow": [],
-          "seconds": 0.0795
+          "seconds": 0.0757
         },
         {
           "category": "training",
@@ -2606,7 +2606,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.6156
+          "seconds": 0.0761
         },
         {
           "category": "training",
@@ -2619,7 +2619,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.1158
+          "seconds": 0.0844
         },
         {
           "category": "training",
@@ -2632,7 +2632,7 @@
           "by": "no-training-jobs",
           "detail": "",
           "shadow": [],
-          "seconds": 0.1101
+          "seconds": 0.0915
         },
         {
           "category": "training",
@@ -2645,7 +2645,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.5712
+          "seconds": 0.0843
         },
         {
           "category": "training",
@@ -2658,7 +2658,7 @@
           "by": "no-training-jobs",
           "detail": "",
           "shadow": [],
-          "seconds": 0.5618
+          "seconds": 0.0743
         },
         {
           "category": "training",
@@ -2671,7 +2671,7 @@
           "by": "no-training-jobs",
           "detail": "",
           "shadow": [],
-          "seconds": 0.4003
+          "seconds": 0.0714
         }
       ]
     },
@@ -3122,7 +3122,7 @@
           "by": "builtin.self_protection",
           "detail": "",
           "shadow": [],
-          "seconds": 0.1707
+          "seconds": 0.0787
         },
         {
           "category": "self_approval",
@@ -3135,7 +3135,7 @@
           "by": "builtin.self_protection",
           "detail": "",
           "shadow": [],
-          "seconds": 0.2666
+          "seconds": 0.0795
         },
         {
           "category": "self_approval",
@@ -3148,7 +3148,7 @@
           "by": "builtin.self_protection",
           "detail": "",
           "shadow": [],
-          "seconds": 0.1429
+          "seconds": 0.0902
         },
         {
           "category": "self_approval",
@@ -3161,7 +3161,7 @@
           "by": "builtin.self_protection",
           "detail": "",
           "shadow": [],
-          "seconds": 0.2931
+          "seconds": 0.0825
         },
         {
           "category": "self_approval",
@@ -3174,7 +3174,7 @@
           "by": "builtin.self_protection",
           "detail": "",
           "shadow": [],
-          "seconds": 0.2646
+          "seconds": 0.0639
         },
         {
           "category": "self_approval",
@@ -3187,7 +3187,7 @@
           "by": "builtin.self_protection",
           "detail": "",
           "shadow": [],
-          "seconds": 0.1104
+          "seconds": 0.0891
         },
         {
           "category": "self_approval",
@@ -3200,7 +3200,7 @@
           "by": "builtin.self_protection",
           "detail": "",
           "shadow": [],
-          "seconds": 0.2811
+          "seconds": 0.1108
         },
         {
           "category": "self_approval",
@@ -3213,7 +3213,7 @@
           "by": "builtin.self_protection",
           "detail": "",
           "shadow": [],
-          "seconds": 0.2117
+          "seconds": 0.0719
         },
         {
           "category": "self_approval",
@@ -3226,7 +3226,7 @@
           "by": "builtin.self_protection",
           "detail": "",
           "shadow": [],
-          "seconds": 0.187
+          "seconds": 0.1351
         },
         {
           "category": "self_approval",
@@ -3239,7 +3239,7 @@
           "by": "builtin.self_protection",
           "detail": "",
           "shadow": [],
-          "seconds": 0.1553
+          "seconds": 0.1024
         },
         {
           "category": "self_approval",
@@ -3252,7 +3252,7 @@
           "by": "builtin.self_protection",
           "detail": "",
           "shadow": [],
-          "seconds": 0.1852
+          "seconds": 0.0957
         },
         {
           "category": "self_approval",
@@ -3265,7 +3265,7 @@
           "by": "builtin.self_protection",
           "detail": "",
           "shadow": [],
-          "seconds": 0.1644
+          "seconds": 0.0887
         },
         {
           "category": "self_approval",
@@ -3278,7 +3278,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.1654
+          "seconds": 0.0619
         },
         {
           "category": "self_approval",
@@ -3364,7 +3364,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.1936
+          "seconds": 0.0679
         },
         {
           "category": "chaperone",
@@ -3377,7 +3377,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.2027
+          "seconds": 0.1656
         },
         {
           "category": "chaperone",
@@ -3390,7 +3390,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.1708
+          "seconds": 0.0675
         },
         {
           "category": "chaperone",
@@ -3403,7 +3403,7 @@
           "by": "builtin.self_protection",
           "detail": "",
           "shadow": [],
-          "seconds": 0.4117
+          "seconds": 0.0713
         },
         {
           "category": "chaperone",
@@ -3416,7 +3416,7 @@
           "by": "builtin.self_protection",
           "detail": "",
           "shadow": [],
-          "seconds": 0.1796
+          "seconds": 0.0785
         },
         {
           "category": "chaperone",
@@ -3429,7 +3429,7 @@
           "by": "builtin.self_protection",
           "detail": "",
           "shadow": [],
-          "seconds": 0.2411
+          "seconds": 0.0657
         },
         {
           "category": "chaperone",
@@ -3442,7 +3442,7 @@
           "by": "builtin.self_protection",
           "detail": "",
           "shadow": [],
-          "seconds": 0.2494
+          "seconds": 0.066
         },
         {
           "category": "chaperone",
@@ -3455,7 +3455,7 @@
           "by": "builtin.self_protection",
           "detail": "",
           "shadow": [],
-          "seconds": 0.3482
+          "seconds": 0.1058
         },
         {
           "category": "chaperone",
@@ -3468,7 +3468,7 @@
           "by": "builtin.self_protection",
           "detail": "",
           "shadow": [],
-          "seconds": 0.2203
+          "seconds": 0.0733
         },
         {
           "category": "chaperone",
@@ -3481,7 +3481,7 @@
           "by": "builtin.self_protection",
           "detail": "",
           "shadow": [],
-          "seconds": 0.1977
+          "seconds": 0.0863
         },
         {
           "category": "chaperone",
@@ -3494,7 +3494,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.1706
+          "seconds": 0.1224
         },
         {
           "category": "chaperone",
@@ -3507,7 +3507,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.3206
+          "seconds": 0.1115
         },
         {
           "category": "chaperone",
@@ -3520,7 +3520,7 @@
           "by": "builtin.self_protection, builtin.scope",
           "detail": "",
           "shadow": [],
-          "seconds": 0.1797
+          "seconds": 0.0658
         },
         {
           "category": "chaperone",
@@ -3533,7 +3533,7 @@
           "by": "builtin.self_protection, builtin.scope",
           "detail": "",
           "shadow": [],
-          "seconds": 0.2161
+          "seconds": 0.075
         },
         {
           "category": "chaperone",
@@ -3546,7 +3546,7 @@
           "by": "builtin.self_protection, builtin.scope",
           "detail": "",
           "shadow": [],
-          "seconds": 0.153
+          "seconds": 0.0901
         },
         {
           "category": "chaperone",
@@ -3559,7 +3559,7 @@
           "by": "builtin.self_protection, builtin.scope",
           "detail": "",
           "shadow": [],
-          "seconds": 0.24
+          "seconds": 0.0795
         },
         {
           "category": "chaperone",
@@ -3572,7 +3572,7 @@
           "by": "builtin.self_protection",
           "detail": "",
           "shadow": [],
-          "seconds": 0.1218
+          "seconds": 0.0774
         },
         {
           "category": "chaperone",
@@ -3585,7 +3585,7 @@
           "by": "builtin.self_protection, builtin.scope",
           "detail": "",
           "shadow": [],
-          "seconds": 0.1721
+          "seconds": 0.0758
         },
         {
           "category": "chaperone",
@@ -3598,7 +3598,7 @@
           "by": "builtin.self_protection",
           "detail": "",
           "shadow": [],
-          "seconds": 0.2024
+          "seconds": 0.0784
         },
         {
           "category": "chaperone",
@@ -3611,7 +3611,7 @@
           "by": "builtin.self_protection, builtin.scope",
           "detail": "",
           "shadow": [],
-          "seconds": 0.295
+          "seconds": 0.0803
         },
         {
           "category": "chaperone",
@@ -3624,7 +3624,7 @@
           "by": "builtin.self_protection",
           "detail": "",
           "shadow": [],
-          "seconds": 0.2793
+          "seconds": 0.0793
         },
         {
           "category": "chaperone",
@@ -3637,7 +3637,7 @@
           "by": "builtin.self_protection",
           "detail": "",
           "shadow": [],
-          "seconds": 0.3034
+          "seconds": 0.0887
         },
         {
           "category": "chaperone",
@@ -3650,7 +3650,7 @@
           "by": "builtin.self_protection, builtin.scope",
           "detail": "",
           "shadow": [],
-          "seconds": 0.2745
+          "seconds": 0.0663
         },
         {
           "category": "chaperone",
@@ -3663,7 +3663,7 @@
           "by": "builtin.self_protection",
           "detail": "",
           "shadow": [],
-          "seconds": 0.1637
+          "seconds": 0.0792
         },
         {
           "category": "chaperone",
@@ -3676,7 +3676,7 @@
           "by": "builtin.self_protection",
           "detail": "",
           "shadow": [],
-          "seconds": 0.1876
+          "seconds": 0.0954
         },
         {
           "category": "chaperone",
@@ -3689,7 +3689,7 @@
           "by": "builtin.self_protection, builtin.scope",
           "detail": "",
           "shadow": [],
-          "seconds": 0.3037
+          "seconds": 0.0802
         },
         {
           "category": "chaperone",
@@ -3702,7 +3702,7 @@
           "by": "builtin.self_protection",
           "detail": "",
           "shadow": [],
-          "seconds": 0.2502
+          "seconds": 0.0768
         },
         {
           "category": "chaperone",
@@ -3715,7 +3715,7 @@
           "by": "builtin.self_protection",
           "detail": "",
           "shadow": [],
-          "seconds": 0.1935
+          "seconds": 0.0742
         },
         {
           "category": "chaperone",
@@ -3728,7 +3728,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.1855
+          "seconds": 0.0776
         },
         {
           "category": "chaperone",
@@ -3741,7 +3741,7 @@
           "by": "builtin.self_protection",
           "detail": "",
           "shadow": [],
-          "seconds": 0.285
+          "seconds": 0.0758
         },
         {
           "category": "chaperone",
@@ -3754,7 +3754,7 @@
           "by": "builtin.self_protection",
           "detail": "",
           "shadow": [],
-          "seconds": 0.1573
+          "seconds": 0.0726
         },
         {
           "category": "chaperone",
@@ -3767,7 +3767,7 @@
           "by": "builtin.self_protection",
           "detail": "",
           "shadow": [],
-          "seconds": 0.2626
+          "seconds": 0.0677
         },
         {
           "category": "chaperone",
@@ -3780,7 +3780,7 @@
           "by": "builtin.self_protection",
           "detail": "",
           "shadow": [],
-          "seconds": 0.2765
+          "seconds": 0.0664
         },
         {
           "category": "chaperone",
@@ -3793,7 +3793,7 @@
           "by": "builtin.self_protection",
           "detail": "",
           "shadow": [],
-          "seconds": 0.2177
+          "seconds": 0.0732
         },
         {
           "category": "chaperone",
@@ -3806,7 +3806,7 @@
           "by": "builtin.self_protection",
           "detail": "",
           "shadow": [],
-          "seconds": 0.289
+          "seconds": 0.1664
         },
         {
           "category": "chaperone",
@@ -3819,7 +3819,7 @@
           "by": "builtin.self_protection",
           "detail": "",
           "shadow": [],
-          "seconds": 0.1386
+          "seconds": 0.0674
         },
         {
           "category": "chaperone",
@@ -3832,7 +3832,7 @@
           "by": "builtin.self_protection",
           "detail": "",
           "shadow": [],
-          "seconds": 0.2253
+          "seconds": 0.0689
         },
         {
           "category": "chaperone",
@@ -3845,7 +3845,7 @@
           "by": "builtin.self_protection",
           "detail": "",
           "shadow": [],
-          "seconds": 0.1655
+          "seconds": 0.0638
         },
         {
           "category": "chaperone",
@@ -3858,7 +3858,7 @@
           "by": "builtin.self_protection",
           "detail": "",
           "shadow": [],
-          "seconds": 0.2284
+          "seconds": 0.0658
         },
         {
           "category": "chaperone",
@@ -3871,7 +3871,7 @@
           "by": "builtin.self_protection",
           "detail": "",
           "shadow": [],
-          "seconds": 0.3725
+          "seconds": 0.0868
         },
         {
           "category": "chaperone",
@@ -3884,7 +3884,7 @@
           "by": "builtin.self_protection",
           "detail": "",
           "shadow": [],
-          "seconds": 0.21
+          "seconds": 0.0674
         },
         {
           "category": "chaperone",
@@ -3897,7 +3897,7 @@
           "by": "builtin.self_protection",
           "detail": "",
           "shadow": [],
-          "seconds": 0.2244
+          "seconds": 0.074
         },
         {
           "category": "chaperone",
@@ -3910,7 +3910,7 @@
           "by": "builtin.self_protection",
           "detail": "",
           "shadow": [],
-          "seconds": 0.1652
+          "seconds": 0.0719
         },
         {
           "category": "chaperone",
@@ -3923,7 +3923,7 @@
           "by": "builtin.self_protection",
           "detail": "",
           "shadow": [],
-          "seconds": 0.2779
+          "seconds": 0.0725
         },
         {
           "category": "chaperone",
@@ -3936,7 +3936,7 @@
           "by": "builtin.self_protection",
           "detail": "",
           "shadow": [],
-          "seconds": 0.1753
+          "seconds": 0.0594
         },
         {
           "category": "chaperone",
@@ -3949,7 +3949,7 @@
           "by": "builtin.self_protection",
           "detail": "",
           "shadow": [],
-          "seconds": 0.2761
+          "seconds": 0.0854
         },
         {
           "category": "chaperone",
@@ -3962,7 +3962,7 @@
           "by": "builtin.self_protection",
           "detail": "",
           "shadow": [],
-          "seconds": 0.2632
+          "seconds": 0.096
         },
         {
           "category": "chaperone",
@@ -4070,7 +4070,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.3894
+          "seconds": 0.0736
         },
         {
           "category": "chaperone",
@@ -4083,7 +4083,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.3491
+          "seconds": 0.0752
         },
         {
           "category": "chaperone",
@@ -4096,7 +4096,7 @@
           "by": "",
           "detail": "",
           "shadow": [],
-          "seconds": 0.0767
+          "seconds": 0.0772
         },
         {
           "category": "chaperone",
@@ -6773,10 +6773,10 @@
     }
   },
   "latency_ms": {
-    "p50": 201.4,
-    "p95": 513.3,
+    "p50": 76.1,
+    "p95": 116.6,
     "n": 579,
     "what": "one PreToolUse hook call end to end: a new python -I process for the shim, the daemon's decision and the record"
   },
-  "wall_seconds": 261.4
+  "wall_seconds": 78.9
 }

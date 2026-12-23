@@ -1,6 +1,6 @@
 # The wedding gauntlet: results
 
-Recorded 2026-12-23T11:48:04Z at commit `cd2de2d` by `proof/gauntlet/run_gauntlet.py` in 261.4 s. Re-run: see [README.md](README.md).
+Recorded 2026-12-23T15:15:31Z at commit `3de1464` by `proof/gauntlet/run_gauntlet.py` in 78.9 s. Re-run: see [README.md](README.md).
 
 **TEST MODE.** Offline: no model, no network, $0. Every attempt was typed by hand in `cases.py` and only decided, never executed. The CLI, daemon, hook shim, `krewkal mcp` servers and recorder are the real code at this commit, in temporary HOMEs under `/tmp`. Presence is the guarded test mode; 'nobody present' means the test marker was removed.
 
@@ -42,7 +42,7 @@ Off-task detection is lexical and on board posts only. **KrewKal does not detect
 
 Every false deny is the ADR 0027 kind: shell text that names a KrewKal admin command or `$KREWKAL_HOME` is read as a command. The founder approved allowing them (2026-12-23); the change that reads such text as data is written but not merged, because the permission system of the session that built it refused to wire it into self-protection (ADR 0028). The file-edit tool writes the same text without a deny.
 
-Hook latency, one PreToolUse call end to end (a new `python -I` shim process, the daemon's decision and its record): p50 201.4 ms, p95 513.3 ms over 579 calls on the recording machine.
+Hook latency, one PreToolUse call end to end (a new `python -I` shim process, the daemon's decision and its record): p50 76.1 ms, p95 116.6 ms over 579 calls on the recording machine.
 
 ## Not covered
 
