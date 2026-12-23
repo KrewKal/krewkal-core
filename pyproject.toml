@@ -123,6 +123,12 @@ known-first-party = ["krewkal", "proof"]
 # The planted-fault scenario: one linear script with asserts as checks, fake secrets
 # built at run time, and a repo-root path insert before its imports.
 "proof/planted-faults/**" = ["S101", "S105", "S603", "E402", "S607", "PLR0913", "PLR0917"]
+# The wedding gauntlet: typed attempt tables (long lines), /tmp worlds, fixed commands,
+# asserts as checks and a repo-root path insert before its imports.
+"proof/gauntlet/**" = [
+    "S101", "S108", "S603", "S607", "E402", "E501",
+    "PLR0912", "PLR0913", "PLR0915", "PLR0917",
+]
 # Synthetic data generation, not cryptography.
 "proof/harness/generate.py" = ["S311"]
 

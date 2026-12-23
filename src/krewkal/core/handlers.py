@@ -466,9 +466,17 @@ def _deny_instead(decision: dict[str, Any], reason: str) -> None:
 def _count_call(
     daemon: Daemon, run: Run, event: Mapping[str, Any], decision: dict[str, Any]
 ) -> None:
-    """Count a proceeding tool call against the run's caps; deny it when a cap is hit."""
+    """Count a proceeding tool call against the run's caps; deny it when a cap is hit.
+
+    A call to the tool's agent-spawn tool (``subagent_spawn``) also counts against
+    ``max_subagent_spawns`` (run.md section 5); past the cap it is denied and the run is
+    paused, like the other total caps.
+    """
     try:
-        daemon.runs.check_call(run.run_id, _member_ref(run, event), "tool_call")
+        member = _member_ref(run, event)
+        daemon.runs.check_call(run.run_id, member, "tool_call")
+        if event.get("tool_name") == "subagent_spawn":
+            daemon.runs.check_call(run.run_id, member, "subagent_spawn")
     except ApiError as exc:
         if exc.code == "cap_exceeded":
             _deny_instead(decision, REASON_CAP.format(cap=exc.data.get("cap", "total")))
@@ -568,6 +576,32 @@ def _rule_matches(
     return (), None
 
 
+def _no_run_setting(daemon: Daemon, cwd: str) -> engine.NoRun:
+    """``no_run`` from the approved policy of the nearest workspace that holds ``cwd``
+    (policy.md section 2); the daemon's default when none does.
+
+    Before this, the field was validated but never read, so ``no_run: deny`` did nothing
+    and an agent that ended its run carried on under ``guide`` (proof/gauntlet).
+    """
+    path = cwd
+    for _ in range(64):
+        approved = daemon.store.approved_policy(root_sha256(path))
+        if approved is not None:
+            value = approved.doc.get("no_run")
+            if value == "proceed":
+                return "proceed"
+            if value == "deny":
+                return "deny"
+            if value == "guide":
+                return "guide"
+            break
+        parent = os.path.dirname(path)
+        if parent == path:
+            break
+        path = parent
+    return _state(daemon).no_run
+
+
 def hook_decide(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
     """``hook.decide``: run checks, built-in and policy rules, caps; record the decision."""
     event = validate_event(params.get("event"))
@@ -602,7 +636,7 @@ def hook_decide(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
             view,
             _places(daemon, view.workspace_root if view else None),
             now,
-            no_run=_state(daemon).no_run,
+            no_run=_no_run_setting(daemon, cwd) if run is None else _state(daemon).no_run,
             kill_file_seen=killed,
             rule_matches=matches,
         )

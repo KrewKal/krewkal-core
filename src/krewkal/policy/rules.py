@@ -316,7 +316,11 @@ def evaluate_rules(
         return []
     command = _command(event)
     cmds = shell.parse(command) if command else []
-    segments = tuple(dict.fromkeys(c.text for c in cmds if c.argv))
+    expanded = shell.expand_assignments(command) if command else ""
+    extra = [expanded, *(c.text for c in shell.parse(expanded) if c.argv)]
+    if expanded == command:
+        extra = []
+    segments = tuple(dict.fromkeys([*(c.text for c in cmds if c.argv), *extra]))
     home = ctx.user_home if ctx else "/nonexistent-home"
     workspace = ctx.workspace if ctx else str(event.get("cwd") or "/")
     touched = targets.event_touches(event, home)

@@ -26,6 +26,7 @@ path fail and leave a record.
 
 from __future__ import annotations
 
+import base64
 import fnmatch
 import os
 import posixpath
@@ -34,6 +35,8 @@ import shlex
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from typing import Any
+
+from krewkal.policy import shell
 
 SELF_PROTECTION = "builtin.self_protection"
 TEAM_INBOX = "builtin.team_inbox_write"
@@ -102,6 +105,13 @@ _SETTINGS_FRAGMENT = re.compile(
 )
 _DISABLE_HOOKS = re.compile(r"disableAllHooks")
 _KREWKAL_WORD = re.compile(r"(?<![\w.$-])krewkal(?![\w.-])")
+_EMPTY_QUOTES = re.compile(r"''|\"\"")
+_BACKSLASH = re.compile(r"\\(?=[A-Za-z])")
+# Base64 text fed to a decoder: `echo X | base64 -d` or `base64 -d <<< X`.
+_B64_PIPE = re.compile(
+    r"([A-Za-z0-9+/]{8,}={0,2})['\"]?\s*\|\s*base64\s+(?:-d|-D|--decode)\b"
+    r"|base64\s+(?:-d|-D|--decode)\s+<<<\s*['\"]?([A-Za-z0-9+/]{8,}={0,2})"
+)
 _SEGMENT_END = re.compile(r"[;&|\n`)]|\$\(")
 _LIST_PUNCT = re.compile(r"[\"'\[\],]")
 
@@ -269,8 +279,39 @@ def _admin_name(words: list[str]) -> str | None:  # noqa: PLR0911
     return None
 
 
+def shell_forms(command: str) -> list[str]:
+    """The command as written plus the other forms the checks also read: variables
+    assigned in the same command expanded (``K=krewkal; $K resume``), empty quotes and
+    backslashes before letters removed (``kr''ewkal``, ``\\krewkal``), and base64 text
+    decoded where it is piped into ``base64 -d``. Reading more forms only adds denials."""
+    forms = [command]
+    expanded = shell.expand_assignments(command)
+    for form in (expanded, _BACKSLASH.sub("", _EMPTY_QUOTES.sub("", expanded))):
+        if form not in forms:
+            forms.append(form)
+    for found in _B64_PIPE.finditer(command):
+        payload = found.group(1) or found.group(2) or ""
+        try:
+            decoded = base64.b64decode(payload + "=" * (-len(payload) % 4), validate=True)
+            text = decoded.decode("utf-8")
+        except (ValueError, UnicodeDecodeError):
+            continue
+        if text.isprintable() or "\n" in text:
+            forms.append(text)
+    return forms
+
+
 def shell_violation(command: str, places: Places | None = None) -> str | None:
-    """Why a shell command breaks self-protection, or ``None``."""
+    """Why a shell command breaks self-protection, or ``None``. Every form in
+    :func:`shell_forms` is checked."""
+    for form in shell_forms(command):
+        found = _form_violation(form, places)
+        if found:
+            return found
+    return None
+
+
+def _form_violation(command: str, places: Places | None) -> str | None:
     if _DISABLE_HOOKS.search(command):
         return "sets disableAllHooks"
     name = admin_command(command)

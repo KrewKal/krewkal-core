@@ -39,6 +39,12 @@ _PLAIN_WRAPPERS = frozenset(
 )
 _SUBST = re.compile(r"\$\(([^()]*)\)|`([^`]*)`")
 _ASSIGN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
+# A variable assignment anywhere in a command, with a single-quoted, double-quoted (no
+# command substitution) or bare value.
+_ASSIGN_ANY = re.compile(
+    r"(?:^|(?<=[\s;&|(]))([A-Za-z_][A-Za-z0-9_]*)="
+    r"(?:'([^']*)'|\"([^\"`]*)\"|([^\s;&|'\"`()<>]*))"
+)
 _HOSTISH = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9-]+)+(?::\d+)?$")
 _SCP_TARGET = re.compile(r"^(?:[^@/\s]+@)?([A-Za-z0-9.-]+):")
 _DEV_SINKS = ("/dev/null", "/dev/stdout", "/dev/stderr", "/dev/tty", "/dev/fd/")
@@ -424,6 +430,46 @@ def _bare_host(word: str, via: str) -> HostUse | None:
     return None
 
 
+def _package_urls(argv: list[str], via: str) -> list[HostUse | None]:
+    """Hosts of packages named by URL (``pip install git+https://...``, ``npm install
+    https://.../x.tgz``, ``pkg @ https://...``). A package named only by its name goes to
+    the default index, which is not inferred here."""
+    out: list[HostUse | None] = []
+    for i, word in enumerate(argv[1:], start=1):
+        if "://" not in word or word.startswith("-") or argv[i - 1].startswith("-"):
+            continue  # an option, or the value of one (--registry, --index-url)
+        url = word
+        head = url.split("://", 1)[0]
+        if "@" in head:  # npm's name@https://...
+            url = url[head.index("@") + 1 :]
+        scheme, sep, rest = url.partition("+")
+        if sep and "://" in rest and "://" not in scheme:
+            url = rest  # git+https://, hg+https://
+        out.append(url_host(url, via))
+    return out
+
+
+def expand_assignments(command: str) -> str:
+    """``command`` with ``$NAME`` and ``${NAME}`` replaced by values assigned to ``NAME``
+    earlier in the same command (``U=https://x; curl $U``). Best effort and only for
+    literal values; a command without such an assignment is returned unchanged.
+    Self-protection, ``command`` rules and egress hosts read this form as well as the raw
+    one, so it can only add matches. Path rules and scope do not: a scratch folder named
+    by a variable (``S=build/x; rm -rf $S``) stays unresolved, as before."""
+    found: dict[str, str] = {}
+    for match in _ASSIGN_ANY.finditer(command):
+        name = match.group(1)
+        value = next((g for g in match.group(2, 3, 4) if g is not None), "")
+        found[name] = value
+    if not found:
+        return command
+    tail = command
+    for name, value in found.items():
+        pattern = r"\$\{" + name + r"\}|\$" + name + r"(?![A-Za-z0-9_])"
+        tail = re.sub(pattern, value.replace("\\", "\\\\"), tail)
+    return tail
+
+
 def _value_args(argv: list[str], value_opts: frozenset[str]) -> Iterator[str]:
     skip = False
     for word in argv[1:]:
@@ -463,12 +509,14 @@ def host_uses(cmd: SimpleCommand) -> list[HostUse]:  # noqa: PLR0912
                     out.append(url_host(argv[i + 1], "pip"))
                 elif word.startswith(opt + "=") and opt.startswith("--"):
                     out.append(url_host(word.split("=", 1)[1], "pip"))
+        out += _package_urls(argv, "pip")
     elif name in ("npm", "pnpm", "yarn", "npx"):
         for i, word in enumerate(argv):
             if word == "--registry" and i + 1 < len(argv):
                 out.append(url_host(argv[i + 1], name))
             elif word.startswith("--registry="):
                 out.append(url_host(word.split("=", 1)[1], name))
+        out += _package_urls(argv, name)
     elif name in ("ssh", "mosh", "sftp", "ftp", "telnet"):
         words = list(_value_args(argv, _SSH_VALUE_OPTS))
         if words:
