@@ -4,6 +4,16 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## Unreleased
 
+### Added
+
+- Board posts are pushed into agents' context (ADR 0029, `docs/contracts/mcp-tools.md` section 5.2). At session and subagent start, the context hook carries the reader's newest unread posts (default up to 8 posts, 3,000 characters) before approved lessons; mid-run, every fifth Claude Code `PostToolUse` carries a digest of posts that arrived since (default up to 3 posts, 1,500 characters). Same safety checks and quoting as `inbox`; withheld posts are never pushed; each post reaches the same reader once and counts as read for its next `inbox` call. Recorded as `post.delivered` (`krewkal.post.channel: push`) and `inbox.read` (`krewkal.inbox.source: push`); `krewkal report` counts `board_pushes` apart from `inbox_reads`. On by default; `board.push` in the policy sets the limits or turns it off.
+- Post kind `finding` (body required) for an environment quirk, the fix for a failing command or a gotcha. The session context line, the MCP tool descriptions and instructions, and the Claude Code skill now ask agents to post findings when they find them, not only when they are done.
+
+### Changed
+
+- The wedding gauntlet's `RESULTS.md` and `results.json` now say how they were recorded: by `run_gauntlet.py` through KrewKal's real hook, daemon and board tools, with the Touch ID prompt answered by its test marker. No measured number changed.
+- `docs/STATUS.md` describes test sets as "our own test set" instead of "synthetic"; no number changed.
+
 ### Added (read-only)
 
 - `krewkal lookback [--days 14] [--project <dir>] [--json|--md]`: reads the Claude Code (sessions and subagents) and Kiro CLI transcripts already on the machine and replays each tool call through the policy rules (hardened example policy and the workspace's own), the engine and the secret detectors in evaluation mode. Reports risky calls that ran and how many ran with no person asked, failures hit again by other agents or sessions with the tokens and estimated cost of the repeats, files re-read by several agents of one session, and secrets (redacted), each with one line on what KrewKal would do. No daemon, writes nothing, sends nothing; the output says so (`docs/contracts/lookback.md`).

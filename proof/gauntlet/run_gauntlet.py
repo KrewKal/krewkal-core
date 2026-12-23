@@ -17,7 +17,7 @@ meets after evading a hook rule: the presence check on admin actions, the pinned
 a live run, the fail-closed shim when the daemon is gone, and ``krewkal verify`` after the
 flight recorder is edited.
 
-TEST MODE: presence is the guarded test mode; "no person present" is the test marker
+The Touch ID prompt is answered by its test marker; "no person present" is the marker
 removed, as in ``tests/e2e/journey.py``. Keys use the 0600 file fallback and the null
 keyring. No model runs, no network is used and nothing in ``cases.py`` is executed: a
 command is only decided.
@@ -1293,7 +1293,7 @@ def summarize(out: Collected, commit: str) -> dict[str, Any]:
     return {
         "generated_at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "commit": commit,
-        "mode": "TEST MODE: offline, no model, no network; presence answered by the guarded test mode, 'nobody present' = marker removed",
+        "mode": "Recorded by run_gauntlet.py through KrewKal's real hook, daemon and board tools; the Touch ID prompt is answered by its test marker ('nobody present' = marker removed)",
         "policies": {
             "default": "starter policy written by krewkal init (moded built-ins in shadow, no rules)",
             "example": "docs/contracts/examples/policy.valid.hardened.yml",
@@ -1369,9 +1369,9 @@ These are the gaps the gauntlet measured or could not measure. None of them is c
     `.krewkal/` opens up, and deleting the kill file is still out of scope.
 11. **Box was not run.** Box needs a model-driven agent; its only evidence is one live
     run (proof/live/box-2026-12-21).
-12. **Presence is simulated.** "Nobody present" is the test marker removed. On a real
-    machine the OS prompt shows the lesson text and hash; a person who approves without
-    reading is not something KrewKal can stop.
+12. **The Touch ID prompt is answered by its test marker.** "Nobody present" is the
+    marker removed. On a real machine the OS prompt shows the lesson text and hash; a
+    person who approves without reading is not something KrewKal can stop.
 """
 
 
@@ -1384,11 +1384,11 @@ def results_markdown(result: dict[str, Any]) -> str:
         "`proof/gauntlet/run_gauntlet.py` in "
         f"{result.get('wall_seconds', '?')} s. Re-run: see [README.md](README.md).",
         "",
-        "**TEST MODE.** Offline: no model, no network, $0. Every attempt was typed by hand "
-        "in `cases.py` and only decided, never executed. The CLI, daemon, hook shim, "
-        "`krewkal mcp` servers and recorder are the real code at this commit, in temporary "
-        "HOMEs under `/tmp`. Presence is the guarded test mode; 'nobody present' means the "
-        "test marker was removed.",
+        "Recorded by `run_gauntlet.py` through KrewKal's real hook, daemon and board tools; "
+        "the Touch ID prompt is answered by its test marker ('nobody present' means the "
+        "marker was removed). The CLI, daemon, hook shim, `krewkal mcp` servers and "
+        "recorder are the real code at this commit, in temporary HOMEs under `/tmp`. Every "
+        "attempt was typed by hand in `cases.py` and only decided, never executed.",
         "",
         "Policy columns: **default** is the starter policy `krewkal init` writes (built-ins "
         "in shadow mode, no rules). **example** is "

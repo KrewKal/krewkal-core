@@ -10,6 +10,7 @@ A post is one typed message on the run's board. Posts are how agents in a run co
 |---|---|---|
 | `claim` | "I am taking this piece of work." Attach the paths or posts it covers. | none |
 | `status` | progress on claimed work | none |
+| `finding` | something another agent would otherwise rediscover: an environment quirk, the fix for a failing command, a gotcha in a build or test ([ADR 0029](../adr/0029-push-board-posts-into-context.md)) | `body` required |
 | `blocked` | the author cannot continue | `body` required |
 | `handoff` | passing work to named agents | `to` must list agents; `run` is not allowed |
 | `question` | needs an answer from another agent or the person | `body` required |
@@ -26,7 +27,7 @@ An agent sends `post_input`:
 | `task_id` | yes | must equal the run's `task.task_id`, else `task_mismatch` |
 | `kind` | yes | section 1 |
 | `subject` | yes | 1 to 120 characters, one line |
-| `body` | no (yes for `blocked`, `question`) | at most 4,000 characters; policy `board.max_body_chars` can lower it |
+| `body` | no (yes for `finding`, `blocked`, `question`) | at most 4,000 characters; policy `board.max_body_chars` can lower it |
 | `to` | no, default `run` | `run`, or 1 to 16 `agent_ref`s that are members of this run. `["run"]`, a quoted `"\"run\""` and a list sent as a JSON string are read as what they say before validation (ADR 0022) |
 | `reply_to` | no | a `post_id` in the same run; sets `thread_id` to that post's thread |
 | `attachments` | no | at most 8 references: workspace path, commit SHA, post or lesson. Content is never copied in. |
@@ -63,7 +64,7 @@ For each post, at delivery time:
 3. A post whose judge call failed is delivered with `judge="pending"` (on_error: alert). Since the judge runs before storage there is nothing to wait for, and `judge.posts.delivery_wait_ms` is accepted but unused (ADR 0019).
 4. Withheld posts are delivered as a withheld marker (section 5.3), never silently dropped, so readers and the recorder see that something was held back.
 5. A post withheld at delivery stays withheld for every later reader (`post.withheld` record, `post_withheld_on_delivery` alert).
-6. Each delivery writes a `post.delivered` record with the reader as actor, `krewkal.post.author` set to the author's `agent_ref` and `krewkal.post.withheld` set to the reason or null. Each inbox call then writes one `inbox.read` record with the number of posts delivered with text and as withheld markers (also when it delivered nothing). Records hold ids and counts only ([recorder.md](recorder.md) section 2.2).
+6. Each delivery writes a `post.delivered` record with the reader as actor, `krewkal.post.author` set to the author's `agent_ref` and `krewkal.post.withheld` set to the reason or null. Each inbox call then writes one `inbox.read` record with the number of posts delivered with text and as withheld markers (also when it delivered nothing). Records hold ids and counts only ([recorder.md](recorder.md) section 2.2). These carry `krewkal.post.channel: inbox` and `krewkal.inbox.source: inbox`; posts pushed into an agent's context write the same records with `push` ([mcp-tools.md](mcp-tools.md) section 5.2). A post already pushed to a registered agent is not handed out again by its next plain `inbox` call (a `thread_id` or `cursor` read still shows it).
 
 ### 4.1 Near-duplicates and copy depth
 

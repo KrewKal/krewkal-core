@@ -10,7 +10,8 @@ guessed here):
   a deny in the tool's format.
 - **context** fails open: on any problem it prints nothing and exits 0. This is the
   memory hook behaviour and stays fail-open on purpose.
-- **observe** never blocks.
+- **observe** never blocks. A Claude Code ``PostToolUse`` may also carry new board posts
+  as context (ADR 0029); that part fails open like the context path.
 
 A kill file denies every policy event and suppresses context, without asking the daemon.
 The shim writes only the tool's answer to stdout, once and fully serialized. Claude Code
@@ -50,6 +51,9 @@ USAGE = (
     "usage: krewkal hook <tool> <raw-event> --home <abs path> --path context|policy|observe "
     "[--payload <json> | --payload-env <NAME>]"
 )
+#: Observe hooks whose answer can add context mid-run, so pushed board posts ride on them
+#: (Claude Code ``PostToolUse`` reads ``hookSpecificOutput.additionalContext``).
+PUSH_EVENTS = frozenset({("claude_code", "PostToolUse")})
 #: Environment variable names the shim may be told to read its payload from (Box only).
 PAYLOAD_ENV_NAME = re.compile(r"^[A-Z][A-Z0-9_]{0,63}$")
 
@@ -190,7 +194,7 @@ def run_context(args: dict[str, str], home: str, raw: bytes | None) -> render.An
 
 
 def run_observe(args: dict[str, str], home: str, raw: bytes | None) -> render.Answer:
-    """Observe path: report the event, never block, never print."""
+    """Observe path: report the event, never block; print only pushed board posts."""
     tool, raw_event = args["tool"], args["raw_event"]
     if raw is None:
         return render.Answer()
@@ -208,7 +212,30 @@ def run_observe(args: dict[str, str], home: str, raw: bytes | None) -> render.An
         return render.Answer()
     if tool == "claude_code":
         report_usage(home, raw_event, raw, event)
+    if (tool, raw_event) in PUSH_EVENTS:
+        return pushed_posts(home, tool, raw_event, event)
     return render.Answer()
+
+
+def pushed_posts(home: str, tool: str, raw_event: str, event: Mapping[str, Any]) -> render.Answer:
+    """New board posts for a mid-run hook that can add context (ADR 0029). Fails open."""
+    if kill_reason(home, str(event["cwd"])) is not None:
+        return render.Answer()
+    try:
+        result = rpc.call(
+            socket_path(home),
+            "hook.context",
+            {"event": dict(event), "client": {"kind": "shim", "version": "1"}},
+            connect_timeout=CONNECT_TIMEOUT_S,
+            total_timeout=OBSERVE_TIMEOUT_S,
+        )
+    except (rpc.DaemonUnreachableError, rpc.RpcError) as exc:
+        log(home, f"push {tool} {raw_event}: {type(exc).__name__}: {exc}")
+        return render.Answer()
+    context = result.get("context") if isinstance(result, dict) else None
+    if not isinstance(context, str):
+        return render.Answer()
+    return render.context_answer(tool, raw_event, context)
 
 
 def report_usage(home: str, raw_event: str, raw: bytes, event: Mapping[str, Any]) -> None:

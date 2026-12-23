@@ -193,6 +193,7 @@ def test_report_shows_shared_memory() -> None:  # noqa: PLR0915 - one story, in 
             "posts_delivered": reads.delivered,
             "readers": len(reads.readers),
             "inbox_reads": reads.calls,
+            "board_pushes": 0,
             "withheld_markers_delivered": reads.markers,
             "posts_withheld": 1,
             "withheld_by_reason": {"safety_check": 1},

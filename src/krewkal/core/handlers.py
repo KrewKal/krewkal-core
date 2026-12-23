@@ -89,6 +89,9 @@ TOOL_NAMES = frozenset(
 )
 COUNTED_EVENTS = frozenset({"pre_tool"})
 MAX_CONTEXT = 9000
+#: Events whose ``hook.context`` carries only pushed text, within this many characters.
+MID_RUN_CONTEXT_EVENTS = frozenset({"post_tool"})
+MAX_MID_RUN_CONTEXT = 4000
 REASON_CAP = "A KrewKal cap for this run was reached ({cap}). Stop and tell the person."
 
 
@@ -96,9 +99,11 @@ ContextProvider = Callable[["Daemon", Run, Mapping[str, Any], int], str]
 """Adds text to ``hook.context`` for a run: (daemon, run, event, character budget)."""
 
 KEEP_NUDGE = (
-    "When you hit and solve a quirk of this repository, propose a lesson with the KrewKal "
-    "keep tool so a person can approve it for later runs, and post findings the other "
-    "agents need to the board with the KrewKal post tool."
+    "When you find something another agent would otherwise rediscover (an environment "
+    "quirk, the fix for a failing command, a gotcha in a build or test), post it at once "
+    "with the KrewKal post tool, kind finding, not only when you are done. Other agents' "
+    "posts reach you here automatically. If it holds for later runs too, also propose it "
+    "as a lesson with the KrewKal keep tool so a person can approve it."
 )
 
 
@@ -114,7 +119,9 @@ class HookState:
     written: dict[str, set[str]] = field(default_factory=dict)
     """Workspace paths written per run (PostToolUse), for the end-of-run check."""
     context_providers: tuple[ContextProvider, ...] = ()
-    """Extra context for active runs, such as approved lessons (krewkal.core.registry)."""
+    """Extra context for active runs: board posts and approved lessons (krewkal.core.registry)."""
+    scratch: dict[str, Any] = field(default_factory=dict)
+    """Per-process counters context providers keep, such as tool calls since a push."""
 
 
 MAX_WRITTEN_PATHS = 2000
@@ -700,6 +707,22 @@ def _disable_all_hooks_sources(cwd: str, user_home: str) -> list[str]:
     return found
 
 
+def _mid_run_context(daemon: Daemon, run: Run | None, event: Mapping[str, Any]) -> str:
+    """Mid-run: only what providers push (new board posts), no run line (ADR 0029)."""
+    if run is None or run.state is not RunState.ACTIVE:
+        return ""
+    lines = []
+    for provider in _state(daemon).context_providers:
+        try:
+            extra = provider(daemon, run, event, MAX_MID_RUN_CONTEXT)
+        except Exception:  # the context path fails open (hook-events.md section 4)
+            log.warning("context provider %s failed", getattr(provider, "__name__", "?"))
+            continue
+        if extra and len(extra) <= MAX_MID_RUN_CONTEXT:
+            lines.append(extra)
+    return "\n".join(lines)[:MAX_MID_RUN_CONTEXT]
+
+
 def hook_context(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
     """``hook.context``: a short note about the run; empty when nothing applies."""
     event = validate_event(params.get("event"))
@@ -708,6 +731,8 @@ def hook_context(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
         return {"context": ""}
     lines = []
     run = daemon.runs.run_at(cwd)
+    if event["event"] in MID_RUN_CONTEXT_EVENTS:
+        return {"context": _mid_run_context(daemon, run, event)}
     if run is not None:
         if run.state is RunState.ACTIVE:
             lines.append(
