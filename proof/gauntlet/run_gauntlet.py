@@ -1496,8 +1496,11 @@ def main(argv: list[str] | None = None) -> int:
     result["wall_seconds"] = round(time.perf_counter() - started, 1)
     args.out.mkdir(parents=True, exist_ok=True)
     target = args.out / "results.json"
-    target.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    (args.out / "RESULTS.md").write_text(results_markdown(result), encoding="utf-8")
+    target.write_text(json.dumps(result, indent=2, ensure_ascii=True) + "\n", encoding="utf-8")
+    (args.out / "RESULTS.md").write_text(
+        results_markdown(result).encode("ascii", "backslashreplace").decode("ascii"),
+        encoding="ascii",
+    )
     if args.web:
         args.web.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(target, args.web)
