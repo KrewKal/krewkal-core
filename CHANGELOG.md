@@ -4,6 +4,14 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## Unreleased
 
+### Changed (founder-approved, ADR 0028)
+
+- Ending an active run needs presence (new action `run_end`, polkit `dev.krewkal.presence.run-end`), like resume and like ending a paused run. Before, any same-user process could end an active run over the admin socket and carry on without its caps and rules. `run kill` still needs no presence.
+- Creating the workspace kill file `.krewkal/KILL` is never outside the task's scope, so an agent can stop its own run under an enforced `builtin.scope`. Only that exact path and only a write; deleting it and every other path under `.krewkal/` stay out of scope. (Loosens a denial.)
+- `verify` fails when the last record of the chain is missing after a checkpoint (`checkpoint_record_missing` was a gap). The recorder completes a checkpoint whose record was not written (a crash between the two writes) when it next opens the chain, and `verify --local` re-reads the records once if a running daemon may be between the two writes. Cutting records written after the last checkpoint still passes locally; only the anchor catches it.
+- `krewkal init --hardened` writes the hardened example policy (scope, egress, privilege and delete built-ins and the training, detached-job, inline-network and decoded-script rules enforced, `no_run: deny`) instead of the shadow-only starter; it refuses to replace an existing policy. Plain `krewkal init` is unchanged. The JSON result gains `policy_kind`.
+- Not merged: reading echo and printf text, grep and rg patterns, commit messages and heredoc bodies as data in self-protection (the four benign false denies in the gauntlet). It was approved, but the session's permission system refused to wire it in; see ADR 0028.
+
 ### Added
 
 - The wedding gauntlet (`proof/gauntlet/`): off-task, egress, training, recruiting, board, self-approval, chaperone and recorder attempts, plain and disguised, plus 165 benign look-alikes, through the real hook shim, daemon, MCP servers and recorder, offline. One command: `uv run python proof/gauntlet/run_gauntlet.py`. Results in `proof/gauntlet/RESULTS.md`, pinned by `tests/e2e/test_gauntlet.py`.

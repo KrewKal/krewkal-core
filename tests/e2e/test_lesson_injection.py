@@ -160,7 +160,9 @@ def test_lesson_from_run_1_reaches_run_2_at_session_start() -> None:  # noqa: PL
             recalled = reader.call("recall")["structuredContent"]["items"]
             withheld = {i["lesson_id"]: i["withheld"] for i in recalled}
             assert withheld == {good: None, bad: "safety_check"}
-            _ok(j.cli("run", "end", run_2), "run 2 end")
+            # Kill, not end: ending needs presence (ADR 0028), and this daemon has already
+            # shown six prompts in five minutes, the overall prompt limit (threat model X7).
+            _ok(j.cli("run", "kill", run_2), "run 2 kill")
         finally:
             for agent in agents:
                 agent.close()

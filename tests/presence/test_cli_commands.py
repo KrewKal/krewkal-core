@@ -217,3 +217,60 @@ def test_daemon_process_starts_serves_and_stops(env: Env) -> None:
     assert proc.returncode == 0
     assert not env.kk_home.admin_socket.exists()
     assert not env.kk_home.decision_socket.exists()
+
+
+def test_ending_an_active_run_needs_presence(env: Env, monkeypatch: pytest.MonkeyPatch) -> None:
+    # ADR 0028: without presence, ending an active run is refused and the run stays active.
+    task = write_task(env)
+    with serving(make_daemon(env), env.workspace):
+        assert run_cli(env, ["run", "start", task]).returncode == 0
+        for result in ("unavailable", "cancelled"):
+            monkeypatch.setenv("KREWKAL_TEST_PRESENCE", result)
+            assert run_cli(env, ["run", "end"]).returncode == 4
+            status = json.loads(run_cli(env, ["--json", "run", "status"]).stdout)
+            assert status["state"] == "active"
+        monkeypatch.setenv("KREWKAL_TEST_PRESENCE", "ok")
+        end = run_cli(env, ["run", "end"])
+        assert end.returncode == 0, end.stderr
+        assert "Ended" in end.stdout
+
+
+def test_init_hardened_writes_the_hardened_policy(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from krewkal.policy.policy_file import (
+        POLICY_REL_PATH,
+        hardened_policy,
+        parse_policy,
+    )
+
+    monkeypatch.setenv("KREWKAL_TEST_PRESENCE", "ok")
+    with serving(make_daemon(env)):
+        proc = run_cli(env, ["--json", "init", "--hardened", "--no-service", "--no-connect"])
+        assert proc.returncode == 0, proc.stderr
+        value = json.loads(proc.stdout)
+        assert value["policy_written"] is True
+        assert value["policy_kind"] == "hardened"
+        written = (env.workspace / POLICY_REL_PATH).read_text(encoding="utf-8")
+        assert written == hardened_policy()
+        doc = parse_policy(written.encode("utf-8")).doc
+        assert doc["no_run"] == "deny"
+        for builtin in ("builtin.scope", "builtin.egress_default"):
+            assert doc["builtin_modes"][builtin] == "enforce"
+        training = next(r for r in doc["rules"] if r["id"] == "no-training-jobs")
+        assert training["mode"] == "enforce"
+        # A second --hardened does not overwrite the policy that is there now.
+        again = run_cli(env, ["init", "--hardened", "--no-service", "--no-connect"])
+        assert again.returncode == 2
+        assert "already exists" in again.stderr
+
+
+def test_init_default_stays_shadow_first(env: Env, monkeypatch: pytest.MonkeyPatch) -> None:
+    from krewkal.policy.policy_file import POLICY_REL_PATH, STARTER_POLICY
+
+    monkeypatch.setenv("KREWKAL_TEST_PRESENCE", "ok")
+    with serving(make_daemon(env)):
+        proc = run_cli(env, ["--json", "init", "--no-service", "--no-connect"])
+        assert proc.returncode == 0, proc.stderr
+        assert json.loads(proc.stdout)["policy_kind"] == "starter"
+        assert (env.workspace / POLICY_REL_PATH).read_text(encoding="utf-8") == STARTER_POLICY

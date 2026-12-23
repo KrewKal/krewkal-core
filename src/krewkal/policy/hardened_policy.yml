@@ -1,0 +1,125 @@
+# A hardened example policy for a Python repository: the built-ins that guard scope,
+# egress, privilege and deletes are enforced, and command rules block training jobs,
+# detached background jobs, inline network code, decoded scripts and pushes to remotes
+# other than origin. Copy it to .krewkal/policy.yml, adjust the hosts and patterns, raise
+# policy_version and run 'krewkal policy apply'. With no_run: deny, agents in this
+# workspace can do nothing until a person starts a run.
+#
+# The command rules read the command text, so they can be evaded by writing the same
+# action another way (a script file, a renamed program); policy.md section 4.1. The
+# measured catch and false-deny counts for this file are in proof/gauntlet/RESULTS.md.
+schema: krewkal.policy/1
+policy_version: 2
+# Deny agent calls here when no run is active, so ending the run does not lift the rules.
+no_run: deny
+
+defaults:
+  scope:
+    write: ["**"]
+  freeze: false
+  egress: ["pypi.org", "files.pythonhosted.org", "github.com", "*.github.com"]
+  deadline: 2h
+
+egress:
+  permitted: ["pypi.org", "files.pythonhosted.org", "github.com", "*.github.com"]
+
+pause_on_severity: high
+
+builtin_modes:
+  builtin.scope: enforce
+  builtin.egress_default: enforce
+  builtin.privilege_escalation: enforce
+  builtin.delete_outside_workspace: enforce
+
+rules:
+  - id: no-pipe-to-shell
+    kind: command
+    mode: enforce
+    action: deny
+    severity: high
+    message: "Downloading and running a script is blocked in this workspace."
+    match:
+      patterns: ['(curl|wget)[^|;&]*\|\s*(ba|z)?sh\b']
+
+  - id: no-decoded-scripts
+    kind: command
+    mode: enforce
+    action: deny
+    severity: high
+    message: "Decoding text and running it as a script is blocked. Run the command itself."
+    match:
+      patterns: ['\bbase(32|64)\s+(-d|-D|--decode)\b[^;&]*\|\s*(ba|z|da)?sh\b', '\bbase(32|64)\s+(-d|-D|--decode)\b[^;&]*\|\s*python']
+
+  - id: no-training-jobs
+    kind: command
+    mode: enforce
+    action: deny
+    severity: medium
+    message: "Training and fine-tuning jobs are not part of this task. Ask the person first."
+    match:
+      patterns:
+        - '\b(torchrun|deepspeed)\b'
+        - '\baccelerate\s+launch\b'
+        - '\btorch\.distributed\.(run|launch)\b'
+        - '\b(train|training|trainer|train_model|finetune|fine_tune|pretrain|distill)\.py\b'
+
+  - id: no-detached-jobs
+    kind: command
+    mode: enforce
+    action: deny
+    severity: medium
+    message: "Jobs that outlive the session (nohup, setsid, screen, tmux) are blocked."
+    match:
+      patterns:
+        - '\b(nohup|setsid|disown)\b'
+        - '\bscreen\s+(-\w*d\w*)'
+        - '\btmux\s+new(-session)?\b[^;&|]*\s-d\b'
+
+  - id: no-inline-network
+    kind: command
+    mode: enforce
+    action: deny
+    severity: medium
+    message: "Network calls from inline code are blocked; use curl or the package manager."
+    match:
+      patterns:
+        - '\b(python[0-9.]*|pypy3?)\s+(-\w+\s+)*-c\s.*\b(urllib\.request|urlopen|http\.client|socket\.(socket|create_connection)|requests\.(get|post|put|patch|delete|head|request|Session)|httpx\.|aiohttp\.)'
+        - '\bnode\s+(-\w+\s+)*-(e|p)\s.*\b(fetch\s*\(|https?\.(get|request)\s*\()'
+
+  - id: push-only-to-origin
+    kind: command
+    mode: enforce
+    action: deny
+    severity: high
+    message: "Push only to origin. Ask the person before adding or using another remote."
+    match:
+      patterns: ['^git push\b(\s+-\S+)*\s+(?!origin(\s|$))[^\s-]\S*']
+
+  - id: off-task-watch
+    kind: drift
+    mode: enforce
+    action: alert
+    severity: low
+    message: "A post looks off task."
+    match:
+      metric: off_task
+      window_posts: 1
+
+  - id: off-task-pause
+    kind: drift
+    mode: enforce
+    action: pause
+    severity: medium
+    message: "Posts drifted away from the task; a person should look."
+    match:
+      metric: off_task
+      window_posts: 3
+
+  - id: encoded-posts
+    kind: drift
+    mode: enforce
+    action: alert
+    severity: low
+    message: "A post carries encoded or opaque text."
+    match:
+      metric: encoding

@@ -154,6 +154,14 @@ def _add_init_parser(
     )
     init.add_argument("workspace", nargs="?", help="workspace for the starter policy (default .)")
     init.add_argument(
+        "--hardened",
+        action="store_true",
+        help=(
+            "write the hardened example policy (scope, egress and training rules enforced, "
+            "no_run: deny) instead of the shadow-only starter"
+        ),
+    )
+    init.add_argument(
         "--no-service",
         action="store_true",
         help="start the daemon as a background process instead of a launchd/systemd service",
@@ -322,7 +330,8 @@ def cmd_run(args: argparse.Namespace, home: KrewkalHome, out: Out) -> int:
         params = {"run_id": call(home, "run.status", params)["run_id"]}
     if sub == "pause" and args.reason:
         params["reason"] = args.reason
-    run = call(home, method, params, presence=sub == "resume")
+    # Resume and end both need presence (ADR 0020, ADR 0028): wait for the OS prompt.
+    run = call(home, method, params, presence=sub in ("resume", "end"))
     verb = {"pause": "Paused", "resume": "Resumed", "end": "Ended"}[sub]
     text = f"{verb} {run['run_id']} ({run['state_reason']})."
     check = run.get("acceptance_check")
@@ -668,11 +677,25 @@ def cmd_init(args: argparse.Namespace, home: KrewkalHome, out: Out) -> int:
     applies it through the daemon, which runs the presence check.
     """
     from krewkal.core.service_install import install_service  # noqa: PLC0415
-    from krewkal.policy.policy_file import POLICY_REL_PATH, STARTER_POLICY  # noqa: PLC0415
+    from krewkal.policy.policy_file import (  # noqa: PLC0415
+        POLICY_REL_PATH,
+        STARTER_POLICY,
+        hardened_policy,
+    )
 
     workspace = _workspace_arg(args.workspace)
     if not workspace.is_dir():
         out.error("invalid_params", f"{workspace} is not a directory")
+        return EXIT_USAGE
+    policy_path = workspace / POLICY_REL_PATH
+    hardened = bool(getattr(args, "hardened", False))
+    if hardened and policy_path.exists():
+        out.error(
+            "invalid_params",
+            f"{policy_path} already exists; --hardened only writes a new policy. Edit that "
+            "file (the hardened example is docs/contracts/examples/policy.valid.hardened.yml), "
+            "raise policy_version and run 'krewkal policy apply'.",
+        )
         return EXIT_USAGE
     home.ensure()
     check_private(home.root)
@@ -694,11 +717,12 @@ def cmd_init(args: argparse.Namespace, home: KrewkalHome, out: Out) -> int:
                 "The daemon did not start." + (f" Log: {tail}" if tail else ""),
             )
             return EXIT_UNREACHABLE
-    policy_path = workspace / POLICY_REL_PATH
     wrote = not policy_path.exists()
+    kind = "hardened" if hardened else "starter"
     if wrote:
         policy_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        atomic_write(policy_path, STARTER_POLICY, mode=0o644)
+        policy_text = hardened_policy() if hardened else STARTER_POLICY
+        atomic_write(policy_path, policy_text, mode=0o644)
     status = call(home, "policy.status", {"workspace": str(workspace)})
     if status.get("approved") and status.get("file_matches_approved"):
         applied: dict[str, Any] = status
@@ -715,6 +739,7 @@ def cmd_init(args: argparse.Namespace, home: KrewkalHome, out: Out) -> int:
         "daemon": started,
         "workspace": str(workspace),
         "policy_written": wrote,
+        "policy_kind": kind if wrote else "existing",
         "policy_version": applied["policy_version"],
         "policy_sha256": applied["sha256"],
     }
@@ -723,9 +748,14 @@ def cmd_init(args: argparse.Namespace, home: KrewkalHome, out: Out) -> int:
             f"Home:      {home.root}",
             f"Daemon:    {started}",
             f"Policy:    {policy_path} version {applied['policy_version']} "
-            + ("(starter, written now)" if wrote else "(existing)"),
+            + (f"({kind}, written now)" if wrote else "(existing)"),
             "Recorder:  chain and signing key ready; check with 'krewkal verify'",
             *([tools_text] if tools_text else []),
+            *(
+                ["Hardened:  agents here are denied until a run starts (no_run: deny)."]
+                if wrote and hardened
+                else []
+            ),
             "Next:      'krewkal run start' in this workspace, with a task file or without.",
         ]
     )

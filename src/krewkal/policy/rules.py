@@ -55,6 +55,9 @@ EGRESS_DEFAULT = "builtin.egress_default"
 PRIVILEGE = "builtin.privilege_escalation"
 DELETE_OUTSIDE = "builtin.delete_outside_workspace"
 ENCODING = "builtin.encoding"
+#: The workspace kill file, relative to the workspace (run.md section 4). Creating it is
+#: never outside the task's scope.
+WORKSPACE_KILL_REL = ".krewkal/KILL"
 #: Built-ins whose mode ``builtin_modes`` sets (policy.md section 4.6).
 MODED_BUILTINS = (SCOPE, FREEZE, EGRESS_DEFAULT, PRIVILEGE, DELETE_OUTSIDE, ENCODING)
 
@@ -210,6 +213,10 @@ def scope_violation(touched: list[Touch], ctx: RuleContext) -> str:
                 continue
             return f"{touch.op} {touch.path} is outside the workspace"
         if rel == ".":
+            continue
+        if rel == WORKSPACE_KILL_REL and touch.op == "write":
+            # Creating the workspace kill file stops the run; stopping is never blocked
+            # (run.md section 4, ADR 0028). Only this exact path, and only a write.
             continue
         globs = (*ctx.scope_write, *ctx.scope_scratch)
         # `dir/**` also covers creating `dir` itself (`mkdir -p build/review`).

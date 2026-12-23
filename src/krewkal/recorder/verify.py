@@ -16,6 +16,7 @@ and ``pass`` otherwise. CLI exit codes follow docs/contracts/cli.md: 0, 1 and 6.
 
 from __future__ import annotations
 
+import time
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -373,11 +374,16 @@ class _Verification:
             if cp_seq < first or cp_seq > last or (self.data.bundle and cp_seq == last):
                 continue
             if cp_seq == last:
-                self.report.add(
-                    "gap",
+                # ADR 0028: the recorder writes a checkpoint and its record under one lock
+                # and completes an interrupted pair when it next opens the chain, so a
+                # chain that ends at a checkpoint has had its last record removed. The one
+                # innocent cause, a crash between the two writes, lasts only until the
+                # daemon starts again.
+                self.fail(
                     "checkpoint_record_missing",
-                    f"no record follows checkpoint {cp_seq}; the recorder may have stopped "
-                    "mid-write, or the last record was removed",
+                    f"no record follows checkpoint {cp_seq}: the last record was removed, "
+                    "or the recorder stopped between its two writes and has not run since "
+                    "(start the daemon once, then verify again)",
                     cp_seq,
                 )
             else:
@@ -541,10 +547,31 @@ def local_chain_data(directory: Path) -> ChainData:
     base = directory
     chain_file = base / "chain_id"
     chain_id = chain_file.read_text(encoding="ascii").strip() if chain_file.exists() else None
+    # Checkpoints first, then records: the recorder appends a checkpoint and then its
+    # record, so records read afterwards normally hold the record of every checkpoint
+    # read. If the last checkpoint still has no record after it, a running daemon may be
+    # between the two writes; read the records once more after a moment.
+    checkpoints = read_lines(base / "checkpoints.jsonl")
+    records = read_lines(base / "records.jsonl")
+    if checkpoints and records and _ends_at_checkpoint(checkpoints[-1], records[-1]):
+        time.sleep(_RECHECK_DELAY_S)
+        records = read_lines(base / "records.jsonl")
     return ChainData(
         chain_id=chain_id,
-        records=read_lines(base / "records.jsonl"),
-        checkpoints=read_lines(base / "checkpoints.jsonl"),
+        records=records,
+        checkpoints=checkpoints,
         keys=read_lines(base / "keys.jsonl"),
         anchors=read_lines(base / "anchors.jsonl"),
     )
+
+
+_RECHECK_DELAY_S: Final = 0.2
+
+
+def _ends_at_checkpoint(checkpoint_line: bytes, record_line: bytes) -> bool:
+    try:
+        cp_seq = parse_line(checkpoint_line).get("seq")
+        rec_seq = parse_line(record_line).get("seq")
+    except (ValueError, UnicodeDecodeError, AttributeError):
+        return False
+    return isinstance(cp_seq, int) and isinstance(rec_seq, int) and cp_seq >= rec_seq

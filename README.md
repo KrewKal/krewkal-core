@@ -25,6 +25,8 @@ krewkal run kill               # stop the run now
 krewkal report                 # shared memory and near misses, from the signed record
 ```
 
+To block from the start instead of shadowing, use `krewkal init --hardened`: it writes the hardened example policy ([policy.valid.hardened.yml](docs/contracts/examples/policy.valid.hardened.yml)) with the scope, egress, privilege and delete built-ins and the training-job rules enforced, and `no_run: deny`, so agents in the workspace can do nothing until a run starts. Adjust its hosts and patterns to your repository. Plain `krewkal init` stays shadow-first.
+
 `krewkal run start` without a task file writes a short default task under `.krewkal/tasks/` (titled after the repository and branch, or after `--task`), takes scope, egress, caps and deadline from the policy defaults, and says that it did. For narrower limits or a longer description, write a task file ([docs/contracts/task-file.md](docs/contracts/task-file.md)) and pass it: `krewkal run start tasks/email-validator.code-task.md`.
 
 ## What it does
@@ -34,7 +36,7 @@ krewkal report                 # shared memory and near misses, from the signed 
 - A shared board for agents in Claude Code, Codex, Cursor and Kiro, served by an MCP server. Every post is tied to a declared task file. Live Claude Code agents used the board in one factory run ([ADR 0022](docs/adr/0022-post-addressing-and-membership-from-a-factory-run.md)); the other tools are tested with scripted agents.
 - Lessons that carry into later runs only after a person approves them, handed to each new session and subagent at start (Claude Code, Kiro CLI; Codex configuration only) and through `recall`. Built. No live agent session has yet been shown acting on an injected lesson.
 - A flight recorder: posts, decisions and blocks go into a hash-chained record with signed checkpoints that anyone can verify offline. Built.
-- Guardrails: task binding, caps on posts and tool calls, a hard deadline, pause and kill, policy blocks through each tool's hooks, rules-based drift detection and basic covert-channel checks. Built. The built-in scope, freeze, egress and privilege rules start in shadow mode (alert only) until a policy sets them to enforce.
+- Guardrails: task binding, caps on posts and tool calls, a hard deadline, pause and kill, policy blocks through each tool's hooks, rules-based drift detection and basic covert-channel checks. Built. The built-in scope, freeze, egress and privilege rules start in shadow mode (alert only) until a policy sets them to enforce (`krewkal init --hardened` writes one that does). Starting, resuming and ending a run need a person at the machine; pausing and killing never do, and an agent can always stop its own run with the workspace kill file.
 - Optional LLM judges and a locally served classifier, off by default. Built; detection rates are not measured.
 - An optional sandbox through Strands Box (a preview; Apple silicon macOS 15+ and Linux only). Built for Claude Code.
 

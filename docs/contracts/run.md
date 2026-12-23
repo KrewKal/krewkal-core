@@ -43,11 +43,11 @@ States: `active`, `paused`, `killed`, `expired`, `ended`. The last three are ter
 | active, paused | killed | a kill-switch file is seen (section 4) | `kill_file` | no |
 | active, paused | killed | a policy rule with action `kill` | `policy_rule` or `high_severity_detection` | no |
 | active, paused | expired | the clock passes `deadline.at` | `deadline` | no |
-| active, paused | ended | `krewkal run end` | `person_end` | only from paused (ADR 0020) |
+| active, paused | ended | `krewkal run end` | `person_end` | yes (ADR 0020 for paused, ADR 0028 for active) |
 
 Rules:
 
-- Making a run safer (pause, kill, end) never needs presence. Making it less safe (start, resume) always does.
+- Making a run safer (pause, kill) never needs presence. Making it less safe (start, resume, end) always does. Ending a run lifts its caps, deadline and rules in the workspace, so it is gated like resume (ADR 0028); `run kill` stops a run without presence.
 - `resume` is refused with `cap_exceeded` when the run was paused for `cap_reached`, because counters never reset. The person ends or kills the run.
 - `resume` is refused with `deadline_passed` once the deadline has passed. The run moves to `expired` instead.
 - Expiry is checked lazily on every call and by a timer in the daemon at most 1 s after `deadline.at`. A call that arrives after the deadline is rejected even if the timer has not fired yet.
@@ -78,7 +78,7 @@ Counters are incremented only for calls that pass step 6. A denied call is recor
 
 - `$KREWKAL_HOME` defaults to `~/.krewkal`. Hook commands written by `krewkal connect` pass an absolute `--home`, and the shim then ignores the `KREWKAL_HOME` environment variable.
 - The file's contents are ignored. Any file type counts, including an empty file or a directory.
-- Creating a kill file needs no presence. Anyone, including an agent, may stop a run.
+- Creating a kill file needs no presence. Anyone, including an agent, may stop a run. Creating `<workspace>/.krewkal/KILL` is never outside the task's scope, even when `builtin.scope` is enforced (ADR 0028); deleting it, and any other path under `.krewkal/`, still is.
 - **Kills are latched.** When the daemon or shim sees a kill file, the run moves to `killed` and stays there. Deleting the file later does not revive it. A global `KILL` also blocks `run start` until a person removes it.
 - `krewkal run kill` writes the per-run file as well as telling the daemon, so a kill survives a daemon crash.
 
