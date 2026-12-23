@@ -4,6 +4,17 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## Unreleased
 
+### Added (read-only)
+
+- `krewkal lookback [--days 14] [--project <dir>] [--json|--md]`: reads the Claude Code (sessions and subagents) and Kiro CLI transcripts already on the machine and replays each tool call through the policy rules (hardened example policy and the workspace's own), the engine and the secret detectors in evaluation mode. Reports risky calls that ran and how many ran with no person asked, failures hit again by other agents or sessions with the tokens and estimated cost of the repeats, files re-read by several agents of one session, and secrets (redacted), each with one line on what KrewKal would do. No daemon, writes nothing, sends nothing; the output says so (`docs/contracts/lookback.md`).
+- `krewkal init` ends with a line suggesting `krewkal lookback`. Nothing else in `init` changed.
+- `krewkal report --since 1d|7d` adds `RUNS IN THIS PERIOD`: the period's totals (`rollup`: posts shared, inbox reads, lessons offered, approved, injected and recalled, blocks, est. cost) and one row per run (`runs`), each from that run's records only. `rollup.repeats_avoided` is null, with a note: an avoided repeat leaves no record.
+
+### Fixed
+
+- Run and period cost no longer count a transcript's earlier spend again: usage totals are cumulative per session, and a session that started before a run or spanned two runs had its whole total counted in each (field report issue 10). Each `usage.recorded` record now counts only the increase since the previous record of the same transcript, in the report, the live end-of-run summary (which keeps a baseline per transcript, also after a daemon restart) and `report --run <id> --summary`.
+- The safety checks' plain view skips per-character work for ASCII text and ASCII runs (same output, faster secret scanning).
+
 ### Changed (founder-approved, ADR 0028)
 
 - Ending an active run needs presence (new action `run_end`, polkit `dev.krewkal.presence.run-end`), like resume and like ending a paused run. Before, any same-user process could end an active run over the admin socket and carry on without its caps and rules. `run kill` still needs no presence.

@@ -28,6 +28,7 @@ from krewkal.core.paths import KrewkalHome, atomic_write, check_private
 from krewkal.core.presence.macos_auth import is_dev_build
 from krewkal.core.presence.service import MemorySink, PresenceService, platform_provider
 from krewkal.core.presence.testmode import scripted_result
+from krewkal.lookback import cli as lookback_cli
 from krewkal.roi import cli as roi_cli
 from krewkal.surfaces import cli as surfaces_cli
 
@@ -36,7 +37,7 @@ DESCRIPTION = (
 )
 EPILOG = (
     "Built: init, connect, disconnect, uninstall, run, policy, approve, deny, board, "
-    "verify, report, trial, statusline, notify, doctor, hook, mcp, box, judge. "
+    "verify, report, lookback, trial, statusline, notify, doctor, hook, mcp, box, judge. "
     "Planned (docs/contracts/cli.md): "
     "alerts, export, console, recorder. See docs/STATUS.md."
 )
@@ -135,6 +136,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_verify_and_doctor_parsers(sub, common)
     add_integration_parsers(sub, common)
     roi_cli.add_parsers(sub, common)
+    lookback_cli.add_parsers(sub, common)
     surfaces_cli.add_parsers(sub, common)
 
     sub.add_parser(
@@ -757,6 +759,8 @@ def cmd_init(args: argparse.Namespace, home: KrewkalHome, out: Out) -> int:
                 else []
             ),
             "Next:      'krewkal run start' in this workspace, with a task file or without.",
+            "See:       'krewkal lookback' shows what your agents did in the last 14 days "
+            "(read-only, local).",
         ]
     )
     out.result(value, text)
@@ -889,6 +893,7 @@ def run_cli(argv: Sequence[str], stdout: TextIO | None = None, stderr: TextIO | 
         "box": cmd_box,
         "judge": cmd_judge,
         "report": roi_cli.cmd_report,
+        "lookback": lookback_cli.cmd_lookback,
         "trial": roi_cli.cmd_trial,
         "statusline": surfaces_cli.cmd_statusline,
         "notify": surfaces_cli.cmd_notify,

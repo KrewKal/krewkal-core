@@ -506,7 +506,7 @@ def build_report(  # noqa: PLR0913 - keyword-only filters
 
     kept = [r for r in view.records if keep(r)]
     sections, flagged, memory = collect_all(kept, lambda _r: True)
-    usage = cost_section(kept, flagged)
+    usage = cost_section(kept, flagged, history=view.records)
     doc: dict[str, Any] = {
         "schema": SCHEMA,
         "generated_at": format_ts(now),
@@ -518,8 +518,109 @@ def build_report(  # noqa: PLR0913 - keyword-only filters
         "sections": [s.to_json() for s in sections.values()],
         "usage": usage,
     }
+    doc["runs"] = run_rollups(kept, view.records)
+    doc["rollup"] = rollup(doc)
     doc["headline"] = headline(doc)
     return doc
+
+
+def run_rollups(kept: list[dict[str, Any]], history: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """One row per run with records in the period, each counted from its own records only.
+
+    A shared recorder holds every session's records; a row never counts another run's
+    records, and its cost counts only what each transcript added inside this run.
+    """
+    by_run: dict[str, list[dict[str, Any]]] = {}
+    for record in kept:
+        run_id = record.get("run_id")
+        if isinstance(run_id, str) and run_id:
+            by_run.setdefault(run_id, []).append(record)
+    rows = []
+    for run_id, records in by_run.items():
+        sections, flagged, memory = collect_all(records, lambda _r: True)
+        mem = memory_summary(sections, memory)
+        cost = cost_section(records, flagged, history=history)["total"]
+        state = ""
+        for record in records:
+            if record.get("type") == "run.state_changed":
+                state = str(_attrs(record).get("krewkal.run.state") or state)
+        rows.append(
+            {
+                "run_id": run_id,
+                "first_ts": str(records[0].get("ts", "")),
+                "state": state or "active",
+                "records": len(records),
+                "posts_shared": mem["posts_shared"],
+                "inbox_reads": mem["inbox_reads"],
+                "lessons_proposed": mem["lessons_proposed"],
+                "lessons_approved": mem["lessons_approved"],
+                "lessons_injected": mem["lessons_injected"],
+                "lessons_recalled": mem["lessons_recalled"],
+                "blocked": sections["blocked"].count,
+                "cost_usd_micros": int(cost["cost_usd_micros"]),
+                "usage_records": len(cost["record_ids"]),
+            }
+        )
+    rows.sort(key=lambda r: str(r["first_ts"]))
+    return rows
+
+
+def rollup(doc: dict[str, Any]) -> dict[str, Any]:
+    """Totals for the period, for ``krewkal report --since 1d`` and the like.
+
+    ``repeats_avoided`` stays null: a mistake an agent did not repeat leaves no record, so
+    KrewKal counts what it handed out (shared posts, lessons) and not what it prevented.
+    ``krewkal lookback`` shows the repeats that happened before KrewKal was installed.
+    """
+    mem = doc["memory"]
+    total = doc["usage"]["total"]
+    return {
+        "runs": len(doc.get("runs", [])),
+        "posts_shared": mem["posts_shared"],
+        "inbox_reads": mem["inbox_reads"],
+        "lessons_offered": mem["lessons_proposed"],
+        "lessons_approved": mem["lessons_approved"],
+        "lessons_injected": mem["lessons_injected"],
+        "lessons_recalled": mem["lessons_recalled"],
+        "repeats_avoided": None,
+        "repeats_avoided_note": (
+            "not measured: an avoided repeat leaves no record; see lessons handed out"
+        ),
+        "blocked": int(_section(doc, "blocked")["count"]),
+        "cost_usd_micros": int(total["cost_usd_micros"]),
+        "cost_basis": "estimate at Claude API list prices; not a bill",
+    }
+
+
+def rollup_lines(doc: dict[str, Any]) -> list[str]:
+    """The period's totals and one line per run, for the text report."""
+    roll = doc.get("rollup")
+    if not roll or not roll["runs"]:
+        return []
+    out = [
+        "",
+        f"RUNS IN THIS PERIOD ({roll['runs']})",
+        f"  Totals: {_plural(roll['posts_shared'], 'post')} shared, "
+        f"{_plural(roll['inbox_reads'], 'inbox read')}, "
+        f"{roll['lessons_offered']} lessons offered, {roll['lessons_approved']} approved, "
+        f"{roll['lessons_injected']} injected at session start, "
+        f"{_plural(roll['blocked'], 'block')}, est. {format_usd(roll['cost_usd_micros'])}.",
+        "  Repeats avoided: not measured (an avoided repeat leaves no record).",
+        "",
+        f"  {'run':<28} {'state':<8} {'posts':>5} {'inbox':>5} {'lessons':>7} "
+        f"{'blocks':>6} {'est. cost':>10}",
+    ]
+    for row in doc["runs"][:20]:
+        lessons = row["lessons_injected"] + row["lessons_recalled"]
+        out.append(
+            f"  {row['run_id'][:28]:<28} {row['state'][:8]:<8} {row['posts_shared']:>5} "
+            f"{row['inbox_reads']:>5} {lessons:>7} {row['blocked']:>6} "
+            f"{format_usd(row['cost_usd_micros']):>10}"
+        )
+    if len(doc["runs"]) > 20:
+        out.append(f"  ... and {len(doc['runs']) - 20} more runs (see --json)")
+    out.append("  Each row counts only that run's records (lessons = handed to its agents).")
+    return out
 
 
 def _section(doc: dict[str, Any], section_id: str) -> dict[str, Any]:
@@ -687,6 +788,7 @@ def render_text(doc: dict[str, Any]) -> str:
         "",
     ]
     out += [f"  {line}" for line in doc["headline"]]
+    out += rollup_lines(doc)
     for group, title in (("memory", "SHARED MEMORY"), ("safety", "SAFETY")):
         shown = [s for s in doc["sections"] if s.get("group") == group and s["count"]]
         if not shown:
@@ -733,6 +835,8 @@ __all__ = [
     "memory_summary",
     "parse_since",
     "render_text",
+    "rollup",
     "rule_label",
+    "run_rollups",
     "summarize_counts",
 ]
