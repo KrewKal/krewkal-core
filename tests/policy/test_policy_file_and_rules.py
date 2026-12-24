@@ -8,11 +8,14 @@ from typing import Any
 
 import pytest
 
+from krewkal.board.run_limits import BUILTIN_MAX_DEADLINE, resolve_limits
+from krewkal.core.ids import duration_minutes
 from krewkal.policy.outcomes import Confirm, Deny, Guide, Proceed, Severity
 from krewkal.policy.policy_file import (
     POLICY_REL_PATH,
     STARTER_POLICY,
     PolicyError,
+    hardened_policy,
     parse_policy,
     read_policy,
     rule_summary,
@@ -48,6 +51,20 @@ def test_starter_policy_is_valid_and_has_no_rules() -> None:
     assert loaded.doc["rules"] == []
     assert loaded.sha256.startswith("sha256:")
     assert rule_summary(loaded.doc) == "0 enforce, 0 shadow"
+
+
+def test_starter_policy_deadline_is_8h_within_the_limit() -> None:
+    doc = parse_policy(STARTER_POLICY.encode("ascii")).doc
+    assert doc["defaults"]["deadline"] == "8h"
+    limits = resolve_limits(doc, None)
+    assert limits.deadline == "8h"
+    assert duration_minutes(limits.deadline) <= duration_minutes(BUILTIN_MAX_DEADLINE)
+    assert not limits.notes  # not lowered: 8h is within limits.deadline
+
+
+def test_hardened_policy_keeps_the_2h_deadline() -> None:
+    doc = parse_policy(hardened_policy().encode("ascii")).doc
+    assert doc["defaults"]["deadline"] == "2h"
 
 
 def test_example_policy_is_valid() -> None:

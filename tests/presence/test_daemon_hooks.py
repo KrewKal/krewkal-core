@@ -238,7 +238,7 @@ def test_resume_after_cap_pause_is_refused(daemon: Daemon, env: Env) -> None:
 def test_resume_after_deadline_expires(clocked: Daemon, env: Env, clock: StepClock) -> None:
     run = _start(clocked, env)
     _call(clocked, "run.pause", run_id=run["run_id"])
-    clock.advance(timedelta(hours=3))
+    clock.advance(timedelta(hours=9))  # past the starter policy's 8h deadline
     with pytest.raises(ApiError) as exc:
         _call(clocked, "run.resume", run_id=run["run_id"])
     assert exc.value.code == "deadline_passed"
@@ -247,7 +247,8 @@ def test_resume_after_deadline_expires(clocked: Daemon, env: Env, clock: StepClo
 
 def test_call_one_ms_after_deadline_is_denied(clocked: Daemon, env: Env, clock: StepClock) -> None:
     run = _start(clocked, env)
-    clock.advance(timedelta(hours=2, milliseconds=1))
+    assert run["deadline"]["duration"] == "8h"  # the starter policy default
+    clock.advance(timedelta(hours=8, milliseconds=1))
     assert _hook(clocked, env)["outcome"] == "deny"
     expired = clocked.runs.get(run["run_id"]).to_dict()
     assert (expired["state"], expired["state_reason"]) == ("expired", "deadline")

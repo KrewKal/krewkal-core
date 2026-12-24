@@ -19,6 +19,7 @@ from krewkal.core.store import Store
 from krewkal.core.task_loader import DefaultTaskLoader
 from krewkal.guard import Verdict
 from krewkal.policy import self_protection
+from krewkal.policy.policy_file import STARTER_POLICY, parse_policy
 from tests.core.core_helpers import CLI, ScriptedPresence, StepClock, approve_policy, write_task
 
 GITHUB_TOKEN = "ghp_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"
@@ -163,13 +164,50 @@ def test_expired_automatic_run_keeps_the_workspace_blocked(
 ) -> None:
     run = manager.auto_start(str(workspace))
     assert run is not None
-    for _ in range(9):  # keep it busy past the 2 h default deadline
+    for _ in range(9):  # keep it busy past the built-in 2 h deadline (no defaults.deadline)
         clock.advance(minutes=15)
         manager.note_activity(run.run_id)
         manager.tick()
     expired = manager.auto_start(str(workspace))
     assert expired is not None
     assert (expired.run_id, expired.state) == (run.run_id, RunState.EXPIRED)
+
+
+def _starter_workspace(store: Store, tmp_path: Path) -> Path:
+    ws = tmp_path / "starter"
+    ws.mkdir()
+    approve_policy(store, ws, parse_policy(STARTER_POLICY.encode("ascii")).doc)
+    return ws
+
+
+def test_starter_policy_gives_an_automatic_run_8h(
+    manager: RunManager, store: Store, tmp_path: Path, clock: StepClock
+) -> None:
+    ws = _starter_workspace(store, tmp_path)
+    run = manager.auto_start(str(ws))
+    assert run is not None
+    assert run.deadline_duration == "8h"
+    for _ in range(31):  # busy for 7 h 45 m: still the same active run
+        clock.advance(minutes=15)
+        manager.note_activity(run.run_id)
+        manager.tick()
+    assert manager.get(run.run_id).state is RunState.ACTIVE
+
+
+def test_starter_run_past_8h_expires_and_is_never_replaced(
+    manager: RunManager, store: Store, tmp_path: Path, clock: StepClock
+) -> None:
+    ws = _starter_workspace(store, tmp_path)
+    run = manager.auto_start(str(ws))
+    assert run is not None
+    for _ in range(33):  # busy past 8 h
+        clock.advance(minutes=15)
+        manager.note_activity(run.run_id)
+        manager.tick()
+    expired = manager.auto_start(str(ws))
+    assert expired is not None
+    assert (expired.run_id, expired.state) == (run.run_id, RunState.EXPIRED)
+    assert expired.deadline_duration == "8h"  # not extended
 
 
 def manager_actor() -> Any:

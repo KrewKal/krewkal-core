@@ -36,6 +36,8 @@ PATTERN_PROBE = PROBE  # about 4 KiB, shell-like
 POLICY_REL_PATH = ".krewkal/policy.yml"
 
 #: Written by ``krewkal init``. No rules yet; every built-in that has a mode stays shadow.
+#: ``defaults.deadline`` is 8h, the ``limits.deadline`` maximum (ADR 0030 lets a person
+#: raise it within ``limits``). A policy with no ``defaults.deadline`` still gets 2h.
 STARTER_POLICY = """\
 # KrewKal starter policy. Edit, raise policy_version, then run 'krewkal policy apply'.
 # Rules start in shadow mode: they are recorded but do not block until you enforce them.
@@ -48,12 +50,15 @@ no_run: guide
 auto_run: true
 auto_run_idle: 30m
 
+# A run cannot be extended: when it reaches its deadline the workspace stays blocked
+# until a person runs 'krewkal run start'. The deadline is 8h, the most 'limits' allows,
+# so a working day is not cut short. Lower it here if you want shorter runs.
 defaults:
   scope:
     write: ["**"]
   freeze: false
   egress: []
-  deadline: 2h
+  deadline: 8h
 
 rules: []
 """
