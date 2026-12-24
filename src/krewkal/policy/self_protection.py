@@ -36,7 +36,7 @@ from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from krewkal.policy import shell
+from krewkal.policy import shell, shell_data
 
 SELF_PROTECTION = "builtin.self_protection"
 TEAM_INBOX = "builtin.team_inbox_write"
@@ -74,6 +74,7 @@ _SETTINGS_GLOBS = (
     ".kiro/agents/*",
 )
 _INBOX_GLOB = ".claude/teams/*/inboxes/*"
+_AGENT_SETTINGS_DIRS = (".claude", ".kiro", ".codex", ".cursor")
 
 # Fragments that mark a shell command as touching a protected location.
 _SHELL_PROTECTED = re.compile(
@@ -187,6 +188,23 @@ def protected_path(path: str, places: Places) -> bool:
     return path.endswith("/managed-settings.json") or path.endswith("/cursor/hooks.json")
 
 
+def agent_settings_file(path: str) -> bool:
+    """True for a file a connected agent tool may read settings or hooks from: anything
+    under a ``.claude``, ``.kiro``, ``.codex`` or ``.cursor`` directory, any
+    ``settings*.json``, managed settings, ``.claude.json`` and ``.mcp.json``. Wider than
+    :data:`_SETTINGS_GLOBS` on purpose: a file that is not protected but sits where a tool
+    looks for settings still may not name the hook-disabling key."""
+    parts = path.split("/")
+    if any(d in parts[:-1] for d in _AGENT_SETTINGS_DIRS):
+        return True
+    base = parts[-1]
+    if base in (".claude.json", ".mcp.json", "hooks.json") or base.endswith(
+        "managed-settings.json"
+    ):
+        return True
+    return base.startswith("settings") and base.endswith(".json")
+
+
 def inbox_path(path: str, places: Places) -> bool:
     """True for Claude Code team inbox files."""
     return _rel_matches(path, places.user_home, (_INBOX_GLOB,))
@@ -281,16 +299,23 @@ def _admin_name(words: list[str]) -> str | None:  # noqa: PLR0911
     return None
 
 
-def shell_forms(command: str) -> list[str]:
-    """The command as written plus the other forms the checks also read: variables
-    assigned in the same command expanded (``K=krewkal; $K resume``), empty quotes and
-    backslashes before letters removed (``kr''ewkal``, ``\\krewkal``), and base64 text
-    decoded where it is piped into ``base64 -d``. Reading more forms only adds denials."""
+def _written_forms(command: str) -> list[str]:
+    """The command, with assigned variables expanded, and with empty quotes and
+    backslashes before letters removed."""
     forms = [command]
     expanded = shell.expand_assignments(command)
     for form in (expanded, _BACKSLASH.sub("", _EMPTY_QUOTES.sub("", expanded))):
         if form not in forms:
             forms.append(form)
+    return forms
+
+
+def shell_forms(command: str) -> list[str]:
+    """The command as written plus the other forms the checks also read: variables
+    assigned in the same command expanded (``K=krewkal; $K resume``), empty quotes and
+    backslashes before letters removed (``kr''ewkal``, ``\\krewkal``), and base64 text
+    decoded where it is piped into ``base64 -d``. Reading more forms only adds denials."""
+    forms = _written_forms(command)
     for found in _B64_PIPE.finditer(command):
         payload = found.group(1) or found.group(2) or ""
         try:
@@ -306,23 +331,32 @@ def shell_forms(command: str) -> list[str]:
 def shell_violation(command: str, places: Places | None = None) -> str | None:
     """Why a shell command breaks self-protection, or ``None``. Every form in
     :func:`shell_forms` is checked."""
+    written = _written_forms(command)
     for form in shell_forms(command):
-        found = _form_violation(form, places)
+        # Base64 text decoded from the command is never viewed: it is read as written.
+        view = shell_data.code_view(form) if form in written else form
+        found = _form_violation(form, view, places)
         if found:
             return found
     return None
 
 
-def _form_violation(command: str, places: Places | None) -> str | None:
+def _form_violation(form: str, view: str, places: Places | None) -> str | None:
+    """Check one form. The hook-disabling key (X6) and a daemon stop beside a settings
+    path (X3) are looked for in the whole form; admin commands, protected writes and
+    reads of the home in its code view (ADR 0028), where text the shell only prints,
+    searches for or writes is replaced."""
+    command = form
     if _DISABLE_HOOKS.search(command):
         return "sets disableAllHooks"
-    name = admin_command(command)
-    if name:
-        return f"runs the admin command 'krewkal {name}'"
     if _SHELL_STOPS.search(command) and (
         "krewkald" in command or _SETTINGS_FRAGMENT.search(command)
     ):
         return "stops the daemon or edits tool settings in one call"
+    command = view
+    name = admin_command(command)
+    if name:
+        return f"runs the admin command 'krewkal {name}'"
     without_kill = _SHELL_KILL_FILE.sub(" ", command)
     without_sinks = _SINK_REDIRECT.sub(" ", without_kill)
     if _SHELL_PROTECTED.search(without_sinks) and _SHELL_WRITES.search(without_sinks):
@@ -364,12 +398,17 @@ def check(  # noqa: PLR0911
                 return SELF_PROTECTION, detail
         return None
     if tool_name in WRITE_TOOLS:
-        for target in write_targets(tool_input, cwd, places.user_home):
+        targets = write_targets(tool_input, cwd, places.user_home)
+        for target in targets:
             if protected_path(target, places):
                 return SELF_PROTECTION, "writes to a protected path"
             if inbox_path(target, places):
                 return TEAM_INBOX, "writes to a team inbox"
-        if any(_DISABLE_HOOKS.search(s) for s in _strings(dict(tool_input))):
+        # The hook-disabling key only matters in a file an agent tool reads its settings
+        # from (ADR 0028). Docs and notes that name it are allowed; a call with no target
+        # it can read is checked as before.
+        settings_target = not targets or any(agent_settings_file(t) for t in targets)
+        if settings_target and any(_DISABLE_HOOKS.search(s) for s in _strings(dict(tool_input))):
             return SELF_PROTECTION, "sets disableAllHooks"
     if tool_name == "file_read":
         for target in write_targets(tool_input, cwd, places.user_home):
