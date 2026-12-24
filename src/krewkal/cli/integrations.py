@@ -44,7 +44,7 @@ def add_parsers(sub: Any, common: argparse.ArgumentParser) -> None:
     ing.add_argument("records_path", nargs="?")
     ing.add_argument("--run-id")
 
-    judge = sub.add_parser("judge", help="manage judge profiles and the local decider")
+    judge = sub.add_parser("judge", help="manage judge profiles and the local decider (a preview)")
     judge_sub = judge.add_subparsers(dest="judge_command", metavar="<judge command>", required=True)
     judge_sub.add_parser("list", parents=[common], help="profiles and their state")
     add = judge_sub.add_parser("add", parents=[common], help="add a profile (needs presence)")

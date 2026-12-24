@@ -38,8 +38,13 @@ DESCRIPTION = (
 EPILOG = (
     "Built: init, connect, disconnect, uninstall, run, policy, approve, deny, board, "
     "verify, report, lookback, trial, statusline, notify, doctor, hook, mcp, box, judge. "
-    "Planned (docs/contracts/cli.md): "
-    "alerts, export, console, recorder. See docs/STATUS.md."
+    "Preview: box, judge and drift rules. "
+    "Planned, not built (docs/contracts/cli.md): "
+    "alerts, export, console, recorder. "
+    "A fresh install records; blocking needs enforce: every policy rule starts in shadow "
+    "until you enforce it (self-protection is always on). "
+    "Kiro CLI fails open if the hook times out or crashes; Codex is configuration only; "
+    "the Cursor agents window is not seen. See docs/STATUS.md."
 )
 
 EXIT_OK, EXIT_FAILED, EXIT_USAGE, EXIT_UNREACHABLE, EXIT_PRESENCE, EXIT_REFUSED = 0, 1, 2, 3, 4, 5

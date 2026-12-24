@@ -18,7 +18,7 @@ Where it installs from, first match wins:
 
 1. `SOURCE`, else `$KREWKAL_SOURCE`: a wheel or sdist file, an https URL of one, a directory, or any requirement uv understands. When `KREWKAL_SHA256` is set, a file is checked against it before anything is installed; an https URL is refused without it; plain http is refused.
 2. The release copy attached to a GitHub release: the wheel of that release from PyPI, checked against the SHA-256 stamped into the script. If PyPI does not have it yet, the release's git tag.
-3. The KrewKal git repository (`main`). The repository is private today, so this works only for people with access.
+3. The KrewKal git repository (`main`), which is public.
 
 A checksum mismatch always stops the install and never falls back to another source. Check the script itself against the release's `SHA256SUMS` (and `gh attestation verify install.sh --repo KrewKal/krewkal-core`) before running it. Dependencies come from PyPI and are not hash-pinned by the script.
 

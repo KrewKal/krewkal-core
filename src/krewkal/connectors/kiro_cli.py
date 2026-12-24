@@ -298,9 +298,9 @@ def doctor(env: Env, entry: dict[str, Any] | None) -> tuple[str, list[Check]]:
         Check(
             "fail-open",
             "warn",
-            "Kiro runs the tool when a hook exits 1, crashes or "
-            "times out; KrewKal denies with exit 2, but a killed shim lets calls "
-            "through",
+            "Kiro CLI fails open: it runs the tool when a hook exits 1, crashes or "
+            "times out; KrewKal denies with exit 2, but a killed or slow shim lets calls "
+            "through unchecked",
         )
     )
     checks.append(

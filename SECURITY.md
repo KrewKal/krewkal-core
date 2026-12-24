@@ -1,12 +1,15 @@
 # Security policy
 
-KrewKal is in development and has no released version. Reports about code in this repository are still welcome.
+KrewKal is in development and has no released version: nothing is published to PyPI yet. Reports about code in this repository are welcome now.
 
 ## Reporting a vulnerability
 
 Email **security@krewkal.dev**.
 
-> The security mailbox is not yet confirmed to receive mail. Confirming it, and publishing `security.txt`, are launch gates. While this repository is private, people with access should report to the maintainers directly and not in an issue.
+> The security mailbox is not yet confirmed to receive mail. Confirming it, and publishing `/.well-known/security.txt` on the project site, are launch gates. Until both are done, this note stays.
+
+Maintainer: **[FOUNDER: maintainer name]**, who reads the security mailbox.
+Other people with access to security mail: **[FOUNDER: name a second person, or write "none yet"]**.
 
 Please include:
 
@@ -45,3 +48,7 @@ If in doubt, ask us first at security@krewkal.dev.
 In scope: code in this repository, its install scripts and its release artefacts once they exist.
 
 Out of scope: the coding tools KrewKal connects to (report those to their vendors), and the known limits listed in the README and the trust-boundary document. A finding that shows a known limit is worse than documented is in scope.
+
+## Continuity
+
+If KrewKal stops being maintained, you are not stuck: the code is Apache-2.0, so you can fork it and keep building it; everything it stores stays on your machine (`~/.krewkal` and the workspace's `.krewkal/`), with no account and no hosted service to lose; and `krewkal uninstall` stops the daemon, removes the service and disconnects every tool it connected (`--keep-data` keeps the record).

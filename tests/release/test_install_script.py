@@ -144,6 +144,14 @@ def test_default_installs_from_git_main_and_prints_next_steps(world: World) -> N
     assert "to your PATH" in proc.stdout
 
 
+def test_next_steps_start_with_lookback(world: World) -> None:
+    proc = _sh(world, INSTALL)
+    assert proc.returncode == 0, proc.stderr
+    after = proc.stdout.split("Next steps:\n", 1)[1]
+    first_step = after.splitlines()[0].split()
+    assert first_step[:2] == ["krewkal", "lookback"]
+
+
 def test_local_wheel_without_checksum(world: World) -> None:
     wheel, _ = _wheel(world.root)
     proc = _sh(world, INSTALL, str(wheel))

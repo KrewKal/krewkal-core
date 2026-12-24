@@ -99,6 +99,37 @@ def test_no_banned_names() -> None:
     assert not bad, f"banned name in {bad}"
 
 
+#: Front-door documents that must match reality (launch plan P0-7).
+TRUTH_DOCS = ("README.md", "SECURITY.md", "docs/STATUS.md")
+#: Claims no evidence backs, or status that is no longer true. Matched case-insensitively.
+BANNED_PHRASES = ("private repo", "fewer repeated", "babysitting", "redo the work", "savings")
+#: The coverage gaps a reader must see on the README's first screen (lines 1-40).
+README_FIRST_SCREEN_LINES = 40
+COVERAGE_STATEMENTS = (
+    "A fresh install records; blocking needs enforce.",
+    "Kiro CLI fails open.",
+    "Codex is configuration only.",
+    "The Cursor agents window is not seen.",
+)
+
+
+def test_truth_docs_have_no_banned_phrases() -> None:
+    hits = [
+        f"{name}: {phrase!r}"
+        for name in TRUTH_DOCS
+        for phrase in BANNED_PHRASES
+        if phrase in (ROOT / name).read_text(encoding="utf-8").lower()
+    ]
+    assert not hits, f"banned phrase in {hits}"
+
+
+def test_readme_first_screen_states_the_coverage_gaps() -> None:
+    lines = (ROOT / "README.md").read_text(encoding="utf-8").splitlines()
+    first_screen = " ".join(line.strip() for line in lines[:README_FIRST_SCREEN_LINES])
+    missing = [s for s in COVERAGE_STATEMENTS if s not in first_screen]
+    assert not missing, f"README lines 1-{README_FIRST_SCREEN_LINES} lack {missing}"
+
+
 def test_no_clean_room_identifiers() -> None:
     bad = [
         p.relative_to(ROOT).as_posix()
