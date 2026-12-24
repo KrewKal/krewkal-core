@@ -27,6 +27,9 @@ def test_help_marks_planned_and_preview_commands(capsys: pytest.CaptureFixture[s
     assert "Preview: box, judge and drift rules." in out
     assert "Strands Box (a preview)" in out
     assert "local decider (a preview)" in out
+    # A fresh install still blocks attacks on KrewKal itself; never claim "records only".
+    assert "records only" not in out
+    assert "self-protection is always on" in out
     assert "Kiro CLI fails open" in out
     for planned in ("alerts", "export", "console", "recorder"):
         assert main([planned]) == 2  # not a command: the parser refuses it

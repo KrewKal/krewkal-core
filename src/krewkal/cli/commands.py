@@ -41,7 +41,8 @@ EPILOG = (
     "Preview: box, judge and drift rules. "
     "Planned, not built (docs/contracts/cli.md): "
     "alerts, export, console, recorder. "
-    "A fresh install records only: every rule starts in shadow until you enforce it. "
+    "A fresh install records; blocking needs enforce: every policy rule starts in shadow "
+    "until you enforce it (self-protection is always on). "
     "Kiro CLI fails open if the hook times out or crashes; Codex is configuration only; "
     "the Cursor agents window is not seen. See docs/STATUS.md."
 )

@@ -64,7 +64,7 @@ What these do not show: no real OS presence prompt (Touch ID, password dialog, p
 
 The README states these on its first screen; `krewkal doctor` repeats the Kiro CLI one.
 
-- A fresh install records only: `init` writes every rule in shadow mode, and a rule blocks once it is enforced (`trial enforce` or `policy apply`). Self-protection is always on.
+- A fresh install records; blocking needs enforce: `init` writes every rule in shadow mode, and a rule blocks once it is enforced (`trial enforce` or `policy apply`). Self-protection is always on.
 - Kiro CLI fails open: Kiro runs the tool call when the hook exits 1, crashes or times out.
 - Codex is configuration only: `connect` writes its hook settings; no live Codex run is shown.
 - The Cursor agents window is not seen; only the Cursor CLI is hooked and live-tested.
