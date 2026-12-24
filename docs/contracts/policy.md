@@ -25,7 +25,7 @@ YAML 1.2 subset, parsed with a safe loader (no tags, anchors or aliases), at mos
 | `no_run` | policy-hook behaviour for a session with no run here: `proceed`, `guide` (proceed with a note) or `deny` | `guide` |
 | `auto_run` | open a run automatically, with no presence prompt, when an agent session starts here and no run governs the workspace; the run uses `defaults` exactly ([ADR 0030](../adr/0030-automatic-runs.md)). Set with `krewkal run auto on\|off` or by editing and applying | `true`, except under `no_run: deny`, where `false`. The starter policy writes `true` |
 | `auto_run_idle` | the daemon ends an automatic run when no agent has called in for this long; 1m to 24h | `30m` |
-| `defaults` | `scope`, `freeze`, `egress`, `caps`, `deadline` used when the task file does not set them | `scope.write: ["**"]`, `scope.scratch: []`, `freeze: false`, `egress: []`, caps in section 2.1, `deadline: 2h` |
+| `defaults` | `scope`, `freeze`, `egress`, `caps`, `deadline` used when the task file does not set them | `scope.write: ["**"]`, `scope.scratch: []`, `freeze: false`, `egress: []`, caps in section 2.1, `deadline: 2h`. The starter policy writes `deadline: 8h` |
 | `limits` | maxima for `caps` and `deadline`; task values above them are lowered | caps in section 2.1, `deadline: 8h` |
 | `egress.permitted` | upper bound for task-file egress lists | `[]` |
 | `board.max_body_chars` | lower the post body limit | `4000` |

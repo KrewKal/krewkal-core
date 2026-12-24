@@ -113,7 +113,7 @@ Waiting for your approval in the system prompt...
 Run:       run_01MACN6BH466J5JZV34WHWD9B1
 State:     active (started)
 Task:      Prepare the release notes (sha256:7a07bd5e...)
-Deadline:  2h (until 2026-12-21T17:58:15.076Z), cannot be extended
+Deadline:  8h (until 2026-12-21T23:58:15.076Z), cannot be extended
 Caps:      8 agents, 300 posts per agent, 3000 tool calls per agent
 Started run_01MACN6BH466J5JZV34WHWD9B1.
 ```

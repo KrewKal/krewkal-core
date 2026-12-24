@@ -84,7 +84,7 @@ Create a function that checks whether a string is a valid email address.
 | `egress` | list of host patterns | hosts agents may reach through hooked network tools and recognised commands | `policy.defaults.egress` (default empty: no egress) |
 | `channels` | subset of `board`, `claude_send_message` | sanctioned agent-to-agent channels; `board` is always allowed | `["board"]` |
 | `caps` | object | run limits ([run.md](run.md)) | `policy.defaults.caps` |
-| `deadline` | `<n>m` or `<n>h` | run length from start | `policy.defaults.deadline` (default `2h`) |
+| `deadline` | `<n>m` or `<n>h` | run length from start | `policy.defaults.deadline` (default `2h`; the starter policy sets `8h`) |
 
 ### 2.1 The task file can only tighten the policy
 

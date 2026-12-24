@@ -12,7 +12,7 @@ defaults:
   caps:
     max_agents: 6
     max_posts_per_agent: 200
-  deadline: 2h
+  deadline: 8h
 
 limits:
   caps:

@@ -9,13 +9,22 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterator
+from datetime import timedelta
 from typing import Any
 
 import pytest
 
 from krewkal.core.daemon import Daemon
 from krewkal.policy.policy_file import POLICY_REL_PATH, STARTER_POLICY
-from tests.presence.presence_helpers import Env, client, dispatch, make_daemon, run_cli, serving
+from tests.presence.presence_helpers import (
+    Env,
+    StepClock,
+    client,
+    dispatch,
+    make_daemon,
+    run_cli,
+    serving,
+)
 
 GITHUB_TOKEN = "ghp_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"
 
@@ -186,3 +195,44 @@ def test_run_auto_refuses_a_policy_file_with_unapplied_changes(daemon: Daemon, e
     assert result.returncode != 0
     assert "not applied" in result.stdout + result.stderr
     assert "auto_run: true" in path.read_text()
+
+
+# -- starter deadline (P0-4 step 1) -------------------------------------------------------
+
+
+def _work(daemon: Daemon, env: Env, clock: StepClock, minutes: int, every: int = 2) -> list[str]:
+    """An agent call every ``every`` minutes for ``minutes``; returns the outcomes."""
+    outcomes: list[str] = []
+    for _ in range(minutes // every):
+        clock.advance(timedelta(minutes=every))
+        daemon.runs.tick()
+        outcomes.append(_decide(daemon, env, _shell(env))["outcome"])
+    return outcomes
+
+
+def test_starter_workspace_is_not_blocked_after_3h_of_work(env: Env) -> None:
+    clock = StepClock()
+    with serving(make_daemon(env, clock), env.workspace) as daemon:
+        _context(daemon, env)
+        run = _status(daemon, env)
+        assert run["deadline"]["duration"] == "8h"
+        outcomes = _work(daemon, env, clock, 180)
+        assert len(outcomes) == 90
+        assert set(outcomes) == {"proceed"}
+        after = _status(daemon, env)
+        assert (after["run_id"], after["state"]) == (run["run_id"], "active")
+
+
+def test_starter_deadline_still_ends_the_run_and_cannot_be_dodged(env: Env) -> None:
+    clock = StepClock()
+    with serving(make_daemon(env, clock), env.workspace) as daemon:
+        _context(daemon, env)
+        run = _status(daemon, env)
+        outcomes = _work(daemon, env, clock, 8 * 60 + 10, every=10)
+        assert outcomes[-1] == "deny"
+        after = _status(daemon, env)
+        assert (after["run_id"], after["state"]) == (run["run_id"], "expired")
+        # A new session does not open a fresh run in place of the expired one.
+        _context(daemon, env, session_id="s2")
+        assert _status(daemon, env)["run_id"] == run["run_id"]
+        assert _decide(daemon, env, _shell(env, session_id="s2"))["outcome"] == "deny"
