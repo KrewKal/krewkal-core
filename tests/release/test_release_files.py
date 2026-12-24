@@ -60,7 +60,7 @@ def test_only_the_signing_and_upload_jobs_get_an_oidc_token() -> None:
     with_oidc = {
         name for name, job in jobs.items() if job.get("permissions", {}).get("id-token") == "write"
     }
-    assert with_oidc == {"attest", "pypi"}
+    assert with_oidc == {"attest", "pypi", "testpypi"}
     assert jobs["attest"]["permissions"]["attestations"] == "write"
     writers = {
         name for name, job in jobs.items() if job.get("permissions", {}).get("contents") == "write"
@@ -77,6 +77,63 @@ def test_pypi_upload_waits_for_the_protected_environment() -> None:
     assert any(s.startswith("pypa/gh-action-pypi-publish@") for s in steps)
     # Trusted publishing: no stored token anywhere in the workflow.
     assert "secrets." not in RELEASE.read_text()
+
+
+def test_testpypi_dry_run_is_manual_and_uses_its_own_environment() -> None:
+    triggers = _release()[True]
+    testpypi_input = triggers["workflow_dispatch"]["inputs"]["testpypi"]
+    assert testpypi_input["type"] == "boolean"
+    assert testpypi_input["default"] is False
+    job = _jobs()["testpypi"]
+    assert job["needs"] == "build"
+    assert "github.event_name == 'workflow_dispatch'" in job["if"]
+    assert "inputs.testpypi" in job["if"]
+    assert "github.repository == 'KrewKal/krewkal-core'" in job["if"]
+    assert job["environment"]["name"] == "testpypi"
+    assert job["permissions"] == {"id-token": "write"}
+    action = "pypa/gh-action-pypi-publish@"
+    publish = [s for s in job["steps"] if s.get("uses", "").startswith(action)]
+    assert len(publish) == 1
+    assert publish[0]["with"]["repository-url"] == "https://test.pypi.org/legacy/"
+    run = "\n".join(s.get("run", "") for s in job["steps"])
+    # The uploaded wheel is downloaded back and must match the build byte for byte.
+    assert "release-assets/SHA256SUMS" in run
+    assert "krewkal lookback --demo" in run
+
+
+def test_real_pypi_upload_never_points_at_testpypi() -> None:
+    pypi = _jobs()["pypi"]
+    for step in pypi["steps"]:
+        assert "repository-url" not in step.get("with", {})
+
+
+def test_testpypi_builds_a_unique_dev_version_only_on_manual_runs() -> None:
+    build = _jobs()["build"]
+    step = next(s for s in build["steps"] if s.get("id") == "version")
+    assert '[ "$EVENT" = "workflow_dispatch" ] && [ "$TESTPYPI" = "true" ]' in step["run"]
+    assert ".dev${RUN_NUMBER}" in step["run"]
+    assert step["env"]["RUN_NUMBER"] == "${{ github.run_number }}"
+
+
+def test_presence_helper_hook_point_is_marked() -> None:
+    text = RELEASE.read_text()
+    assert "HOOK POINT: presence helper" in text
+    names = [s.get("name", "") for s in _jobs()["build"]["steps"]]
+    assert any(n.startswith("Presence helper: hook point") for n in names)
+
+
+def test_build_smoke_runs_lookback_from_the_wheel() -> None:
+    assert '"$RUNNER_TEMP/smoke/bin/krewkal" lookback --demo' in RELEASE.read_text()
+
+
+def test_readme_install_lines_match_the_pypi_package() -> None:
+    readme = (ROOT / "README.md").read_text()
+    assert "uvx krewkal lookback" in readme
+    assert "uv tool install krewkal" in readme
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
+    # `uvx krewkal` needs the package and its command to share the name.
+    assert project["name"] == "krewkal"
+    assert "krewkal" in project["scripts"]
 
 
 def test_github_release_is_a_draft_with_checksums_and_attestation() -> None:

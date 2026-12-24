@@ -28,3 +28,12 @@ KrewKal had an install script that installed from the private git repository and
 - Nothing is published by merging this. A release needs the founder to: set up the PyPI trusted publisher and the `pypi` environment, make the repository public (GitHub attestations need a public repository on this plan), push a tag, approve the upload, and publish the draft.
 - Dependencies installed by the script or by `uv tool install krewkal` are resolved from PyPI and are not hash-pinned; only the KrewKal wheel is. The SBOM records what the build resolved.
 - The release workflow cannot run in pull-request CI. Its structure is checked by `tests/release/test_release_files.py`, the install and stamp scripts by `tests/release/test_install_script.py`; the workflow itself first runs for real on the first tag (or a manual dry run).
+
+## Note, 2026-12-24: TestPyPI dry run
+
+Approved by the founder, 2026-12-24.
+
+- A manual run (`workflow_dispatch`) with the `testpypi` input set adds a `testpypi` job: trusted publishing to TestPyPI in its own `testpypi` GitHub environment, then the wheel is downloaded back, checked against the build's `SHA256SUMS` and run (`krewkal --version`, `krewkal lookback --demo`). For that run only, the build gives the runner's copy of `__init__.py` a unique `X.Y.Z.devN` version (N is the workflow run number), because TestPyPI rejects a file name it has seen. Nothing is committed and nothing reaches PyPI.
+- Only `attest`, `pypi` and `testpypi` get an OIDC token. The PyPI upload is still on `v*` tags only, held by the `pypi` environment's required reviewer.
+- The `build` job carries a marked hook point for a prebuilt macOS presence helper: when that work lands, the helper is built and its SHA-256 pinned before `uv build`, and the binary joins the release assets so `SHA256SUMS`, the SBOM and the attestation cover it. Until then the helper is compiled with `swiftc` at install time.
+- The founder's added setup (TestPyPI account, pending publisher, `testpypi` environment) is in [release.md](../release.md).

@@ -7,12 +7,20 @@ name: Release
 # release is a separate manual step. docs/release.md has the steps.
 #
 # Run it by hand (workflow_dispatch) for a dry run: build, SBOM and checksums only, kept
-# as a workflow artifact. Nothing is attested, released or uploaded.
+# as a workflow artifact. Nothing is attested, released or uploaded to PyPI. Tick
+# "testpypi" on a manual run to also upload a throwaway X.Y.Z.devN build to TestPyPI
+# (trusted publishing, `testpypi` environment), download it back, check its SHA-256
+# and run it.
 
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      testpypi:
+        description: "Also upload a .devN build to TestPyPI (dry run of the PyPI upload)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -44,12 +52,24 @@ jobs:
         env:
           REF_TYPE: ${{ github.ref_type }}
           REF_NAME: ${{ github.ref_name }}
+          EVENT: ${{ github.event_name }}
+          TESTPYPI: ${{ inputs.testpypi }}
+          RUN_NUMBER: ${{ github.run_number }}
         run: |
           version="$(uv run --no-project python -c 'import re,pathlib; print(re.search(r"^__version__ = \"([^\"]+)\"$", pathlib.Path("src/krewkal/__init__.py").read_text(), re.M).group(1))')"
           echo "version: $version"
           if [ "$REF_TYPE" = "tag" ] && [ "$REF_NAME" != "v$version" ]; then
             echo "::error::tag $REF_NAME does not match src/krewkal/__init__.py version $version"
             exit 1
+          fi
+          # TestPyPI never accepts the same file name twice, so a TestPyPI dry run builds
+          # a unique X.Y.Z.devN (N = this workflow's run number). Only this runner's copy
+          # of __init__.py changes; nothing is committed.
+          if [ "$EVENT" = "workflow_dispatch" ] && [ "$TESTPYPI" = "true" ]; then
+            version="${version%%.dev*}.dev${RUN_NUMBER}"
+            sed -i "s/^__version__ = \".*\"$/__version__ = \"${version}\"/" src/krewkal/__init__.py
+            grep -Fx "__version__ = \"${version}\"" src/krewkal/__init__.py
+            echo "TestPyPI dry-run version: $version"
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Test
@@ -58,6 +78,16 @@ jobs:
           uv run pytest -q -p no:cacheprovider --no-cov
       - name: Build wheel and sdist
         run: uv build --out-dir dist
+      # ---- HOOK POINT: presence helper -------------------------------------------------
+      # The macOS presence helper (src/krewkal/core/presence/macos/krewkal_presence.swift)
+      # is compiled with swiftc on the user's machine; no prebuilt helper ships yet. When
+      # the presence-release work is on main, build the helper here (a macOS job that this
+      # one needs), pin its SHA-256 into the package before `uv build`, and copy the binary
+      # into release-assets/ so SHA256SUMS, the SBOM and the attestation cover it.
+      # tests/release/test_release_files.py checks that this marker stays until then.
+      - name: "Presence helper: hook point (nothing prebuilt yet)"
+        run: echo "No prebuilt presence helper in this release; it is compiled at install time on macOS."
+      # -----------------------------------------------------------------------------------
       - name: Check metadata and readme rendering
         run: uvx --from "twine==${TWINE_VERSION}" twine check --strict dist/*
       - name: Install the wheel into a clean environment
@@ -67,6 +97,8 @@ jobs:
           uv venv --python 3.12 "$RUNNER_TEMP/smoke"
           VIRTUAL_ENV="$RUNNER_TEMP/smoke" uv pip install "dist/krewkal-${VERSION}-py3-none-any.whl"
           "$RUNNER_TEMP/smoke/bin/krewkal" --version | grep -Fx "krewkal ${VERSION}"
+          mkdir -p "$RUNNER_TEMP/smoke-home"
+          HOME="$RUNNER_TEMP/smoke-home" "$RUNNER_TEMP/smoke/bin/krewkal" lookback --demo
       - name: CycloneDX SBOM of the installed wheel and its dependencies
         env:
           VERSION: ${{ steps.version.outputs.version }}
@@ -189,3 +221,53 @@ jobs:
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
         with:
           packages-dir: dist/
+
+  testpypi:
+    name: TestPyPI dry run (manual runs only)
+    needs: build
+    if: >-
+      github.repository == 'KrewKal/krewkal-core' &&
+      github.event_name == 'workflow_dispatch' && inputs.testpypi
+    runs-on: ubuntu-latest
+    environment:
+      name: testpypi
+      url: https://test.pypi.org/project/krewkal/${{ needs.build.outputs.version }}/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-assets
+          path: release-assets
+      - name: Keep only the wheel and sdist
+        run: |
+          mkdir dist
+          cd release-assets && sha256sum --check --strict --ignore-missing SHA256SUMS
+          cp ./*.whl ./*.tar.gz ../dist/
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          repository-url: https://test.pypi.org/legacy/
+          packages-dir: dist/
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+      - name: Download the wheel back from TestPyPI, check it and run it
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          wheel="krewkal-${VERSION}-py3-none-any.whl"
+          want="$(grep -F "  ${wheel}" release-assets/SHA256SUMS | cut -d ' ' -f 1)"
+          url=""
+          for _ in $(seq 1 20); do
+            url="$(curl -fsSL "https://test.pypi.org/pypi/krewkal/${VERSION}/json" 2>/dev/null \
+              | jq -r --arg f "$wheel" '.urls[] | select(.filename == $f) | .url' || true)"
+            [ -n "$url" ] && break
+            sleep 15
+          done
+          [ -n "$url" ] || { echo "::error::$wheel did not appear on TestPyPI"; exit 1; }
+          mkdir back && curl -fsSL --proto '=https' -o "back/$wheel" "$url"
+          got="$(sha256sum "back/$wheel" | cut -d ' ' -f 1)"
+          [ "$got" = "$want" ] || { echo "::error::TestPyPI wheel $got != built $want"; exit 1; }
+          echo "TestPyPI wheel matches the build: $got"
+          uvx --python 3.12 --from "back/$wheel" krewkal --version | grep -Fx "krewkal ${VERSION}"
+          uvx --python 3.12 --from "back/$wheel" krewkal lookback --demo
