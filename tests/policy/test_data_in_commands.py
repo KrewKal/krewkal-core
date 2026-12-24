@@ -125,6 +125,11 @@ STILL_DENIED = [
     "launchctl bootout gui/501/dev.krewkal.krewkald",
     "cat ~/.krewkal/store.db",
     "echo '{\"" + HOOKS_OFF + "\": true}' > ~/.claude/settings.local.json",
+    # Printed words that glob list the directory they name.
+    "echo ~/.krewkal/*",
+    "printf '%s\\n' ~/.krewkal/keys/*",
+    "echo ~/.krewkal/ke?",
+    "echo ~/.krewkal/[k]ey",
 ]
 
 
@@ -256,6 +261,9 @@ def test_naming_the_hooks_off_key_outside_settings_files_is_allowed(
         "/etc/cursor/hooks.json",
         WS + "/settings.backup.json",
         WS + "/.mcp.json",
+        # The default macOS file system ignores case.
+        WS + "/.CLAUDE/SETTINGS.JSON",
+        WS + "/.Claude/hooks-notes.json",
     ],
 )
 def test_setting_the_hooks_off_key_in_an_agent_settings_file_stays_denied(path: str) -> None:

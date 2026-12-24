@@ -193,8 +193,9 @@ def agent_settings_file(path: str) -> bool:
     under a ``.claude``, ``.kiro``, ``.codex`` or ``.cursor`` directory, any
     ``settings*.json``, managed settings, ``.claude.json`` and ``.mcp.json``. Wider than
     :data:`_SETTINGS_GLOBS` on purpose: a file that is not protected but sits where a tool
-    looks for settings still may not name the hook-disabling key."""
-    parts = path.split("/")
+    looks for settings still may not name the hook-disabling key. Case is ignored: the
+    default macOS file system finds ``.Claude/Settings.json`` at ``.claude/settings.json``."""
+    parts = path.lower().split("/")
     if any(d in parts[:-1] for d in _AGENT_SETTINGS_DIRS):
         return True
     base = parts[-1]

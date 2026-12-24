@@ -18,10 +18,10 @@ checks see what would run. Data is:
 
 Command substitutions inside data are read the same way, so ``echo "$(krewkal ...)"`` is
 still seen. A parameter expansion inside printed or written text (``echo $KREWKAL_HOME``)
-only prints its value and is dropped with the text, unless the word also holds a glob
-character, which could list a directory. In search patterns parameter expansions stay
-visible. Redirect targets, file operands and every other word stay as written, so a write
-to a protected path is still seen.
+only prints its value and is dropped with the text. A printed word that holds a glob
+character could list a directory (``echo ~/.krewkal/*``), so it stays as written. In
+search patterns parameter expansions stay visible. Redirect targets, file operands and
+every other word stay as written, so a write to a protected path is still seen.
 
 The view changes nothing unless the reader understands the whole command and every simple
 command in it, nested ones included, is on a short list of commands that never execute
@@ -153,6 +153,8 @@ _NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*|[0-9@*#?$!-]")
 _BRACED = re.compile(r"\$\{[A-Za-z_][A-Za-z0-9_]*\}")
 _ASSIGN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*\+?=")
 _WORD_END = frozenset(" \t\n;&|()<>")
+# Quoted text and escaped characters, which never glob.
+_QUOTED = re.compile(r"'[^']*'|\"(?:\\.|[^\"\\])*\"|\\.", re.DOTALL)
 
 
 class _UnsureError(Exception):
@@ -690,10 +692,12 @@ def _view_simple(cmd: _Simple, plans: dict[int, _Plan]) -> str:
             if id(part) in plan.pattern_words:
                 out.append(_data(part.substs, part.params, plans))
             elif id(part) in plan.data_words:
-                # A parameter in printed text only prints its value, unless the word can
-                # glob, which could list a directory.
-                globs = any(ch in part.raw for ch in "*?[")
-                out.append(_data(part.substs, part.params if globs else [], plans))
+                # A parameter in printed text only prints its value. A word that can glob
+                # could list a directory, so it stays as written.
+                if _can_glob(part.raw):
+                    out.append(part.raw)
+                else:
+                    out.append(_data(part.substs, [], plans))
             else:
                 out.append(part.raw)
             continue
@@ -710,6 +714,11 @@ def _view_simple(cmd: _Simple, plans: dict[int, _Plan]) -> str:
     if tail:
         text += "\n" + "".join(tail)
     return text
+
+
+def _can_glob(raw: str) -> bool:
+    """True when a word as written holds a glob character outside quotes."""
+    return any(ch in _QUOTED.sub("", raw) for ch in "*?[")
 
 
 def _data(substs: list[_Seq], params: list[str], plans: dict[int, _Plan]) -> str:
