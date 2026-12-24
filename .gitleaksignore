@@ -6,3 +6,12 @@
 # from the p2/box-judges merge. Same scope: one commit, file, rule and line each.
 8e0f7b6bd64798b63ad9eed0afb33d2717579e75:tests/judge/test_judge_handlers.py:generic-api-key:108
 8e0f7b6bd64798b63ad9eed0afb33d2717579e75:tests/judge/test_adapters_service.py:generic-api-key:36
+# Made-up credentials in the lookback test data, from p0/lookback-accuracy. CI fetches
+# every branch, so these commits are scanned on every PR until they reach main.
+# - test_lookback.py:707 checks that a made-up AKIA id holding a run of X is still a key id.
+# - heldout/calls.json:97 and :207 are a fake GitHub token (its checksum does not match)
+#   and a fake Slack bot token in the held-out "secret in output" cases.
+# Same scope as above: one commit, file, rule and line each.
+835ed59b48faa2aa7879f61c21ffb6ae23481ada:tests/lookback/test_lookback.py:aws-access-token:707
+28f4b96372e336681aa312164cc94fc2bd0121d4:tests/lookback/heldout/calls.json:github-pat:97
+28f4b96372e336681aa312164cc94fc2bd0121d4:tests/lookback/heldout/calls.json:slack-bot-token:207
