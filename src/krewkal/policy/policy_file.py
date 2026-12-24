@@ -18,12 +18,14 @@ file during a run.
 from __future__ import annotations
 
 import hashlib
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import yaml
 
+from krewkal.core.ids import duration_minutes
 from krewkal.core.schemas import problems
 from krewkal.policy.safe_regex import APPLY_BUDGET_S, PROBE, check_pattern
 from krewkal.recorder.canonical import canonical
@@ -40,6 +42,11 @@ STARTER_POLICY = """\
 schema: krewkal.policy/1
 policy_version: 1
 no_run: guide
+# Agents that start work here open a run on their own, with the defaults below; the
+# daemon ends it after 30 minutes with no agent activity. Set auto_run: false to need
+# 'krewkal run start' (or use 'krewkal run auto off').
+auto_run: true
+auto_run_idle: 30m
 
 defaults:
   scope:
@@ -143,6 +150,9 @@ def parse_policy(raw: bytes) -> LoadedPolicy:
     if found:
         raise PolicyError(found)
     found = compile_patterns(doc)
+    idle = doc.get("auto_run_idle")
+    if isinstance(idle, str) and not 1 <= duration_minutes(idle) <= 24 * 60:
+        found.append("auto_run_idle must be from 1m to 24h")
     if found:
         raise PolicyError(found)
     return LoadedPolicy(
@@ -161,6 +171,22 @@ def read_policy(workspace_root: Path) -> LoadedPolicy:
     except OSError as exc:
         raise PolicyError([f"cannot read {POLICY_REL_PATH}: {type(exc).__name__}"]) from exc
     return parse_policy(raw)
+
+
+def set_top_level(text: str, key: str, value: str) -> str:
+    """Policy text with the top-level ``key`` set to the YAML scalar ``value``.
+
+    Replaces the first ``key:`` line that starts at column 0, else adds one after the
+    ``policy_version`` line (else at the end). Used by ``krewkal run auto`` (ADR 0030);
+    the caller parses the result before writing it.
+    """
+    line = re.compile(rf"^{re.escape(key)}:[^\n]*$", re.MULTILINE)
+    if line.search(text):
+        return line.sub(lambda _m: f"{key}: {value}", text, count=1)
+    anchor = re.compile(r"^policy_version:[^\n]*\n", re.MULTILINE).search(text)
+    if anchor is None:
+        return text + ("" if text.endswith("\n") or not text else "\n") + f"{key}: {value}\n"
+    return text[: anchor.end()] + f"{key}: {value}\n" + text[anchor.end() :]
 
 
 def rule_summary(doc: dict[str, Any]) -> str:

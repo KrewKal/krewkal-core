@@ -42,6 +42,7 @@ REASON_WORDS = {
     "high_severity_detection": "by a high-severity detection",
     "heartbeat_gap": "after KrewKal lost contact",
     "person_pause": "by you",
+    "idle": "when its agents went idle",
 }
 
 

@@ -224,6 +224,12 @@ def _add_policy_and_run_parsers(
         cmd.add_argument("run_id", nargs="?")
         if name == "pause":
             cmd.add_argument("--reason")
+    auto = run_sub.add_parser(
+        "auto",
+        parents=[common],
+        help="show automatic runs for this workspace, or turn them on or off (needs presence)",
+    )
+    auto.add_argument("state", nargs="?", choices=("on", "off"))
     kill = run_sub.add_parser(
         "kill", parents=[common], help="kill a run; works with the daemon down"
     )
@@ -292,10 +298,17 @@ def describe_run(run: dict[str, Any]) -> str:
     """Human summary of a run object."""
     caps = run.get("caps", {})
     counters = run.get("counters", {})
+    started = run.get("started_by", {})
+    auto = isinstance(started, dict) and started.get("via") == "auto"
     return "\n".join(
         [
             f"Run:       {run['run_id']}",
             f"State:     {run['state']} ({run['state_reason']})",
+            *(
+                ["Started:   automatically by KrewKal (auto_run); ends when agents go idle"]
+                if auto
+                else []
+            ),
             f"Task:      {run['task']['title']} ({run['task']['sha256'][:15]}...)",
             f"Workspace: {run['workspace']['root']}",
             f"Deadline:  {run['deadline']['duration']} (until {run['deadline']['at']}), "
@@ -322,6 +335,8 @@ def cmd_run(args: argparse.Namespace, home: KrewkalHome, out: Out) -> int:
         return cmd_kill(args, home, out)
     if sub == "start":
         return cmd_run_start(args, home, out)
+    if sub == "auto":
+        return cmd_run_auto(args, home, out)
     if sub == "status":
         run = call(home, "run.status", _target(args))
         out.result(run, describe_run(run))
@@ -411,6 +426,80 @@ def cmd_run_start(args: argparse.Namespace, home: KrewkalHome, out: Out) -> int:
         out.stderr.write("Waiting for your approval in the system prompt...\n")
     run = call(home, "run.start", {"workspace": workspace, "task_path": task_path}, presence=True)
     out.result(run, describe_run(run) + f"\nStarted {run['run_id']}.")
+    return EXIT_OK
+
+
+def cmd_run_auto(args: argparse.Namespace, home: KrewkalHome, out: Out) -> int:
+    """``krewkal run auto [on|off]`` (cli.md section 2, ADR 0030).
+
+    Without an argument, shows whether agents open runs on their own here. ``on`` and
+    ``off`` set ``auto_run`` in ``.krewkal/policy.yml``, raise ``policy_version`` and apply
+    the policy, which needs presence like any policy change. A policy file with changes
+    that are not applied is refused, so the prompt shows only this change.
+    """
+    from krewkal.policy.policy_file import (  # noqa: PLC0415
+        POLICY_REL_PATH,
+        PolicyError,
+        parse_policy,
+        set_top_level,
+    )
+
+    workspace = os.path.realpath(os.getcwd())
+    status = call(home, "policy.status", {"workspace": workspace})
+    if not status.get("approved"):
+        out.error(
+            "policy_unapproved",
+            "no applied policy for this workspace; run 'krewkal init' first",
+        )
+        return EXIT_FAILED
+    enabled = bool(status.get("auto_run", True))
+    idle = str(status.get("auto_run_idle", "30m"))
+    if args.state is None:
+        text = (
+            f"Automatic runs: on. Agents that start work here open a run with the policy "
+            f"defaults; KrewKal ends it after {idle} with no agent activity."
+            if enabled
+            else "Automatic runs: off. Start runs with 'krewkal run start'."
+        )
+        out.result({"workspace": workspace, "auto_run": enabled, "auto_run_idle": idle}, text)
+        return EXIT_OK
+    want = args.state == "on"
+    if want == enabled:
+        out.result(
+            {"workspace": workspace, "auto_run": enabled, "changed": False},
+            f"Automatic runs are already {args.state}.",
+        )
+        return EXIT_OK
+    if not status.get("file_matches_approved"):
+        out.error(
+            "invalid_params",
+            f"{POLICY_REL_PATH} has changes that are not applied; apply or undo them first "
+            "('krewkal policy diff')",
+        )
+        return EXIT_FAILED
+    path = Path(workspace) / POLICY_REL_PATH
+    original = path.read_text(encoding="utf-8")
+    version = int(status.get("policy_version", 0)) + 1
+    changed = set_top_level(original, "auto_run", "true" if want else "false")
+    changed = set_top_level(changed, "policy_version", str(version))
+    try:
+        parse_policy(changed.encode("utf-8"))
+    except PolicyError as exc:
+        out.error("invalid_params", "; ".join(exc.problems))
+        return EXIT_FAILED
+    atomic_write(path, changed, mode=0o644)
+    if not (out.as_json or out.quiet):
+        out.stderr.write("Waiting for your approval in the system prompt...\n")
+    try:
+        result = call(home, "policy.apply", {"workspace": workspace}, presence=True)
+    except BaseException:
+        atomic_write(path, original, mode=0o644)
+        raise
+    out.result(
+        {**result, "auto_run": want, "changed": True},
+        f"Automatic runs are now {args.state} (policy version {result['policy_version']}). "
+        "A run that is live keeps going until it ends.",
+    )
     return EXIT_OK
 
 

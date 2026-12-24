@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from krewkal.board.run_limits import resolve_limits
-from krewkal.cli import default_task
+from krewkal.core import default_task
 from krewkal.core.task_loader import DefaultTaskLoader
 from krewkal.policy.policy_file import STARTER_POLICY, parse_policy
 from tests.presence.presence_helpers import Env, make_daemon, run_cli, serving

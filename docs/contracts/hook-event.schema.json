@@ -35,7 +35,8 @@
     "model": {"type": "string", "maxLength": 128},
     "received_at": {"$ref": "common.schema.json#/$defs/timestamp"},
     "raw_sha256": {"description": "SHA-256 of the raw stdin payload, for the recorder.", "$ref": "common.schema.json#/$defs/sha256"},
-    "truncated": {"type": "boolean"}
+    "truncated": {"type": "boolean"},
+    "prompt": {"description": "user_prompt only: the start of the person's prompt, so the first prompt of an automatic run can give its one-line task (ADR 0030). Sent to the daemon only; never recorded.", "type": "string", "maxLength": 2000}
   },
   "allOf": [
     {

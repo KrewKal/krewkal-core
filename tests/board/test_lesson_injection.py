@@ -67,7 +67,10 @@ def _injections(board: Board) -> list[dict[str, Any]]:
 
 
 def test_no_run_and_no_lessons_inject_nothing(board: Board) -> None:
-    assert _context(board) == ""
+    # With no run the session opens an automatic one (ADR 0030); still no lessons.
+    first = _context(board)
+    assert "automatically" in first
+    assert "<krewkal_lesson" not in first
     board.start()
     text = _context(board)
     assert "is active" in text

@@ -4,6 +4,16 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## Unreleased
 
+### Changed (founder-approved, ADR 0030): automatic runs
+
+- After `krewkal init`, agents no longer need `krewkal run start`. The first agent session in a workspace whose policy has `auto_run` on opens a run itself, with no presence prompt (SessionStart, a prompt, or the first tool call for tools without a session hook). It gets exactly the policy defaults (a default task with no front matter, `.krewkal/tasks/auto-<hash>.code-task.md`), and never replaces a run that is paused, killed or expired. Later sessions and subagents join it. Records: `run.started` with actor `daemon`, `krewkal.presence.method: none`, `krewkal.run.auto: true`; run objects carry `started_by.via: auto`.
+- The person's first prompt of an automatic run gives its one-line task: first line, secrets redacted, post safety checks (an instruction-override line is not used), stored in the run's encrypted context and used by lesson matching and the off-task drift rule; shown to other agents only as quoted data. New content-free record `run.task_set`. The Claude Code plugin and Codex hooks gain an observe-only `UserPromptSubmit` hook (existing installs: `krewkal doctor --fix`); the shim passes the first 2,000 characters of the prompt to the daemon only.
+- The daemon ends an active automatic run after `auto_run_idle` (default 30 minutes) with no hook or MCP call: new state reason `idle`. Paused runs and runs a person started are never ended this way. After a daemon restart, an automatic run already idle for its window is ended as idle instead of paused for the heartbeat gap.
+- `krewkal run start` ends an active automatic run in the workspace and starts the person's run, in one presence prompt that says so.
+- New policy keys `auto_run` (the starter policy writes `true`; absent means `true` except under `no_run: deny`, so `init --hardened` keeps automatic runs off) and `auto_run_idle`. New command `krewkal run auto [on|off]`: shows the setting, or sets it and applies the policy with presence; `run auto on|off` is on the self-protection admin list. `policy.status` reports both keys.
+- The end-of-run summary, `krewkal report --since 1d`, `krewkal run status` and the status line cover automatic runs ("ended when its agents went idle").
+- `krewkal.cli.default_task` moved to `krewkal.core.default_task` (the old import still works).
+
 ### Added
 
 - Board posts are pushed into agents' context (ADR 0029, `docs/contracts/mcp-tools.md` section 5.2). At session and subagent start, the context hook carries the reader's newest unread posts (default up to 8 posts, 3,000 characters) before approved lessons; mid-run, every fifth Claude Code `PostToolUse` carries a digest of posts that arrived since (default up to 3 posts, 1,500 characters). Same safety checks and quoting as `inbox`; withheld posts are never pushed; each post reaches the same reader once and counts as read for its next `inbox` call. Recorded as `post.delivered` (`krewkal.post.channel: push`) and `inbox.read` (`krewkal.inbox.source: push`); `krewkal report` counts `board_pushes` apart from `inbox_reads`. On by default; `board.push` in the policy sets the limits or turns it off.

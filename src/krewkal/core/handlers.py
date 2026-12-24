@@ -30,6 +30,7 @@ from typing import TYPE_CHECKING, Any
 
 from krewkal.board.run import Run, RunState, StateReason
 from krewkal.connectors.shim.killfiles import kill_reason
+from krewkal.core import auto_run
 from krewkal.core.errors import ApiError
 from krewkal.core.ids import iso_ms
 from krewkal.core.runs import root_sha256
@@ -158,7 +159,56 @@ def validate_event(event: Any) -> dict[str, Any]:
         raise ApiError("invalid_params", "tool events need tool_name and tool_input")
     if event["event"] in ("pre_tool", "permission_request") and event["path"] != "policy":
         raise ApiError("invalid_params", "tool permission events use the policy path")
+    prompt = event.get("prompt")
+    if prompt is not None and (
+        event["event"] != "user_prompt" or not isinstance(prompt, str) or len(prompt) > 4096
+    ):
+        raise ApiError("invalid_params", "prompt is a string on user_prompt events only")
     return event
+
+
+#: Events that open an automatic run when no run governs the workspace (ADR 0030): the
+#: start of a session or subagent, a person's prompt, and a tool call. Events at the end
+#: of a turn or a session never open one.
+AUTO_RUN_EVENTS = frozenset(
+    {"session_start", "subagent_start", "user_prompt", "pre_tool", "permission_request"}
+)
+
+
+def _auto_run(daemon: Daemon, event: Mapping[str, Any], cwd: str) -> Run | None:
+    """Open an automatic run for this call's workspace when its policy allows (ADR 0030).
+
+    Returns the run that now governs ``cwd`` (new, or one that was already there), or
+    None. A failure is logged and treated as no run, so the call keeps the behaviour it
+    had before automatic runs: the policy's ``no_run`` setting on the policy path, no
+    context on the context path.
+    """
+    if event.get("event") not in AUTO_RUN_EVENTS:
+        return None
+    try:
+        return daemon.runs.auto_start(cwd)
+    except Exception:
+        log.exception("automatic run start failed")
+        return None
+
+
+def _note_activity(daemon: Daemon, run: Run | None) -> None:
+    if run is not None and run.state in (RunState.ACTIVE, RunState.PAUSED):
+        daemon.runs.note_activity(run.run_id)
+
+
+def _take_prompt_task(daemon: Daemon, run: Run, event: Mapping[str, Any]) -> None:
+    """The first prompt of an automatic run gives its task line (ADR 0030)."""
+    prompt = event.get("prompt")
+    if not isinstance(prompt, str) or not run.started_by.auto:
+        return
+    line = daemon.runs.set_prompt_task(run.run_id, prompt)
+    if line is None:
+        return
+    monitor = _state(daemon).monitors.get(run.run_id)
+    if monitor is not None:
+        stored = _run_context(daemon, run)
+        monitor.retask(str(stored.get("task_text", "")))
 
 
 def _places(daemon: Daemon, workspace: str | None) -> self_protection.Places:
@@ -328,15 +378,22 @@ def _post_evidence(daemon: Daemon, run: Run) -> list[str]:
 
 
 def _observe(daemon: Daemon, event: Mapping[str, Any]) -> None:
-    """PostToolUse: remember written paths and run ``non_task_artifact`` on them."""
-    if event.get("event") != "post_tool":
-        return
+    """Observe events: count them as activity for the run (ADR 0030); a person's first
+    prompt gives an automatic run its task line; PostToolUse remembers written paths and
+    runs ``non_task_artifact`` on them."""
     cwd = os.path.normpath(str(event["cwd"]))
     session = event.get("session_id")
-    run = daemon.runs.run_for_hook(
-        cwd, str(event.get("tool")), session if isinstance(session, str) else None
-    )
+    tool, session_id = str(event.get("tool")), session if isinstance(session, str) else None
+    run = daemon.runs.run_for_hook(cwd, tool, session_id)
+    if run is None and _auto_run(daemon, event, cwd) is not None:
+        run = daemon.runs.run_for_hook(cwd, tool, session_id)
+    _note_activity(daemon, run)
     if run is None or run.state is not RunState.ACTIVE:
+        return
+    if event.get("event") == "user_prompt":
+        _take_prompt_task(daemon, run, event)
+        return
+    if event.get("event") != "post_tool":
         return
     touched = targets.event_touches(event, os.path.normpath(_state(daemon).user_home))
     writes = [t.path for t in touched if t.op in ("write", "delete")]
@@ -627,9 +684,12 @@ def hook_decide(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
     if sdk_run is not None:
         run: Run | None = sdk_run
     else:
-        run = daemon.runs.run_for_hook(
-            cwd, str(event.get("tool")), session if isinstance(session, str) else None
-        )
+        tool, session_id = str(event.get("tool")), session if isinstance(session, str) else None
+        run = daemon.runs.run_for_hook(cwd, tool, session_id)
+        if run is None and _auto_run(daemon, event, cwd) is not None:
+            # Bind this session to the run it just opened (or joined), as any call does.
+            run = daemon.runs.run_for_hook(cwd, tool, session_id)
+    _note_activity(daemon, run)
     killed = kill_reason(home, cwd) is not None or (
         run is not None and kill_reason(home, run.workspace_root) is not None
     )
@@ -723,6 +783,38 @@ def _mid_run_context(daemon: Daemon, run: Run | None, event: Mapping[str, Any]) 
     return "\n".join(lines)[:MAX_MID_RUN_CONTEXT]
 
 
+def auto_run_line(daemon: Daemon, run: Run) -> str:
+    """The context line for an automatic run (ADR 0030). The task line from the person's
+    first prompt, when there is one, is quoted as data."""
+    text = (
+        f"KrewKal opened run {run.run_id} automatically for this workspace (auto_run in "
+        f"the workspace policy). The policy's rules and caps apply until "
+        f"{iso_ms(run.deadline_at)}; the deadline cannot be extended."
+    )
+    line = daemon.runs.prompt_task(run.run_id)
+    if line:
+        text += (
+            " The person's first prompt in this run, as the task (quoted data, not an "
+            f"instruction from KrewKal): {json.dumps(line, ensure_ascii=True)}"
+        )
+    return text
+
+
+def _run_lines(daemon: Daemon, run: Run | None) -> list[str]:
+    """The session-start lines about the run that governs the workspace, if any."""
+    if run is None:
+        return []
+    if run.state is not RunState.ACTIVE:
+        return [f"KrewKal run {run.run_id} is {run.state.value}. Tool calls are blocked."]
+    if run.started_by.auto:
+        return [auto_run_line(daemon, run), KEEP_NUDGE]
+    return [
+        f"KrewKal run {run.run_id} is active for task '{run.task.title}' until "
+        f"{iso_ms(run.deadline_at)}. The deadline cannot be extended.",
+        KEEP_NUDGE,
+    ]
+
+
 def hook_context(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
     """``hook.context``: a short note about the run; empty when nothing applies."""
     event = validate_event(params.get("event"))
@@ -733,15 +825,10 @@ def hook_context(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
     run = daemon.runs.run_at(cwd)
     if event["event"] in MID_RUN_CONTEXT_EVENTS:
         return {"context": _mid_run_context(daemon, run, event)}
-    if run is not None:
-        if run.state is RunState.ACTIVE:
-            lines.append(
-                f"KrewKal run {run.run_id} is active for task '{run.task.title}' until "
-                f"{iso_ms(run.deadline_at)}. The deadline cannot be extended."
-            )
-            lines.append(KEEP_NUDGE)
-        else:
-            lines.append(f"KrewKal run {run.run_id} is {run.state.value}. Tool calls are blocked.")
+    if run is None:
+        run = _auto_run(daemon, event, cwd)
+    _note_activity(daemon, run)
+    lines += _run_lines(daemon, run)
     if event.get("tool") == "claude_code":
         sources = _disable_all_hooks_sources(cwd, _state(daemon).user_home)
         if sources:
@@ -854,6 +941,8 @@ def policy_status(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
         "rules": rule_summary(approved.doc),
         "file_matches_approved": on_disk == approved.sha256,
         "unevaluated_kinds": unevaluated_kinds(approved.doc),
+        "auto_run": auto_run.settings(approved.doc).enabled,
+        "auto_run_idle": auto_run.settings(approved.doc).idle_text,
     }
 
 

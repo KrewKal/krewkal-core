@@ -182,7 +182,10 @@ def select(daemon: Daemon, run: Run, limits: InjectLimits, budget: int) -> Injec
     if limits.max_lessons <= 0 or max_chars <= 0:
         return Injection("", (), 0)
     stored = daemon.store.run_context(run.run_id) or {}
-    query = task_query(run.task.title, str(stored.get("task_text", "")))
+    # An automatic run's task line from the person's first prompt leads (ADR 0030).
+    prompt_task = stored.get("prompt_task")
+    title = prompt_task if isinstance(prompt_task, str) and prompt_task else run.task.title
+    query = task_query(title, str(stored.get("task_text", "")))
     now = daemon.clock.now()
     blocks: list[str] = []
     ids: list[str] = []

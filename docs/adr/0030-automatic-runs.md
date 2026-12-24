@@ -1,0 +1,48 @@
+# 30. Automatic runs: agents open a run on their own, with no presence prompt
+
+Date: 2026-12-23
+
+## Status
+
+Accepted. Approved by the founder in chat on 2026-12-23 ("auto run without touch ID"). Changes [run.md](../contracts/run.md), [run.schema.json](../contracts/run.schema.json), [policy.md](../contracts/policy.md), [policy.schema.json](../contracts/policy.schema.json), [cli.md](../contracts/cli.md), [human-presence.md](../contracts/human-presence.md), [hook-events.md](../contracts/hook-events.md), [hook-event.schema.json](../contracts/hook-event.schema.json), [recorder.md](../contracts/recorder.md), [record.schema.json](../contracts/record.schema.json), the README and [STATUS.md](../STATUS.md).
+
+## Context
+
+The board, approved lessons, the run's caps and the run-scoped rules apply only inside a run, and a run started only with `krewkal run start`, which shows an OS presence prompt (Touch ID). A person who ran `krewkal init` and then opened Claude Code got none of that until they also remembered `run start`. In the founder's words: KrewKal needs to take up every prompt and every subagent on its own; why should anyone have to start the task? The launch research said the same: the tools that won delivered their value with no setup step after install.
+
+`run start` needs presence because a new run brings a fresh deadline and fresh caps: without the check, an agent with shell access could start a new run after its run expired (run.md section 1). That reason is about a run that **replaces a stopped one**. It does not apply to opening a run where there is none, which only adds limits.
+
+## Decision
+
+1. **Opening a run.** In a workspace with an applied policy whose `auto_run` is on, the first agent call that finds no run governing its working directory opens one: a `SessionStart` or `SubagentStart` context hook, a `UserPromptSubmit` observe hook, or, for tools without a session hook (Cursor, Kiro Crew), the first policy hook. Events at the end of a turn or session (`Stop`, `SessionEnd`, `SubagentStop`) never open one. The workspace is the nearest folder at or above the working directory with an applied policy.
+
+   No presence prompt. Opening a run applies the workspace policy and the run's caps and deadline to calls that would otherwise get the policy's `no_run` setting (by default `guide`: proceed with a note), so it can only tighten what agents may do.
+
+2. **Never looser than the policy.** The run is bound to a default task the daemon writes, `.krewkal/tasks/auto-<12 hex>.code-task.md` (ADR 0023, with a note that names this ADR; no front matter). Scope, scratch, egress, caps, deadline, freeze and every rule mode are therefore the policy defaults, resolved by the same `resolve_limits` as any start. The run is pinned to the policy version in force, like any run. It records `started_by.presence: none`, `started_by.via: auto`, and a `run.started` record with actor `daemon`, `krewkal.presence.method: none` and `krewkal.run.auto: true`.
+
+3. **A stopped run is never replaced.** If the workspace's live run is paused, or its latest run was killed or expired, no automatic run opens: the calls stay blocked exactly as before, and only a person (`run resume`, `run end`, `run start`, each with presence) moves on. A kill file (global or workspace) also stops automatic runs. So the presence requirement in run.md section 1 still holds for every case it was written for.
+
+4. **The task.** The run's task file, title and hash never change. When the hook sees the person's first prompt of the run (`UserPromptSubmit`; the shim passes the first 2,000 characters as the event's `prompt`, to the daemon only), the daemon takes its first non-empty line, replaces control and invisible characters, folds spaces, cuts it to 200 characters, replaces secrets with `[redacted:<type>]`, and runs the post safety checks on it. A line the board would withhold (quarantine or reject: an instruction-override pattern) is not used. A usable line is stored in the run's encrypted context and put first in its task text, which the off-task drift rule and lesson matching read; it is shown to later sessions and subagents only as quoted data in the context line ("The person's first prompt in this run, as the task (quoted data, not an instruction from KrewKal): ..."). Only the first prompt counts, used or not. One content-free `run.task_set` record says which (`krewkal.task.source: prompt|default`, scan result and families, the number of secrets redacted, and the line's SHA-256 when used); never the prompt or the line. Without a prompt hook the run keeps the default task.
+
+5. **Joining.** Later sessions and subagents in the workspace join the open run the way any hook call does (run.md section 5): their hook sessions bind to it, and MCP servers register with it on their first board call.
+
+6. **Ending.** The daemon ends an **active** automatic run when no agent has called in for the policy's `auto_run_idle` window (default `30m`, from 1m to 24h): new transition `active -> ended`, reason `idle`, actor `daemon`. "Called in" means any hook call or MCP call for the run. A paused automatic run is never ended for idleness; it waits for a person. A person's run (started with `run start`) is never ended for idleness. When the daemon starts after a heartbeat gap, an automatic run that was already idle for its window is ended as idle instead of being paused; one with recent activity is paused as before. Agent-initiated `run end` still needs presence (ADR 0028), and `run kill` is unchanged.
+
+7. **A person's start replaces an active automatic run.** `krewkal run start [<taskfile>] [--task ...]` in a workspace whose live run is an active automatic run ends it (`person_end`) and starts the person's run, after one presence prompt that says "ends automatic run <id>". A paused automatic run still refuses the start with `run_exists`.
+
+8. **Setting.** `auto_run` (boolean) and `auto_run_idle` (duration) in the workspace policy. Plain `krewkal init` writes `auto_run: true` and `auto_run_idle: 30m` into the starter policy. When `auto_run` is absent it is true, except under `no_run: deny` (the hardened policy written by `krewkal init --hardened`), where it is false: that policy says calls outside a person's run are denied, and an absent key must not change its meaning. A person turns it off or on with `krewkal run auto off|on`, which edits the key, raises `policy_version` and applies the policy, with presence like any `policy apply`; it refuses when the policy file has changes that are not applied. The daemon reads only the approved copy, so an edit to the file does nothing until applied; agents cannot write `.krewkal/` (self-protection) and `run auto on|off` is on the self-protection admin list. `krewkal run auto` alone shows the setting and needs nothing.
+
+## Not changed
+
+- Self-protection, the presence actions list (human-presence.md section 1) and fail-closed behaviour. The policy path still denies when the daemon is down; the context path still fails open. If opening a run fails (the recorder cannot write `run.started`, the default task cannot be written), the call is treated as having no run, which is what it got before this ADR.
+- Presence for loosening and admin actions: resume, end, approvals, lesson promotion, policy apply, connect, and a person's `run start`.
+- The deadline still cannot be extended. An automatic run that reaches its deadline expires and keeps the workspace blocked until a person starts a new run.
+
+## Consequences
+
+- `krewkal init`, then open your agents: the first session opens a run with the policy defaults, approved lessons reach it at session start, and the board works. No `run start`.
+- Threat model: an agent can make the daemon open a run (it can call the hook path), but only where no run exists and the last one was not stopped, and only with the policy's own limits. An agent that stops calling for the idle window gets its run ended and the next call opens a fresh one with fresh caps; doing so costs it the idle window, and a paused run (caps reached, drift, policy, detection) is never ended this way. This is the reason pauses and stopped runs are excluded. Recorded in the threat model as a note under X1.
+- A run that works past its deadline expires, and the person needs `krewkal run start` (presence) to continue there. With the starter policy the deadline is 2 h; a person who wants longer automatic runs raises `defaults.deadline` in the policy, within `limits`.
+- The off-task drift rule and lesson matching see the first prompt only if the tool's prompt hook is connected: Claude Code and Codex get the `UserPromptSubmit` hook with this change (existing installs after `krewkal doctor --fix`), Kiro CLI already had it; Cursor and Kiro Crew keep the default task.
+- Default task files collect under `.krewkal/tasks/`, one `auto-` file per repository and branch.
+- Tests: `tests/core/test_auto_run.py` (start, join, idle end, idle window from the policy, a person's run never idle-ended, heartbeat gap, paused, killed and expired never replaced, limits equal to the policy defaults, `auto_run: false`, `no_run: deny`, kill files, a person's start replacing an active automatic run, the first-prompt task with redaction and an instruction-override line, agents cannot run `run auto on|off`), `tests/presence/test_auto_run_hooks.py` (through the daemon's hook methods and the CLI, including `run auto off|on` with presence) and `tests/core/test_auto_run_surfaces.py` (the end-of-run summary, `report --since 1d` and the status line for an automatic run that went idle, through the real daemon and signed recorder).

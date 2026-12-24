@@ -176,11 +176,16 @@ def test_claude_plugin_is_pinned_by_sha_and_has_blocking_policy_hook(env: Env) -
         "PreToolUse",
         "PostToolUse",
         "SessionStart",
+        "UserPromptSubmit",
         "SubagentStart",
         "SubagentStop",
         "Stop",
     }
     assert all("onFailure" not in h for g in hooks["PostToolUse"] for h in g["hooks"])
+    # The prompt hook only observes (ADR 0030): it never blocks a prompt.
+    prompt = hooks["UserPromptSubmit"][0]["hooks"][0]
+    assert "--path observe" in prompt["command"]
+    assert "onFailure" not in prompt
     skill = Path(extra["install_path"]) / "skills" / "krewkal" / "SKILL.md"
     assert skill.read_text().startswith("---\nname: krewkal\n")
     assert not (Path(extra["install_path"]) / ".mcp.json").exists()  # no MCP server yet
@@ -453,7 +458,7 @@ def test_codex_hooks_and_mcp_block(env: Env) -> None:
     assert "[mcp_servers.krewkal]" in text
     codex.connect(with_mcp, scope="user", dry_run=False)
     assert config.read_text().count("[mcp_servers.krewkal]") == 1
-    assert count_ours(read(codex.hooks_path(env))) == 5
+    assert count_ours(read(codex.hooks_path(env))) == 6
     level, checks = codex.doctor(env, {"scope": "user"})
     assert level == "guarded"
     assert any(c.name == "live test" for c in checks)

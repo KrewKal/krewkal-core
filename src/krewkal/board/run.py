@@ -57,6 +57,7 @@ class StateReason(StrEnum):
     HEARTBEAT_GAP = "heartbeat_gap"
     POLICY_RULE = "policy_rule"
     HIGH_SEVERITY_DETECTION = "high_severity_detection"
+    IDLE = "idle"
 
 
 _A, _P = RunState.ACTIVE, RunState.PAUSED
@@ -78,6 +79,9 @@ TRANSITIONS: frozenset[tuple[RunState, RunState, StateReason]] = frozenset(
         *((s, RunState.KILLED, _R.HIGH_SEVERITY_DETECTION) for s in (_A, _P)),
         *((s, RunState.EXPIRED, _R.DEADLINE) for s in (_A, _P)),
         *((s, RunState.ENDED, _R.PERSON_END) for s in (_A, _P)),
+        # The daemon ends an automatic run nobody has used for its idle window (ADR 0030).
+        # Only an active run: a paused run waits for a person.
+        (_A, RunState.ENDED, _R.IDLE),
     }
 )
 
@@ -212,7 +216,12 @@ class StartedBy:
     os_user: str
     uid: int
     presence: Literal["os_auth", "none"]
-    via: Literal["cli", "console"]
+    via: Literal["cli", "console", "auto"]
+
+    @property
+    def auto(self) -> bool:
+        """True for a run the daemon opened on its own (ADR 0030)."""
+        return self.via == "auto"
 
 
 @dataclass(frozen=True)

@@ -13,7 +13,8 @@ that source is a tamper surface. The connector therefore:
    home.
 
 The plugin has policy hooks on ``PreToolUse`` with ``onFailure: "block"`` and a 10 s
-timeout, observe hooks on ``PostToolUse``, ``SubagentStop`` and ``Stop``, context hooks on
+timeout, observe hooks on ``PostToolUse``, ``UserPromptSubmit`` (the first prompt of an
+automatic run gives its task line, ADR 0030), ``SubagentStop`` and ``Stop``, context hooks on
 ``SessionStart`` and ``SubagentStart``, a skill that tells the agent how to work with
 KrewKal, and the KrewKal MCP server when this build has one.
 """
@@ -141,6 +142,9 @@ def hooks_doc(env: Env) -> dict[str, Any]:
                 {"matcher": "*", "hooks": [hook("PostToolUse", "observe", OBSERVE_TIMEOUT_S)]}
             ],
             "SessionStart": [{"hooks": [hook("SessionStart", "context", CONTEXT_TIMEOUT_S)]}],
+            "UserPromptSubmit": [
+                {"hooks": [hook("UserPromptSubmit", "observe", OBSERVE_TIMEOUT_S)]}
+            ],
             "SubagentStart": [{"hooks": [hook("SubagentStart", "context", CONTEXT_TIMEOUT_S)]}],
             "SubagentStop": [{"hooks": [hook("SubagentStop", "observe", OBSERVE_TIMEOUT_S)]}],
             "Stop": [{"hooks": [hook("Stop", "observe", OBSERVE_TIMEOUT_S)]}],
