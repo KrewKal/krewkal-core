@@ -17,6 +17,14 @@ Layout (every directory 0700, every file 0600)::
       recorder/                 recorder files (docs/contracts/recorder.md)
       logs/
 
+When ``$KREWKAL_HOME/run/krewkald-admin.sock`` would be longer than the ``AF_UNIX`` limit
+(a long ``HOME``, for example in a container), only the two sockets move to a short
+directory: ``$XDG_RUNTIME_DIR/krewkal/<tag>`` when that variable names a private directory
+of this user, otherwise ``/tmp/krewkal-<uid>/<tag>``. ``<tag>`` is 12 hex characters of the
+SHA-256 of the home path, so two homes never share sockets. Both levels are 0700 and are
+refused when another user owns them (:func:`check_private`). The pid file and everything
+else stay under the home. See ADR 0006, "Amendment: short socket directory".
+
 The ``atomic_write`` helper is adapted from the earlier KrewKal agent
 (``krewkal_agent/util.py``); see docs/PROVENANCE.md.
 """
@@ -39,6 +47,60 @@ KILL_FILE_NAME = "KILL"
 WORKSPACE_DIR_NAME = ".krewkal"
 #: macOS limits ``sun_path`` to 104 bytes, Linux to 108. Use the smaller one.
 MAX_SOCKET_PATH = 103
+RUNTIME_ENV = "XDG_RUNTIME_DIR"
+SHORT_TMP_ROOT = "/tmp"  # noqa: S108 - a per-user 0700 directory, owner-checked
+SOCKET_TAG_LEN = 12
+
+
+def _private_runtime_dir(value: str | None) -> str | None:
+    """``value`` when it is an absolute directory this user owns with mode 0700."""
+    if not value or not os.path.isabs(value):
+        return None
+    try:
+        info = os.lstat(value)
+    except OSError:
+        return None
+    if (
+        not stat.S_ISDIR(info.st_mode)
+        or info.st_uid != os.getuid()
+        or stat.S_IMODE(info.st_mode) & 0o077
+    ):
+        return None
+    return value
+
+
+def short_socket_base() -> str:
+    """The parent of short socket directories: ``$XDG_RUNTIME_DIR/krewkal`` or
+    ``/tmp/krewkal-<uid>``."""
+    runtime = _private_runtime_dir(os.environ.get(RUNTIME_ENV))
+    if runtime is not None:
+        return os.path.join(runtime, "krewkal")
+    return os.path.join(SHORT_TMP_ROOT, f"krewkal-{os.getuid()}")
+
+
+def socket_dir_for(root: str) -> str:
+    """The directory holding both sockets for the KrewKal home ``root``.
+
+    ``root/run`` when the longer socket path fits ``MAX_SOCKET_PATH``, otherwise a short
+    per-home directory under :func:`short_socket_base`. Standard library only: the hook
+    shim calls this on its fast path.
+    """
+    default = os.path.join(root, "run")
+    if len(os.fsencode(os.path.join(default, ADMIN_SOCKET_NAME))) <= MAX_SOCKET_PATH:
+        return default
+    import hashlib  # noqa: PLC0415 - only on the long-home path
+
+    tag = hashlib.sha256(os.fsencode(root)).hexdigest()[:SOCKET_TAG_LEN]
+    return os.path.join(short_socket_base(), tag)
+
+
+def short_socket_parent(root: str) -> str | None:
+    """The parent of the short socket directory for ``root``, or ``None`` when the sockets
+    stay in ``root/run``. Self-protection guards this directory like the home."""
+    sockets = socket_dir_for(root)
+    if sockets == os.path.join(root, "run"):
+        return None
+    return os.path.dirname(sockets)
 
 
 def default_home() -> Path:
@@ -77,14 +139,30 @@ class KrewkalHome:
         return self.root / "run"
 
     @property
+    def socket_dir(self) -> Path:
+        """Directory holding the two sockets: ``run_dir``, or a short directory when the
+        home path is too long for ``AF_UNIX`` (see :func:`socket_dir_for`)."""
+        return Path(socket_dir_for(str(self.root)))
+
+    @property
+    def short_sockets(self) -> bool:
+        """True when the sockets live outside the home because its path is too long."""
+        return self.socket_dir != self.run_dir
+
+    @property
     def decision_socket(self) -> Path:
         """Socket for hooks, MCP and SDK clients."""
-        return self.run_dir / DECISION_SOCKET_NAME
+        return self.socket_dir / DECISION_SOCKET_NAME
 
     @property
     def admin_socket(self) -> Path:
         """Socket for the CLI and console."""
-        return self.run_dir / ADMIN_SOCKET_NAME
+        return self.socket_dir / ADMIN_SOCKET_NAME
+
+    @property
+    def initialised(self) -> bool:
+        """True once ``krewkal init`` has started the daemon here (it creates the store)."""
+        return self.store_db.exists()
 
     @property
     def pid_file(self) -> Path:
@@ -150,8 +228,23 @@ class KrewkalHome:
             if len(os.fsencode(sock)) > MAX_SOCKET_PATH:
                 raise UnsafeHomeError(
                     f"socket path is too long for this OS ({len(os.fsencode(sock))} bytes): "
-                    f"{sock}. Use a shorter KREWKAL_HOME."
+                    f"{sock}. Set KREWKAL_HOME or XDG_RUNTIME_DIR to a shorter path."
                 )
+        if self.short_sockets:
+            # Two levels, each created 0700 and owner-checked: the shared parent under
+            # /tmp could be made by someone else first, and that must be refused.
+            # os.mkdir never follows a link, and only a directory made here is chmodded,
+            # so a link planted under /tmp is refused by check_private, never chmodded.
+            for path in (self.socket_dir.parent, self.socket_dir):
+                try:
+                    os.mkdir(path, 0o700)
+                    os.chmod(path, 0o700)
+                except FileExistsError:
+                    pass
+                except OSError as exc:
+                    message = f"cannot create the socket directory {path}: {exc}"
+                    raise UnsafeHomeError(message) from exc
+                check_private(path)
 
 
 def workspace_kill_file(workspace: Path) -> Path:

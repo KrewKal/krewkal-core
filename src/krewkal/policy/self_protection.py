@@ -129,6 +129,16 @@ class Places:
     krewkal_home: str
     user_home: str
     workspace: str | None
+    #: The short socket directory's parent when a long home moved the sockets out of
+    #: ``krewkal_home/run`` (ADR 0006 amendment). Guarded exactly like the home.
+    socket_base: str | None = None
+
+
+def _in_home(path: str, places: Places) -> bool:
+    """``path`` is inside KrewKal's home, or inside the short socket directory."""
+    if _under(path, places.krewkal_home):
+        return True
+    return places.socket_base is not None and _under(path, places.socket_base)
 
 
 def _norm(path: str, cwd: str) -> str:
@@ -170,7 +180,7 @@ def protected_path(path: str, places: Places) -> bool:
     """True when an agent may not write ``path`` (absolute, normalized)."""
     if is_kill_file(path, places):
         return False
-    if _under(path, places.krewkal_home):
+    if _in_home(path, places):
         return True
     if "/.krewkal/" in path + "/":
         return True
@@ -344,6 +354,8 @@ def _names_home(command: str, places: Places) -> bool:
     if home != user_home and _under(home, user_home):
         rel = home[len(user_home) + 1 :]
         forms |= {f"~/{rel}", f"$HOME/{rel}", f"${{HOME}}/{rel}"}
+    if places.socket_base is not None:
+        forms.add(places.socket_base.rstrip("/"))
     for form in forms:
         for found in re.finditer(re.escape(form), text):
             end = found.end()
@@ -373,7 +385,7 @@ def check(  # noqa: PLR0911
             return SELF_PROTECTION, "sets disableAllHooks"
     if tool_name == "file_read":
         for target in write_targets(tool_input, cwd, places.user_home):
-            if _under(target, places.krewkal_home) and not is_kill_file(target, places):
+            if _in_home(target, places) and not is_kill_file(target, places):
                 return SELF_PROTECTION, "reads KrewKal's home directory"
     if tool_name in ("mcp", "other") and any(
         _DISABLE_HOOKS.search(s) for s in _strings(dict(tool_input))
@@ -384,8 +396,12 @@ def check(  # noqa: PLR0911
 
 def default_places(krewkal_home: str, workspace: str | None) -> Places:
     """Places for the current user."""
+    from krewkal.core.paths import short_socket_parent  # noqa: PLC0415
+
+    root = posixpath.normpath(krewkal_home)
     return Places(
-        krewkal_home=posixpath.normpath(krewkal_home),
+        krewkal_home=root,
         user_home=posixpath.normpath(os.path.expanduser("~")),
         workspace=workspace,
+        socket_base=short_socket_parent(root),
     )

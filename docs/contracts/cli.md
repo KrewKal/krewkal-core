@@ -20,15 +20,20 @@ All commands talk to the daemon over the local socket ([local-api.md](local-api.
 | 4 | presence check failed or unavailable |
 | 5 | refused by policy or run state |
 | 6 | verify passed with gaps |
+| 7 | not initialised: `krewkal init` has not been run for this `$KREWKAL_HOME` (no store yet) |
 
-With `--json`, errors print `{"error": {"code": "<name>", "message": "..."}}` with the local API error name.
+These codes are stable. `doctor` uses three of them: 0 healthy (no `fail` line), 1 at least one `fail` line, 7 not initialised. Before `init`, `doctor` prints the one line `not initialised: run 'krewkal init'`, checks nothing else and prints no `fail` line. A command that needs the daemon exits 7 with the same hint before `init`, and 3 after it when the daemon is down.
+
+With `--json`, errors print `{"error": {"code": "<name>", "message": "..."}}` with the local API error name, or `not_initialised` for exit 7.
+
+No command prints a Python traceback for an unexpected error: it prints one line ending in `run with --debug for details` and exits 1. `--debug` (accepted by every command) shows the traceback instead.
 
 ## 2. Commands
 
 | Command | What it does | P | S |
 |---|---|---|---|
 | `krewkal init [<workspace>] [--hardened] [--no-connect] [--tools <list>]` | creates `$KREWKAL_HOME` (0700), the chain and signing key, and a starter `.krewkal/policy.yml` (all rules shadow), or with `--hardened` the hardened example policy (scope, egress, privilege and delete built-ins and the training, detached-job, inline-network and decoded-script rules enforced, `no_run: deny`; refused if a policy exists; ADR 0028); starts the daemon as a user service; applies the starter policy; then connects every agent tool it finds (or `--tools`) in one `connect` call with one presence check | yes | yes |
-| `krewkal connect [<tool>...] [--scope user\|project] [--dry-run]` | writes hooks (and MCP config once the MCP server exists) for `claude_code`, `codex`, `cursor`, `kiro_cli`, `kiro_crew` (also `claude`, `kiro`, `kirocrew`); with no tool, every tool found; prints the level `doctor` will report; `--dry-run` prints the edits and needs no presence. Project scope: Cursor, Kiro CLI (v3 only) and Codex | yes | yes |
+| `krewkal connect [<tool>...] [--scope user\|project] [--dry-run]` | writes hooks (and MCP config once the MCP server exists) for `claude_code`, `codex`, `cursor`, `kiro_cli`, `kiro_crew` (also `claude`, `kiro`, `kirocrew`); with no tool, every tool found; prints the level `doctor` will report; `--dry-run` prints the edits (with the SHA-256 of each file's new content) and needs no presence and no daemon: the CLI plans it from the same connector code the daemon runs, so it works before `init` and lists the same files `connect` then writes. Project scope: Cursor, Kiro CLI (v3 only) and Codex | yes | yes |
 | `krewkal disconnect [<tool>...] [--dry-run]` | removes only what `connect` wrote and restores what it replaced (the Kiro default agent); with no tool, every connected tool | yes | yes |
 | `krewkal run start [<taskfile>] [--task <one line>]` | validates the task file, shows the resolved summary in the presence prompt, starts the run, prints `run_id`, deadline and caps. With no task file, writes a default task first (limits from the policy defaults; title from the repository and branch, or from `--task`) and says so ([task-file.md](task-file.md) section 7). Not needed for agents to work under a run: with `auto_run` on (the starter policy), the first agent session opens one ([ADR 0030](../adr/0030-automatic-runs.md)); `run start` ends an active automatic run there and starts the person's run | yes | yes |
 | `krewkal run auto [on\|off]` | without an argument, shows whether agents open runs on their own in this workspace (`auto_run`) and the idle window. `on` and `off` set `auto_run` in `.krewkal/policy.yml`, raise `policy_version` and apply the policy; refused when the file has changes that are not applied. A live run keeps going ([ADR 0030](../adr/0030-automatic-runs.md)) | on, off: yes | on, off: yes |
@@ -38,7 +43,7 @@ With `--json`, errors print `{"error": {"code": "<name>", "message": "..."}}` wi
 | `krewkal run kill [<run_id>\|--all] [--reason <text>]` | writes the kill file(s) and kills; works with the daemon down (file only) | no | no |
 | `krewkal run end [<run_id>]` | ends a run normally | no | yes (ADR 0020, ADR 0028) |
 | `krewkal board [<run_id>] [--thread <post_id>] [--follow] [--show-withheld] [--lessons [proposed\|approved\|rejected]]` | shows posts as the person sees them, including withheld markers, their reasons and near-copy links; text is ASCII-escaped so hidden characters show; `--show-withheld` adds the text of withheld posts; `--lessons` lists lessons with their full text | no | no |
-| `krewkal policy status\|diff\|apply\|check <file>` | `check` validates a file offline; `apply` needs presence | apply: yes | apply: yes |
+| `krewkal policy status\|diff\|apply\|check <file>` | `check` validates a file offline; with no policy file it prints one sentence naming the path and `krewkal init`, and exits 1; `apply` needs presence | apply: yes | apply: yes |
 | `krewkal approve <approval_id\|lesson_id>` | grants a Confirm approval or promotes a lesson; for a lesson, prints its full text and hash before the prompt | yes | yes |
 | `krewkal deny <approval_id\|lesson_id>` | refuses it | no | no |
 | `krewkal alerts [<run_id>] [--follow]` | lists alerts, shadow alerts marked | no | no |
@@ -51,7 +56,7 @@ With `--json`, errors print `{"error": {"code": "<name>", "message": "..."}}` wi
 | `krewkal trial start [--days 7]\|status\|report\|end` | every rule in shadow mode for N days, then what it would have blocked ([report.md](report.md) section 5) | start: yes | start: yes |
 | `krewkal trial enforce <rule_id>... [--fired]` | sets the chosen rules to enforce in `policy.yml`, applies it, ends the trial | yes | yes |
 | `krewkal export <run_id> [--scrub standard\|strict\|none] [-o <path>]` | writes a signed incident bundle; `none` needs presence | `none`: yes | no |
-| `krewkal doctor [--fix]` | reports per tool: connected, hook level (enforced, guarded, advisory), managed lock, Codex hook trust, `disableAllHooks`, fail-open settings, skip-permission modes, double registration, daemon reachability, keychain, anchor age, Box and decider state; `--fix` repairs what `connect` owns and needs presence | `--fix`: yes | `--fix`: yes |
+| `krewkal doctor [--fix]` | reports per tool: connected, hook level (enforced, guarded, advisory), managed lock, Codex hook trust, `disableAllHooks`, fail-open settings, skip-permission modes, double registration, daemon reachability, keychain, anchor age, Box and decider state; before `init`, only the line `not initialised: run 'krewkal init'` and exit 7 (section 1); `--fix` repairs what `connect` owns and needs presence | `--fix`: yes | `--fix`: yes |
 | `krewkal judge list\|add <name> --type --model [--key-ref --base-url --region --aws-profile]\|remove <name>\|set-key <name>\|test <name>` | manages judge profiles in user config ([judge.md](judge.md)) | add, remove, set-key: yes | yes |
 | `krewkal judge decider install [--model <id>]\|serve\|stop\|status` | installs and runs the local decider ([judge.md](judge.md) section 6) | install: yes | yes |
 | `krewkal box run <tool> [-- <args>]` | runs the tool in Strands Box with a profile generated from the run's policy ([box.md](box.md)) | yes | yes |

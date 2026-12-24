@@ -33,6 +33,7 @@ from krewkal.connectors.shim.killfiles import kill_reason
 from krewkal.core import auto_run
 from krewkal.core.errors import ApiError
 from krewkal.core.ids import iso_ms
+from krewkal.core.paths import short_socket_parent
 from krewkal.core.runs import root_sha256
 from krewkal.core.seams import DAEMON, Actor
 from krewkal.core.store import ApprovedPolicy
@@ -212,10 +213,12 @@ def _take_prompt_task(daemon: Daemon, run: Run, event: Mapping[str, Any]) -> Non
 
 
 def _places(daemon: Daemon, workspace: str | None) -> self_protection.Places:
+    root = os.path.normpath(str(daemon.home.root))
     return self_protection.Places(
-        krewkal_home=os.path.normpath(str(daemon.home.root)),
+        krewkal_home=root,
         user_home=os.path.normpath(_state(daemon).user_home),
         workspace=workspace,
+        socket_base=short_socket_parent(root),
     )
 
 

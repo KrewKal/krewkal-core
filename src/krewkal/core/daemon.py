@@ -657,6 +657,9 @@ class Daemon:
             server.server_close()
             with contextlib.suppress(OSError):
                 Path(server.server_address).unlink()  # type: ignore[arg-type]
+        if self._servers and self.home.short_sockets:
+            with contextlib.suppress(OSError):
+                self.home.socket_dir.rmdir()  # the short directory outside the home
         self._servers = []
         if self._recorder is not None:
             try:
