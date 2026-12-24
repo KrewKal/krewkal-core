@@ -90,7 +90,7 @@ Each detector matches a format its issuer documents. Order is priority: when two
 | Type | Shape | Source |
 |---|---|---|
 | `private_key` | PEM `-----BEGIN ... PRIVATE KEY-----` block, with or without its end line | RFC 7468 |
-| `aws_access_key_id` | `AKIA`, `ASIA`, `ABIA` or `ACCA` plus 16 base32 characters | AWS IAM user guide, "IAM identifiers", unique ID prefixes |
+| `aws_access_key_id` | `AKIA`, `ASIA`, `ABIA` or `ACCA` plus 16 uppercase letters or digits (AWS issues base32; an id typed with other digits is still typed as an AWS key id, as the recorder's scrubber does). A run of four or more `X` is a documentation placeholder and is not matched | AWS IAM user guide, "IAM identifiers", unique ID prefixes |
 | `aws_secret_access_key` | 40 base64 characters after an `aws_secret_access_key`-style key name | AWS IAM user guide, access keys |
 | `github_token` | `ghp_`, `gho_`, `ghu_`, `ghs_`, `ghr_` plus 36 or more characters; `github_pat_` fine-grained tokens | GitHub blog, "Behind GitHub's new authentication token formats" (2021); GitHub docs on fine-grained personal access tokens |
 | `gitlab_token` | `glpat-`, `gldt-`, `glptt-`, `glrt-`, `glcbt-`, `gloas-` prefixes | GitLab docs, "Token overview", token prefixes |

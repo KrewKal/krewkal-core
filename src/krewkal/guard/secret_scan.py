@@ -44,7 +44,9 @@ DETECTORS: tuple[SecretDetector, ...] = (
         r"(?:[\s\S]{0,12000}?-----END [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----"
         r"|[A-Za-z0-9+/=:\-\s]{0,8000})",
     ),
-    _d("aws_access_key_id", r"\b(?:AKIA|ASIA|ABIA|ACCA)[A-Z2-7]{16}\b"),
+    # AWS issues base32 ids, but a key id typed with other digits is still a key id, not
+    # a generic secret; the recorder's scrubber already reads [0-9A-Z] the same way.
+    _d("aws_access_key_id", r"\b(?:AKIA|ASIA|ABIA|ACCA)[A-Z0-9]{16}\b"),
     _d(
         "aws_secret_access_key",
         r"(?i:aws_?secret_?(?:access_?)?key)[\"']?\s*[:=]\s*[\"']?([A-Za-z0-9/+]{40})(?![A-Za-z0-9/+])",
@@ -88,6 +90,9 @@ _PLACEHOLDER = re.compile(
 
 # Detectors anchored on a keyword rather than a vendor prefix. Their value must
 # not look like a placeholder and must have some entropy.
+#: ``AKIAXXXXXXXXXXXXXXXX`` and similar: documentation placeholders, not key ids.
+_AWS_PLACEHOLDER = re.compile(r"X{4,}")
+_AWS_KEY_ID = "aws_access_key_id"
 _KEYWORD_ANCHORED = frozenset({"generic_secret", "aws_secret_access_key", "url_credentials"})
 
 
@@ -116,6 +121,8 @@ def _find_in_view(view: TextView) -> list[SecretHit]:
             if start < 0 or end <= start:
                 continue
             if det.secret_type in _KEYWORD_ANCHORED and not _generic_ok(m.group(det.group)):
+                continue
+            if det.secret_type == _AWS_KEY_ID and _AWS_PLACEHOLDER.search(m.group()):
                 continue
             found.append((start, end, prio, det.secret_type))
     found.sort(key=lambda t: (t[0], t[2], -(t[1] - t[0])))

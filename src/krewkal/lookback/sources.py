@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import json
 import os
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -285,14 +285,23 @@ class _ClaudeFile:
 
 
 def read_claude(
-    path: Path, since: datetime, emit: Callable[[ToolCall], None], stats: ScanStats
+    path: Path,
+    since: datetime,
+    emit: Callable[[ToolCall], object],
+    stats: ScanStats,
+    *,
+    lines: Iterable[bytes] | None = None,
 ) -> None:
-    """Hand every tool call in one Claude Code transcript to ``emit``."""
+    """Hand every tool call in one Claude Code transcript to ``emit``.
+
+    ``lines``: the transcript's lines when they do not come from ``path`` on disk (the
+    bundled demo transcripts); ``path`` still names the session and agent.
+    """
     sub = path.parent.name == "subagents"
     session = path.parent.parent.name if sub else path.stem
     agent = path.stem.removeprefix("agent-") if sub else "main"
     state = _ClaudeFile(session, agent, since)
-    for raw in _lines(path):
+    for raw in _lines(path) if lines is None else lines:
         if b'"tool_use"' not in raw and b'"tool_result"' not in raw:
             continue
         try:
@@ -349,7 +358,7 @@ def kiro_files(root: Path, since: datetime) -> list[Path]:
     return sorted(found)
 
 
-def _kiro_input(name: str, raw: dict[str, Any]) -> dict[str, Any]:
+def kiro_tool_input(name: str, raw: dict[str, Any]) -> dict[str, Any]:
     """Kiro tool input in the shape the policy code reads (file_path, command)."""
     if name in ("write", "fs_write"):
         out: dict[str, Any] = {"file_path": raw.get("path", "")}
@@ -387,11 +396,20 @@ def _kiro_time(data: dict[str, Any], current: datetime | None) -> datetime | Non
     return current
 
 
-def read_kiro(  # noqa: PLR0912 - one branch per line and block kind
-    path: Path, since: datetime, emit: Callable[[ToolCall], None], stats: ScanStats
+def read_kiro(  # noqa: PLR0912, PLR0913 - one branch per line and block kind
+    path: Path,
+    since: datetime,
+    emit: Callable[[ToolCall], object],
+    stats: ScanStats,
+    *,
+    lines: Iterable[bytes] | None = None,
+    meta: dict[str, Any] | None = None,
 ) -> None:
-    """Hand every tool call in one Kiro CLI session to ``emit``."""
-    meta = _kiro_meta(path)
+    """Hand every tool call in one Kiro CLI session to ``emit``.
+
+    ``lines`` and ``meta``: the session and its sidecar when they do not come from disk.
+    """
+    meta = _kiro_meta(path) if meta is None else meta
     session = str(meta.get("session_id") or path.stem)
     cwd = str(meta.get("cwd") or "")
     ts = parse_time(meta.get("created_at"))
@@ -399,7 +417,7 @@ def read_kiro(  # noqa: PLR0912 - one branch per line and block kind
     if updated is not None and updated < since:
         return
     pending: dict[str, ToolCall] = {}
-    for raw in _lines(path):
+    for raw in _lines(path) if lines is None else lines:
         if b"toolUse" not in raw and b"toolResult" not in raw and b"timestamp" not in raw:
             continue
         try:
@@ -429,7 +447,7 @@ def read_kiro(  # noqa: PLR0912 - one branch per line and block kind
                         ts=ts,
                         tool_raw=name,
                         tool=KIRO_TOOLS.get(name, "other"),
-                        tool_input=_kiro_input(name, raw_input),
+                        tool_input=kiro_tool_input(name, raw_input),
                         use_id=use_id,
                     )
             elif block.get("kind") == "toolResult":
@@ -447,7 +465,7 @@ def read_kiro(  # noqa: PLR0912 - one branch per line and block kind
 
 
 def scan(
-    emit: Callable[[ToolCall], None],
+    emit: Callable[[ToolCall], object],
     *,
     since: datetime,
     claude_root: Path | None,
