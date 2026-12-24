@@ -25,7 +25,7 @@ from krewkal.connectors.shim.killfiles import WORKSPACE_FILE
 from krewkal.core import rpc
 from krewkal.core.errors import UnsafeHomeError
 from krewkal.core.paths import KrewkalHome, atomic_write, check_private
-from krewkal.core.presence.macos_auth import is_dev_build
+from krewkal.core.presence.macos_auth import MacOSProvider
 from krewkal.core.presence.service import MemorySink, PresenceService, platform_provider
 from krewkal.core.presence.testmode import scripted_result
 from krewkal.lookback import cli as lookback_cli
@@ -765,6 +765,16 @@ def _log_tail(home: KrewkalHome, lines: int = 5) -> str:
     return " | ".join(text.strip().splitlines()[-lines:])
 
 
+def _presence_helper_note(home: KrewkalHome) -> str | None:
+    """What ``init`` says about the macOS helper when it is not Developer ID signed."""
+    if sys.platform != "darwin" or scripted_result(home.root) is not None:
+        return None
+    provider = platform_provider(home.root)
+    if not isinstance(provider, MacOSProvider):
+        return None
+    return provider.trust_note() if provider.trust_mode in ("prerelease", "unconfigured") else None
+
+
 def cmd_init(args: argparse.Namespace, home: KrewkalHome, out: Out) -> int:
     """``krewkal init [<workspace>]`` (cli.md section 2).
 
@@ -820,11 +830,13 @@ def cmd_init(args: argparse.Namespace, home: KrewkalHome, out: Out) -> int:
         policy_text = hardened_policy() if hardened else STARTER_POLICY
         atomic_write(policy_path, policy_text, mode=0o644)
     status = call(home, "policy.status", {"workspace": str(workspace)})
+    helper_note = _presence_helper_note(home)
     if status.get("approved") and status.get("file_matches_approved"):
         applied: dict[str, Any] = status
     else:
         if not (out.as_json or out.quiet):
-            out.stderr.write("Waiting for your approval in the system prompt...\n")
+            note = f"Presence helper: {helper_note}\n" if helper_note else ""
+            out.stderr.write(note + "Waiting for your approval in the system prompt...\n")
         applied = call(home, "policy.apply", {"workspace": str(workspace)}, presence=True)
     from krewkal.cli.connect_cmds import init_connect  # noqa: PLC0415
 
@@ -838,6 +850,7 @@ def cmd_init(args: argparse.Namespace, home: KrewkalHome, out: Out) -> int:
         "policy_kind": kind if wrote else "existing",
         "policy_version": applied["policy_version"],
         "policy_sha256": applied["sha256"],
+        **({"presence_helper": helper_note} if helper_note else {}),
     }
     text = "\n".join(
         [
@@ -846,6 +859,7 @@ def cmd_init(args: argparse.Namespace, home: KrewkalHome, out: Out) -> int:
             f"Policy:    {policy_path} version {applied['policy_version']} "
             + (f"({kind}, written now)" if wrote else "(existing)"),
             "Recorder:  chain and signing key ready; check with 'krewkal verify'",
+            *([f"Presence:  {helper_note}"] if helper_note else []),
             *([tools_text] if tools_text else []),
             *(
                 ["Hardened:  agents here are denied until a run starts (no_run: deny)."]
@@ -920,8 +934,9 @@ def doctor_checks(home: KrewkalHome) -> list[dict[str, str]]:
         status = service.status()
         state = "ok" if status["available"] else "fail"
         add("presence", state, f"{status['method']}: {status['detail']}")
-        if status["method"] == "macos_local_auth" and is_dev_build():
-            add("presence helper", "warn", "development build: unsigned helper accepted")
+        if isinstance(provider, MacOSProvider) and provider.trust_mode != "signed":
+            # Anything short of a Developer ID signature is said out loud (ADR 0032).
+            add("presence helper", "warn", provider.trust_note())
         if status["method"] == "linux_sudo":
             add("presence", "warn", "sudo fallback is weaker than polkit")
     add("hook shim", "ok", f"source {_shim_sha256()[:23]}...; hooks must run it with python -I")

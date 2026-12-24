@@ -4,6 +4,12 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## Unreleased
 
+### Changed (approved by the founder, ADR 0032): presence from a release build
+
+- A release no longer refuses every macOS presence helper. Until Apple signing is set up, a release is in pre-release mode: the release workflow builds the helper on macOS from the repository's Swift source, the wheel ships it with its SHA-256, the daemon installs that binary instead of compiling one, and only a helper with exactly that hash is accepted. Any other unsigned helper is refused. `krewkal doctor` warns and `krewkal init` prints "pre-release: unsigned helper, hash-pinned"; `init --json` adds `presence_helper`.
+- The signed path is ready to turn on: with the six `APPLE_*` repository secrets and `RELEASE_TEAM_ID` set, the release workflow signs the helper with a Developer ID Application certificate (hardened runtime, secure timestamp) and notarises it, and the release accepts only that team's Developer ID Application signature. The requirement now also names Apple's Developer ID certificate fields, so other signature types from the same team no longer pass. A set team closes pre-release mode. Steps: `docs/release.md`, "Signed presence helper".
+- Development builds are unchanged.
+
 ### Changed (ADR 0031a, needs founder sign-off): no fail-closed blocks outside a governed workspace
 
 - When the daemon is down, slow or gives an invalid answer, a policy hook call from a folder with no applied policy at or above it is no longer blocked. The shim runs the built-in self-protection rules itself (KrewKal's files, `.krewkal/` folders, tool hook settings, admin commands, team inboxes) and blocks what they match; anything else goes ahead, with a line in `shim.log`. Governed workspaces keep fail-closed, and kill files still block everywhere. A payload that is too large, empty or cannot be read is still blocked in every folder.

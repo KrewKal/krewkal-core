@@ -75,8 +75,47 @@ def test_pypi_upload_waits_for_the_protected_environment() -> None:
     assert pypi["if"] == "github.repository == 'KrewKal/krewkal-core'"
     steps = [s.get("uses", "") for s in pypi["steps"]]
     assert any(s.startswith("pypa/gh-action-pypi-publish@") for s in steps)
-    # Trusted publishing: no stored token anywhere in the workflow.
-    assert "secrets." not in RELEASE.read_text()
+    # Trusted publishing: no stored token in any job but the helper's signing step.
+    for name, job in _jobs().items():
+        if name != "helper":
+            assert "secrets." not in yaml.safe_dump(job), name
+
+
+def test_apple_secrets_reach_only_the_helper_build_step() -> None:
+    """ADR 0032: the signing secrets are named, and only the macOS build step sees them."""
+    text = RELEASE.read_text()
+    named = set(re.findall(r"secrets\.(\w+)", text))
+    assert named == {
+        "APPLE_TEAM_ID",
+        "APPLE_DEVELOPER_ID_P12_BASE64",
+        "APPLE_DEVELOPER_ID_P12_PASSWORD",
+        "APPLE_NOTARY_KEY_P8_BASE64",
+        "APPLE_NOTARY_KEY_ID",
+        "APPLE_NOTARY_ISSUER_ID",
+    }
+    helper = _jobs()["helper"]
+    assert helper["runs-on"].startswith("macos")
+    with_secrets = [s for s in helper["steps"] if "secrets." in yaml.safe_dump(s)]
+    assert [s["id"] for s in with_secrets] == ["build"]
+    assert "sh release/build-presence-helper.sh presence-helper" in with_secrets[0]["run"]
+    assert "permissions" not in helper  # the read-only default token
+
+
+def test_wheel_build_waits_for_the_checked_helper() -> None:
+    jobs = _jobs()
+    assert jobs["build"]["needs"] == "helper"
+    helper_runs = " ".join(s.get("run", "") for s in jobs["helper"]["steps"])
+    assert "release/check_presence_helper.py presence-helper" in helper_runs
+    build = jobs["build"]["steps"]
+    names = [s.get("name", s.get("uses", "")) for s in build]
+    download = next(
+        i for i, s in enumerate(build) if s.get("with", {}).get("name") == "presence-helper"
+    )
+    assert build[download]["with"]["path"] == "src/krewkal/core/presence/macos/release"
+    assert names.index("Test") < download < names.index("Build wheel and sdist")
+    meta = tomllib.loads((ROOT / "pyproject.toml").read_text())
+    wheel = meta["tool"]["hatch"]["build"]["targets"]["wheel"]
+    assert wheel["artifacts"] == ["src/krewkal/core/presence/macos/release/*"]
 
 
 def test_github_release_is_a_draft_with_checksums_and_attestation() -> None:

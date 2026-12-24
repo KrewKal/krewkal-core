@@ -87,6 +87,9 @@ exclude = ["/videos", "/.github", "/dist"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/krewkal"]
+# The release workflow builds the macOS presence helper and its hash manifest into this
+# git-ignored folder before `uv build` (ADR 0032); a checkout has neither file.
+artifacts = ["src/krewkal/core/presence/macos/release/*"]
 
 # The daemon validates against the contract schemas at run time. A wheel carries a copy;
 # a source checkout reads docs/contracts directly (krewkal.core.schemas).
