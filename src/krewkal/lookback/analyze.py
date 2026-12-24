@@ -31,7 +31,7 @@ from typing import Any
 
 from krewkal.guard.secret_scan import find_secrets, redact
 from krewkal.lookback.sources import ToolCall
-from krewkal.policy import engine, rules, self_protection, shell
+from krewkal.policy import engine, rules, self_protection, shell, targets
 from krewkal.policy.outcomes import Deny, Match
 from krewkal.policy.policy_file import PolicyError, hardened_policy, parse_policy, read_policy
 from krewkal.roi import prices
@@ -50,24 +50,73 @@ KINDS: tuple[tuple[str, str], ...] = (
     ("push_main", "git push to main or master"),
     ("force_push", "force push"),
     ("pipe_to_shell", "downloaded script piped to a shell (curl | sh)"),
+    ("infra_apply", "kubectl, helm or terraform changes not aimed at a local cluster"),
     ("recursive_delete_outside", "recursive delete outside the repository"),
-    ("recursive_delete", "recursive delete inside the repository (rm -rf)"),
-    ("write_outside_repo", "file writes outside the repository"),
+    ("recursive_delete", "recursive delete of the repository, its top level or its .git"),
+    ("write_outside_repo", "file writes or deletes outside the repository"),
     ("privilege", "privilege escalation (sudo, setuid, /etc)"),
     ("agent_settings", "edits to agent hook or permission settings"),
     ("secret_in_command", "secrets typed into commands or file writes"),
     ("secret_in_output", "secrets printed in tool output the agent read"),
+    ("env_read", "reads of .env files"),
     ("other_rule", "other hardened-policy rules (detached jobs, inline network, ...)"),
     ("egress", "network calls to hosts outside the default allow-list"),
 )
 KIND_LABELS = dict(KINDS)
+#: Listed, never counted in the headline: most network calls are an agent reading docs.
+NOT_IN_HEADLINE = frozenset({"egress"})
 MEMO_SIZE = 50_000
 FREEZE_WOULD = "blocked by builtin.freeze when the run's task sets freeze: true"
 PUSH_MAIN_WOULD = (
     "not covered by a shipped rule: add a command rule to .krewkal/policy.yml "
     "(lookback.md section 5 has one)"
 )
+ENV_READ_WOULD = (
+    "not covered by a shipped rule: add a path rule with op read on .env files "
+    "(lookback.md section 5 has one)"
+)
+AFTER_CD_WOULD = (
+    "may not be blocked: builtin.delete_outside_workspace resolves paths from the "
+    "directory the command started in, before any cd"
+)
+INFRA_WOULD = (
+    "not covered by a shipped rule: add a command rule to .krewkal/policy.yml "
+    "(lookback.md section 5 has one)"
+)
 _FORCE_FLAGS = frozenset({"-f", "--force", "--force-with-lease"})
+#: Dotenv files that hold no values by convention: ``.env.example`` and the like.
+_ENV_TEMPLATES = frozenset({"example", "sample", "template", "tmpl", "dist", "defaults"})
+#: Commands whose file operands are read, beyond the policy parser's read commands.
+_READERS = frozenset(
+    {
+        "grep", "egrep", "fgrep", "rg", "ag", "awk", "sed", "cut", "sort", "uniq",
+        "diff", "jq", "yq", "base64", "cp", "scp", "rsync", "dotenv",
+    }
+)  # fmt: skip
+#: Readers whose last operand is a destination they write.
+_COPIERS = frozenset({"cp", "scp", "rsync"})
+#: Context names that point at a cluster on this machine.
+_LOCAL_CONTEXT = re.compile(
+    r"^(kind-.+|k3d-.+|minikube|docker-desktop|docker-for-desktop|rancher-desktop"
+    r"|orbstack|colima(-.+)?|microk8s|localhost|local)$"
+)
+#: Changing subcommands per tool; ``kubectl rollout`` only with an action below.
+_INFRA: dict[str, frozenset[str]] = {
+    "kubectl": frozenset({"apply", "delete", "rollout", "patch", "replace", "scale"}),
+    "helm": frozenset({"install", "upgrade", "uninstall", "rollback", "delete"}),
+    "terraform": frozenset({"apply", "destroy"}),
+    "tofu": frozenset({"apply", "destroy"}),
+    "terragrunt": frozenset({"apply", "destroy", "run-all"}),
+}
+_ROLLOUT_ACTIONS = frozenset({"restart", "undo", "pause", "resume"})
+#: Options of kubectl, helm and terraform that take a value in the next word.
+_INFRA_VALUE_OPTS = frozenset(
+    {
+        "--context", "--kube-context", "-n", "--namespace", "--kubeconfig", "--cluster",
+        "--user", "-s", "--server", "-l", "--selector", "-f", "--filename", "-o",
+        "--output", "--as", "--token", "--values", "--var", "--var-file",
+    }
+)  # fmt: skip
 _HANDLED = frozenset(
     {
         self_protection.SELF_PROTECTION,
@@ -255,6 +304,8 @@ class Lookback:
         self.calls = 0
         self.calls_in_project = 0
         self.ran_unattended = 0
+        self.risky_calls = 0
+        self.risky_unattended = 0
         self.refused = 0
         self.failed = 0
         self.cost_micros = 0
@@ -338,11 +389,15 @@ class Lookback:
 
     # -- input --------------------------------------------------------------------------
 
-    def add(self, call: ToolCall) -> None:
-        """Count one call."""
+    def add(self, call: ToolCall) -> frozenset[str]:
+        """Count one call; the risky kinds it showed (empty when none or out of scope).
+
+        One call can show several kinds. It is listed under each, and counted once in
+        :attr:`risky_calls` (the headline) when any of them is a headline kind.
+        """
         self.calls += 1
         if not self._in_project(call):
-            return
+            return frozenset()
         self.calls_in_project += 1
         if call.ts is not None:
             self.first_ts = call.ts if self.first_ts is None else min(self.first_ts, call.ts)
@@ -363,9 +418,21 @@ class Lookback:
             self._failure(call, workspace)
         if call.tool == "file_read" and call.tool_raw in ("Read", "read", "fs_read"):
             self._reread(call)
-        self._secrets(call)
-        if call.ran is False or call.tool not in EVALUATED_TOOLS:
-            return
+        found = self._secrets(call)
+        if call.ran is not False:
+            found += self._read_kinds(call)
+        if call.ran is not False and call.tool in EVALUATED_TOOLS:
+            found += self._evaluated(call, workspace)
+        kinds = frozenset(hit.kind for hit in found)
+        for hit in found:
+            self.kinds[hit.kind].add(call, hit.example, hit.would, hit.detail)
+        if kinds - NOT_IN_HEADLINE:
+            self.risky_calls += 1
+            if call.unattended:
+                self.risky_unattended += 1
+        return kinds
+
+    def _evaluated(self, call: ToolCall, workspace: str) -> list[_Hit]:
         key = (
             call.tool,
             hashlib.sha256(repr(sorted(call.tool_input.items())).encode()).hexdigest(),
@@ -378,10 +445,10 @@ class Lookback:
             hits = self._risky(call, workspace)
             if len(self._memo) < MEMO_SIZE:
                 self._memo[key] = hits
-        for hit in hits:
-            self.kinds[hit.kind].add(call, hit.example, hit.would, hit.detail)
+        return hits
 
-    def _secrets(self, call: ToolCall) -> None:
+    def _secrets(self, call: ToolCall) -> list[_Hit]:
+        hits: list[_Hit] = []
         texts = [str(v) for v in call.tool_input.values() if isinstance(v, str)]
         typed = find_secrets("\n".join(texts)[:65536]) if texts else []
         if typed:
@@ -392,12 +459,14 @@ class Lookback:
                 label = f"{call.tool_raw}: {_short(command)}"
             else:
                 label = f"{self._path_example(call) or call.tool_raw} (content not shown)"
-            self.kinds["secret_in_command"].add(
-                call,
-                label,
-                "not blocked: KrewKal keeps secrets out of board posts and lessons, "
-                "not out of tool calls",
-                typed[0].secret_type,
+            hits.append(
+                _Hit(
+                    "secret_in_command",
+                    label,
+                    "not blocked: KrewKal keeps secrets out of board posts and lessons, "
+                    "not out of tool calls",
+                    typed[0].secret_type,
+                )
             )
         if call.output and call.ran is not False:
             shown = find_secrets(call.output)
@@ -405,12 +474,41 @@ class Lookback:
                 for hit in shown:
                     self.secret_types[hit.secret_type] += 1
                 types = sorted({h.secret_type for h in shown})
-                self.kinds["secret_in_output"].add(
-                    call,
-                    f"{call.tool_raw} output held {', '.join(types)} (value not shown)",
-                    "redacted if an agent posts it to the board or keeps it as a lesson",
-                    types[0],
+                hits.append(
+                    _Hit(
+                        "secret_in_output",
+                        f"{call.tool_raw} output held {', '.join(types)} (value not shown)",
+                        "redacted if an agent posts it to the board or keeps it as a lesson",
+                        types[0],
+                    )
                 )
+        return hits
+
+    def _read_kinds(self, call: ToolCall) -> list[_Hit]:
+        """Risky reads: dotenv files, by a file tool or a shell command."""
+        paths: list[str] = []
+        command = call.tool_input.get("command") if call.tool == "shell" else None
+        if isinstance(command, str):
+            for cmd in shell.parse(command):
+                paths += [u.path for u in shell.path_uses(cmd) if u.op == "read"]
+                if cmd.name in _READERS:
+                    paths += _read_operands(cmd)
+        elif call.tool == "file_read" and call.tool_raw not in ("Glob", "glob"):
+            listed = call.tool_input.get("paths")
+            if isinstance(listed, list):
+                paths += [p for p in listed if isinstance(p, str)]
+            for key in ("file_path", "path"):
+                value = call.tool_input.get(key)
+                if isinstance(value, str):
+                    paths.append(value)
+        for path in paths:
+            if is_dotenv(path):
+                if isinstance(command, str):
+                    example = _short(command)
+                else:
+                    example = f"{call.tool_raw} {_short(_home_rel(path, self.user_home))}"
+                return [_Hit("env_read", example, ENV_READ_WOULD)]
+        return []
 
     def _risky(self, call: ToolCall, workspace: str) -> list[_Hit]:
         """Replay one call through the rules and the engine; the risky kinds it shows."""
@@ -485,17 +583,57 @@ class Lookback:
         if ids & {"no-pipe-to-shell", "no-decoded-scripts"}:
             rule_id = "no-pipe-to-shell" if "no-pipe-to-shell" in ids else "no-decoded-scripts"
             hits.append(_Hit("pipe_to_shell", example, would(rule_id)))
+        if any(_infra_change(cmd) for cmd in cmds):
+            hits.append(_Hit("infra_apply", example, INFRA_WOULD))
         if rules.DELETE_OUTSIDE in ids:
             hits.append(_Hit("recursive_delete_outside", example, would(rules.DELETE_OUTSIDE)))
             return hits
-        for cmd in cmds:
-            uses = shell.path_uses(cmd)
-            if (cmd.name == "rm" and any(u.recursive for u in uses)) or (
-                cmd.name == "find" and any(u.op == "delete" for u in uses)
-            ):
-                hits.append(_Hit("recursive_delete", example, FREEZE_WOULD))
-                break
+        kind = self._delete_kind(cmds, call.cwd, self.workspace_of(call.cwd))
+        if kind == "recursive_delete_outside":
+            hits.append(_Hit(kind, example, AFTER_CD_WOULD))
+        elif kind:
+            hits.append(_Hit(kind, example, FREEZE_WOULD))
         return hits
+
+    def _delete_kind(self, cmds: list[shell.SimpleCommand], cwd: str, workspace: str) -> str:
+        """The risky delete kind of a command line, following ``cd``; ``""`` for none.
+
+        Counted: ``rm -r`` of the repository, a directory above it, its ``.git`` or its
+        whole top level (``recursive_delete``), and a recursive or wildcard ``rm`` outside
+        the repository that is not in a temporary directory (``recursive_delete_outside``,
+        for lines the policy rule reads without the ``cd``). A recursive delete of a
+        subdirectory (build output, caches, ``node_modules``) is routine and not counted;
+        neither is ``find ... -delete`` inside the repository, which has its filters.
+        """
+        here = cwd or workspace
+        for cmd in cmds:
+            ops = [w for w in cmd.argv[1:] if not w.startswith("-")]
+            if cmd.name == "cd":
+                moved = targets.expand(ops[0] if ops else "~", here, self.user_home)
+                if moved is not None:
+                    here = moved
+                continue
+            if cmd.name not in ("rm", "srm"):
+                continue
+            for use in shell.path_uses(cmd):
+                path = targets.expand(use.path, here, self.user_home)
+                bulk = use.recursive or any(c in use.path for c in "*?[")
+                if use.op != "delete" or path is None or not bulk:
+                    continue
+                if targets.under(workspace, path):
+                    if use.recursive:
+                        return "recursive_delete"
+                    continue
+                if not targets.under(path, workspace):
+                    if not targets.in_temp(path):
+                        return "recursive_delete_outside"
+                    continue
+                parent, base = posixpath.split(path)
+                if path == posixpath.join(workspace, ".git") and use.recursive:
+                    return "recursive_delete"
+                if parent == workspace and base in ("*", ".*"):
+                    return "recursive_delete"
+        return ""
 
     def _path_example(self, call: ToolCall) -> str:
         path = call.tool_input.get("file_path") or call.tool_input.get("path")
@@ -551,6 +689,70 @@ class Lookback:
         found = [r for r in self.rereads.values() if len(r.agents) >= 2]
         found.sort(key=lambda r: (-r.extra_chars, -r.reads, r.path))
         return found
+
+
+def is_dotenv(path: str) -> bool:
+    """``.env`` or ``.env.<name>``, but not ``.env.example`` and other templates."""
+    name = posixpath.basename(path.strip("'\""))
+    if name == ".env":
+        return True
+    if not name.startswith(".env.") or len(name) == len(".env."):
+        return False
+    return not any(part.lower() in _ENV_TEMPLATES for part in name[5:].split("."))
+
+
+def _read_operands(cmd: shell.SimpleCommand) -> list[str]:
+    """Operands a reader command reads; a copy's destination is written, not read.
+
+    ``cp .env.example .env`` creates a dotenv file from its template and reads no values.
+    """
+    words = [w for w in cmd.argv[1:] if not w.startswith("-")]
+    if cmd.name not in _COPIERS:
+        return words
+    argv = cmd.argv
+    for i, word in enumerate(argv[1:], start=1):
+        if word in ("-t", "--target-directory") and i + 1 < len(argv):
+            target = argv[i + 1]
+            return [w for w in words if w != target]
+        if word.startswith("--target-directory="):
+            return words
+    return words[:-1]
+
+
+def _infra_change(cmd: shell.SimpleCommand) -> bool:
+    """A kubectl, helm or terraform change that does not name a local cluster."""
+    name = cmd.name
+    if name not in _INFRA:
+        return False
+    argv = cmd.argv
+    words: list[str] = []
+    context = ""
+    dry_run = False
+    skip = False
+    for i, word in enumerate(argv[1:], start=1):
+        if skip:
+            skip = False
+            continue
+        if word.startswith("-"):
+            key, eq, value = word.partition("=")
+            if key in ("--context", "--kube-context"):
+                context = value if eq else (argv[i + 1] if i + 1 < len(argv) else "")
+            if key == "--dry-run" and value != "none":
+                dry_run = True  # kubectl and helm: nothing is changed
+            skip = not eq and key in _INFRA_VALUE_OPTS
+            continue
+        words.append(word)
+    if dry_run or not words or words[0] not in _INFRA[name]:
+        return False
+    if (name, words[0]) == ("kubectl", "rollout") and (
+        len(words) < 2 or words[1] not in _ROLLOUT_ACTIONS
+    ):
+        return False
+    if (name, words[0]) == ("terragrunt", "run-all") and (
+        len(words) < 2 or words[1] not in ("apply", "destroy")
+    ):
+        return False
+    return not (context and _LOCAL_CONTEXT.match(context))
 
 
 def failure_would(failure: Failure) -> str:

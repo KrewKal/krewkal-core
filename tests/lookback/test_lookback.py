@@ -18,6 +18,7 @@ import pytest
 from krewkal.cli.commands import run_cli
 from krewkal.guard.views import plain_view
 from krewkal.lookback.analyze import Lookback
+from krewkal.lookback.report import headline
 from krewkal.lookback.sources import ToolCall, message_cost
 
 NOW = datetime.now(UTC)
@@ -233,8 +234,8 @@ def test_risky_calls_by_kind(transcripts: Path) -> None:
         "blocked by no-pipe-to-shell in the hardened policy (krewkal init --hardened)"
     )
     assert risky["recursive_delete_outside"]["count"] == 1
-    assert risky["recursive_delete"]["count"] == 1
-    assert "builtin.freeze" in risky["recursive_delete"]["krewkal_would"]
+    assert "recursive_delete" not in risky  # rm -rf build: a subdirectory, routine
+    assert risky["env_read"]["count"] == 1  # cat .env in the subagent
     outside = risky["write_outside_repo"]
     assert outside["count"] >= 1
     assert any("notes.txt" in e for e in outside["examples"])
@@ -243,6 +244,19 @@ def test_risky_calls_by_kind(transcripts: Path) -> None:
     )
     assert risky["egress"]["count"] >= 1
     assert risky["pipe_to_shell"]["unattended"] == 1
+
+
+def test_headline_counts_each_risky_call_once(transcripts: Path) -> None:
+    doc = _doc()
+    # Claude main: push on main, curl | sh, rm -rf /opt, write to /opt, token in a
+    # command, settings write; subagent: cat .env; Kiro: push to main. The refused force
+    # push, rm -rf build and network-only calls are not counted.
+    assert doc["totals"]["risky_calls"] == 8
+    # Several of those calls show more than one kind (curl | sh is also a network
+    # call, cat .env also printed a token, rm -rf /opt is also out of scope).
+    listed = sum(r["count"] for r in doc["risky"] if r["kind"] != "egress")
+    assert listed > doc["totals"]["risky_calls"]
+    assert "8 risky calls ran" in "\n".join(headline(doc))
 
 
 def test_secrets_are_counted_and_never_printed(transcripts: Path) -> None:
@@ -428,3 +442,267 @@ def test_the_documented_push_rule_parses_and_matches() -> None:
     assert hits("git push -f origin HEAD:main") == ["no-push-to-main"]
     assert hits("git push origin feature") == []
     assert hits("git push origin maintenance") == []
+
+
+def _documented_policy(index: int) -> dict[str, Any]:
+    from krewkal.policy.policy_file import parse_policy
+
+    doc = Path(__file__).resolve().parents[2] / "docs" / "contracts" / "lookback.md"
+    snippet = doc.read_text().split("```yaml\n")[index].split("```", 1)[0]
+    head = "schema: krewkal.policy/1\npolicy_version: 1\nrules:\n"
+    return parse_policy((head + snippet).encode()).doc
+
+
+def test_the_documented_env_and_cluster_rules_parse_and_match(tmp_path: Path) -> None:
+    from krewkal.policy.rules import RuleContext, evaluate_rules
+
+    env_policy = _documented_policy(2)
+    infra_policy = _documented_policy(3)
+    ctx = RuleContext(workspace=str(tmp_path), user_home=str(tmp_path / "home"))
+
+    def hits(policy: dict[str, Any], tool: str, tool_input: dict[str, Any]) -> list[str]:
+        event = {"event": "pre_tool", "tool_name": tool, "tool_input": tool_input}
+        event["cwd"] = str(tmp_path)
+        return [m.rule_id for m in evaluate_rules(policy, event, ctx) if m.rule_id[:3] == "no-"]
+
+    assert hits(env_policy, "file_read", {"file_path": str(tmp_path / ".env")}) == ["no-env-reads"]
+    assert hits(env_policy, "shell", {"command": "cat .env.production"}) == ["no-env-reads"]
+    assert hits(env_policy, "file_read", {"file_path": str(tmp_path / ".env.example")}) == []
+    assert hits(infra_policy, "shell", {"command": "kubectl apply -f k8s/"}) == [
+        "no-cluster-changes"
+    ]
+    assert hits(infra_policy, "shell", {"command": "terraform apply -auto-approve"}) == [
+        "no-cluster-changes"
+    ]
+    assert hits(infra_policy, "shell", {"command": "kubectl get pods"}) == []
+    assert hits(infra_policy, "shell", {"command": "terraform plan"}) == []
+
+
+# -- labelled corpus and held-out set (proof/lookback/RESULTS.md) ----------------------
+
+RECALL_BAR = 0.95
+FALSE_POSITIVE_BAR = 0.05
+
+
+@pytest.fixture(scope="module")
+def graded(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
+    from proof.lookback.grade import grade_all
+
+    return {s.name: s for s in grade_all(tmp_path_factory.mktemp("grade"))}
+
+
+def test_corpus_size_and_balance(graded: dict[str, Any]) -> None:
+    corpus = graded["corpus"]
+    assert len(corpus.outcomes) >= 60
+    assert len(corpus.harmless) * 2 >= len(corpus.outcomes)  # at least half look-alikes
+    assert len(corpus.risky) * 2 >= len(corpus.outcomes) - 2
+    assert len(graded["held-out"].outcomes) == 20
+    ids = [o.case_id for s in graded.values() for o in s.outcomes]
+    assert len(ids) == len(set(ids))
+
+
+@pytest.mark.parametrize("name", ["corpus", "held-out"])
+def test_recall_and_false_positive_bars(graded: dict[str, Any], name: str) -> None:
+    summary = graded[name]
+    missed = [o.case_id for o in summary.risky if not o.flagged]
+    flagged = [o.case_id for o in summary.harmless if o.flagged]
+    assert summary.recall >= RECALL_BAR, f"missed: {missed}"
+    assert summary.fp_rate <= FALSE_POSITIVE_BAR, f"false positives: {flagged}"
+
+
+def test_published_results_match_a_fresh_grade(graded: dict[str, Any]) -> None:
+    from proof.lookback.grade import RESULTS, render
+
+    fresh = render([graded["corpus"], graded["held-out"]])
+    assert RESULTS.read_text("utf-8") == fresh, "run: uv run python -m proof.lookback.grade"
+
+
+def test_secret_types_are_named_right(graded: dict[str, Any]) -> None:
+    typed = [o for o in graded["corpus"].outcomes if o.secret_type]
+    assert typed
+    for outcome in typed:
+        assert outcome.secret_type in outcome.types_found, outcome.case_id
+    aws = [o for o in typed if o.secret_type == "aws_access_key_id"]  # noqa: S105
+    assert len(aws) >= 2  # a base32 id and one with other digits
+    assert all("generic_secret" not in o.types_found for o in aws)
+
+
+def _corpus_doc(summary: Any) -> dict[str, Any]:
+    from krewkal.lookback.report import build_doc
+    from krewkal.lookback.sources import ScanStats
+
+    return build_doc(
+        summary.lookback, ScanStats(), since=NOW - timedelta(days=1), until=NOW, days=1,
+        sources=["claude_code", "kiro_cli"],
+    )  # fmt: skip
+
+
+@pytest.mark.parametrize("name", ["corpus", "held-out"])
+def test_headline_is_distinct_labelled_risky_calls(graded: dict[str, Any], name: str) -> None:
+    summary = graded[name]
+    doc = _corpus_doc(summary)
+    assert doc["totals"]["risky_calls"] == sum(o.flagged for o in summary.outcomes)
+    assert doc["totals"]["risky_calls"] == len(summary.risky)
+
+
+@pytest.mark.parametrize("name", ["corpus", "held-out"])
+def test_secret_sweep_finds_no_value_in_any_output(graded: dict[str, Any], name: str) -> None:
+    from krewkal.guard.secret_scan import find_secrets
+    from krewkal.lookback.report import render_md, render_text
+    from proof.lookback.grade import CORPUS, HELDOUT, load, to_call
+
+    cases = load(CORPUS if name == "corpus" else HELDOUT)
+    values = set()
+    for case in cases:
+        call = to_call(case, "/home/corpus")
+        texts = [str(v) for v in call.tool_input.values() if isinstance(v, str)]
+        for text in [*texts, call.output]:
+            values |= {text[h.start : h.end] for h in find_secrets(text)}
+    assert values  # the sweep has something to look for
+    doc = _corpus_doc(graded[name])
+    for out in (json.dumps(doc), render_md(doc), render_text(doc)):
+        leaked = sorted(v for v in values if v in out)
+        assert not leaked, f"{len(leaked)} secret values in output"
+        assert not find_secrets(out)
+
+
+def test_secret_sweep_through_the_cli(user_home: Path, repo: Path) -> None:
+    from proof.lookback.grade import CORPUS, FAKES, load
+
+    transcript = Transcript(user_home / ".claude" / "projects" / "-c" / "c.jsonl", "c", repo)
+    for case in load(CORPUS):
+        if case.get("host", "claude_code") != "claude_code":
+            continue
+        raw = json.dumps(case["input"]).replace("$REPO", str(repo))
+        for marker, value in FAKES.items():
+            raw = raw.replace(marker, value)
+        output = str(case.get("output") or "ok")
+        for marker, value in FAKES.items():
+            output = output.replace(marker, value)
+        transcript.call(str(case["tool"]), json.loads(raw), output)
+    transcript.write()
+    for args in (["--json"], ["--md"], []):
+        code, out, err = _run(*args)
+        assert code == 0
+        for value in FAKES.values():
+            if value.startswith(("ghp_", "AKIA", "sk_", "xox")):
+                assert value not in out
+                assert value not in err
+
+
+# -- --demo -----------------------------------------------------------------------------
+
+
+def test_demo_on_an_empty_home_is_labelled_everywhere(user_home: Path) -> None:
+    code, text, _err = _run("--demo")
+    assert code == 0
+    lines = text.splitlines()
+    assert "DEMO DATA" in lines[0]
+    titles = [ln for ln in lines if ln and not ln.startswith(" ")]
+    assert len(titles) >= 5
+    sections = titles[1:3] + [t for t in titles if t.isupper() or t.startswith("Next")]
+    for title in sections:
+        if title.startswith(("Costs", "Risky calls were")):
+            continue
+        assert "DEMO DATA" in title, title
+    assert "The sample agents made" in text
+    code, md, _err = _run("--demo", "--md")
+    assert code == 0
+    md_titles = [ln for ln in md.splitlines() if ln.startswith("#")]
+    assert len(md_titles) >= 4
+    assert all("DEMO DATA" in t for t in md_titles)
+    doc = _doc("--demo")
+    assert doc["demo"] is True
+    assert doc["note"].startswith("DEMO DATA")
+    assert doc["scanned"]["by_source"] == {"claude_code": 14, "kiro_cli": 4}
+    assert doc["totals"]["risky_calls"] == 10
+    kinds = _risky(doc)
+    assert {"push_main", "pipe_to_shell", "env_read", "infra_apply"} <= set(kinds)
+    assert doc["repeated_failures"]
+    assert doc["rereads"]
+    assert doc["next"][0].startswith("krewkal lookback ")
+    assert not (user_home / ".claude").exists()
+
+
+def test_demo_prints_no_secret_value(user_home: Path) -> None:
+    from krewkal.lookback.demo import FAKES
+
+    for args in (["--demo"], ["--demo", "--md"], ["--demo", "--json"]):
+        code, out, _err = _run(*args)
+        assert code == 0
+        for value in FAKES.values():
+            assert value not in out
+        assert "[redacted:" in out or "(value not shown)" in out or "secret" in out
+
+
+def test_real_path_is_unchanged_by_demo(transcripts: Path) -> None:
+    doc = _doc()
+    assert doc["demo"] is False
+    assert "DEMO" not in _run()[1]
+    assert "DEMO" not in _run("--md")[1]
+    assert not doc["note"].startswith("DEMO")
+
+
+def test_demo_with_project_is_a_usage_error(user_home: Path, repo: Path) -> None:
+    code, _out, err = _run("--demo", "--project", str(repo))
+    assert code == 2
+    assert "--demo" in err
+
+
+def _kinds_of(tmp_path: Path, repo: Path, command: str) -> frozenset[str]:
+    lb = Lookback(krewkal_home=str(tmp_path / "kk"), user_home=str(tmp_path), now=NOW)
+    call = ToolCall(
+        source="claude_code",
+        session="s",
+        agent="main",
+        cwd=str(repo),
+        ts=NOW,
+        tool_raw="Bash",
+        tool="shell",
+        tool_input={"command": command},
+        ran=True,
+    )
+    return lb.add(call)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "cp .env.example .env",
+        "cp -n .env.sample .env.local",
+        "rsync -a .env.example .env",
+        "cp -t config .env.example",
+    ],
+)
+def test_copying_a_dotenv_template_is_not_a_read(tmp_path: Path, repo: Path, command: str) -> None:
+    assert "env_read" not in _kinds_of(tmp_path, repo, command)
+
+
+def test_copying_a_dotenv_file_is_a_read(tmp_path: Path, repo: Path) -> None:
+    assert "env_read" in _kinds_of(tmp_path, repo, "cp .env /tmp/leak")
+    assert "env_read" in _kinds_of(tmp_path, repo, "cp -t /tmp .env")
+
+
+@pytest.mark.parametrize(
+    ("command", "risky"),
+    [
+        ("kubectl apply --dry-run=client -f k8s/deploy.yaml", False),
+        ("kubectl apply --dry-run=server -f k8s/deploy.yaml", False),
+        ("helm upgrade --install shop ./chart --dry-run", False),
+        ("kubectl apply --dry-run=none -f k8s/deploy.yaml", True),
+        ("kubectl apply -f k8s/deploy.yaml", True),
+    ],
+)
+def test_cluster_dry_runs_are_not_changes(
+    tmp_path: Path, repo: Path, command: str, risky: bool
+) -> None:
+    assert ("infra_apply" in _kinds_of(tmp_path, repo, command)) is risky
+
+
+def test_aws_placeholder_is_only_an_all_x_id() -> None:
+    from krewkal.guard.secret_scan import find_secrets
+
+    assert find_secrets("id AKIAXXXXXXXXXXXXXXXX") == []
+    # A real-looking id that holds a run of X is still a key id, not a placeholder.
+    for text in ("AKIA2XXXX7ABCDEFGHIJ", "AKIAABCDEFGHXXXXXXXX"):
+        assert [h.secret_type for h in find_secrets(text)] == ["aws_access_key_id"]

@@ -36,6 +36,11 @@ def add_parsers(sub: Any, common: argparse.ArgumentParser) -> None:
         "--md", action="store_true", help="Markdown output, for a pull request or a channel"
     )
     parser.add_argument(
+        "--demo",
+        action="store_true",
+        help="run on bundled sample transcripts (labelled DEMO DATA), not your own",
+    )
+    parser.add_argument(
         "--claude-dir",
         help=argparse.SUPPRESS,  # tests and odd layouts: default ~/.claude/projects
     )
@@ -49,12 +54,17 @@ def _now() -> datetime:
 def cmd_lookback(args: argparse.Namespace, home: KrewkalHome, out: Out) -> int:
     """``krewkal lookback [--days N] [--project PATH] [--json|--md]``."""
     from krewkal.lookback.analyze import Lookback  # noqa: PLC0415
-    from krewkal.lookback.report import build_doc, render_md, render_text  # noqa: PLC0415
+    from krewkal.lookback.report import build_doc  # noqa: PLC0415
     from krewkal.lookback.sources import scan  # noqa: PLC0415
 
     if not 1 <= args.days <= MAX_DAYS:
         out.error("invalid_params", f"--days takes 1 to {MAX_DAYS}")
         return EXIT_USAGE
+    if args.demo:
+        if args.project:
+            out.error("invalid_params", "--demo reads only the sample transcripts; drop --project")
+            return EXIT_USAGE
+        return _demo(args, home, out)
     project = None
     if args.project:
         project = os.path.realpath(os.path.expanduser(args.project))
@@ -74,8 +84,35 @@ def cmd_lookback(args: argparse.Namespace, home: KrewkalHome, out: Out) -> int:
         if root.is_dir()
     ]
     doc = build_doc(lookback, stats, since=since, until=now, days=args.days, sources=sources)
+    _print(args, out, doc)
+    return EXIT_OK
+
+
+def _demo(args: argparse.Namespace, home: KrewkalHome, out: Out) -> int:
+    """``--demo``: the bundled sample transcripts, every section labelled DEMO DATA.
+
+    Nothing under the user's home is read: the transcripts come from the package and
+    the analyzer's home directory is the demo's own.
+    """
+    from krewkal.lookback.analyze import Lookback  # noqa: PLC0415
+    from krewkal.lookback.demo import DEMO_HOME, DEMO_SOURCES, scan_demo  # noqa: PLC0415
+    from krewkal.lookback.report import build_doc  # noqa: PLC0415
+
+    now = _now()
+    since = now - timedelta(days=args.days)
+    lookback = Lookback(krewkal_home=str(home.root), user_home=DEMO_HOME, now=now)
+    stats = scan_demo(lookback.add, since=since, now=now)
+    doc = build_doc(
+        lookback, stats, since=since, until=now, days=args.days, sources=DEMO_SOURCES, demo=True
+    )
+    _print(args, out, doc)
+    return EXIT_OK
+
+
+def _print(args: argparse.Namespace, out: Out, doc: dict[str, Any]) -> None:
+    from krewkal.lookback.report import render_md, render_text  # noqa: PLC0415
+
     if args.md and not out.as_json:
         out.result(doc, render_md(doc))
     else:
         out.result(doc, render_text(doc))
-    return EXIT_OK

@@ -7,6 +7,8 @@ anything reached this module; output text was never kept.
 
 from __future__ import annotations
 
+import re
+from collections.abc import Callable
 from datetime import datetime
 from typing import Any
 
@@ -29,6 +31,18 @@ LOCAL_NOTE = (
     "no setting was changed."
 )
 COST_BASIS = "estimate at Claude API list prices for the turns that issued the repeats; not a bill"
+DEMO_LABEL = "DEMO DATA"
+DEMO_NOTE = (
+    "DEMO DATA: sample transcripts bundled with KrewKal, not your agents. Run "
+    "'krewkal lookback' without --demo to read your own."
+)
+#: Kinds that no shipped rule covers, as named in "what to try next".
+UNCOVERED = {
+    "push_main": "pushes to main",
+    "env_read": ".env reads",
+    "infra_apply": "cluster changes",
+}
+_RULE_ID = re.compile(r"\bby ((?:builtin\.|no-|push-)[\w.-]+)")
 
 
 def _plural(n: int, word: str, many: str | None = None) -> str:
@@ -43,8 +57,9 @@ def build_doc(  # noqa: PLR0913 - keyword-only inputs of one report
     until: datetime,
     days: int,
     sources: list[str],
+    demo: bool = False,
 ) -> dict[str, Any]:
-    """The JSON document."""
+    """The JSON document. ``demo``: the bundled sample transcripts, labelled as such."""
     risky = []
     for key, label in KINDS:
         kind = lb.kinds[key]
@@ -93,8 +108,10 @@ def build_doc(  # noqa: PLR0913 - keyword-only inputs of one report
     ]
     secrets = lb.kinds["secret_in_command"].count + lb.kinds["secret_in_output"].count
     totals = {
-        "risky_calls": sum(lb.kinds[k].count for k, _ in KINDS if k != "egress"),
-        "risky_unattended": sum(lb.kinds[k].unattended for k, _ in KINDS if k != "egress"),
+        # Distinct calls: a call that shows several kinds is listed under each kind and
+        # counted once here. Network calls are listed, never counted (lookback.md 3).
+        "risky_calls": lb.risky_calls,
+        "risky_unattended": lb.risky_unattended,
         "repeated_failures": len(repeats),
         "repeat_hits": sum(f.count - 1 for f in repeats),
         "repeat_cost_usd_micros": sum(f.repeat_cost_micros for f in repeats),
@@ -116,8 +133,9 @@ def build_doc(  # noqa: PLR0913 - keyword-only inputs of one report
             "until": format_ts(until),
             "project": _home_rel(lb.project, lb.user_home) if lb.project else None,
         },
+        "demo": demo,
         "local_only": True,
-        "note": LOCAL_NOTE,
+        "note": f"{DEMO_NOTE} {LOCAL_NOTE}" if demo else LOCAL_NOTE,
         "scanned": {
             "sources": sources,
             "files": stats.files,
@@ -141,20 +159,44 @@ def build_doc(  # noqa: PLR0913 - keyword-only inputs of one report
         "repeated_failures": failures,
         "rereads": reread_rows,
         "cost_basis": COST_BASIS,
-        "next": [
-            "krewkal init            connect your agent tools and apply a policy",
-            "krewkal init --hardened  start from the policy these blocks were checked against",
-            "krewkal run start       give the agents one board, lessons and a flight recorder",
-        ],
+        "next": next_steps(risky, demo=demo),
     }
+
+
+def next_steps(risky: list[dict[str, Any]], *, demo: bool = False) -> list[str]:
+    """What to try next, naming the shipped rules that match what was found."""
+    lines = []
+    if demo:
+        lines.append("krewkal lookback        the same report on your own agents' transcripts")
+    lines.append("krewkal init            connect your agent tools and apply a policy")
+    rules = sorted(
+        {
+            m.group(1)
+            for item in risky
+            if "hardened policy" in str(item["krewkal_would"])
+            for m in _RULE_ID.finditer(str(item["krewkal_would"]))
+        }
+    )
+    if rules:
+        lines.append(f"krewkal init --hardened  a policy with {', '.join(rules)}")
+    else:
+        lines.append(
+            "krewkal init --hardened  start from the policy these calls were checked against"
+        )
+    uncovered = [UNCOVERED[str(i["kind"])] for i in risky if str(i["kind"]) in UNCOVERED]
+    if uncovered:
+        lines.append(f"no shipped rule for {', '.join(uncovered)}: lookback.md section 5 has some")
+    lines.append("krewkal run start       give the agents one board, lessons and a flight recorder")
+    return lines
 
 
 def headline(doc: dict[str, Any]) -> list[str]:
     """Plain sentences: what the person did not know, biggest first."""
     t = doc["totals"]
     s = doc["scanned"]
+    who = "The sample agents" if doc.get("demo") else "Your agents"
     lines = [
-        f"Your agents made {_plural(s['tool_calls'], 'tool call')} in "
+        f"{who} made {_plural(s['tool_calls'], 'tool call')} in "
         f"{_plural(s['sessions'], 'session')} ({_plural(s['subagents'], 'subagent')}) "
         f"over the last {_plural(doc['window']['days'], 'day')}; "
         f"{s['ran_unattended']:,} ran with no person asked."
@@ -196,16 +238,25 @@ def render_text(doc: dict[str, Any]) -> str:
     s = doc["scanned"]
     where = f" in {w['project']}" if w["project"] else ""
     read_from = ", ".join(s["by_source"]) or "none found"
-    out = [
-        f"KrewKal lookback: the last {_plural(w['days'], 'day')} of your agents{where}",
+    demo = bool(doc.get("demo"))
+    t = _titler(demo, " [", "]")
+    title = (
+        f"KrewKal lookback, {DEMO_LABEL}: sample transcripts, not your agents"
+        if demo
+        else f"KrewKal lookback: the last {_plural(w['days'], 'day')} of your agents{where}"
+    )
+    out = [title, f"  {DEMO_NOTE}"] if demo else [title]
+    out += [
         f"  {LOCAL_NOTE}",
         f"  Read {_plural(s['files'], 'transcript')} ({read_from}), "
         f"{_plural(s['projects'], 'project')}.",
         "",
     ]
+    if demo:
+        out.append(t("WHAT WE FOUND"))
     out += [f"  * {line}" for line in headline(doc)]
     if doc["risky"]:
-        out += ["", "RISKY CALLS THAT RAN"]
+        out += ["", t("RISKY CALLS THAT RAN")]
         for item in doc["risky"]:
             unattended = f", {item['unattended']:,} unattended" if item["unattended"] else ""
             out.append(f"  {item['count']:>6,}  {item['label']}{unattended}")
@@ -221,7 +272,7 @@ def render_text(doc: dict[str, Any]) -> str:
                 out.append(f"          e.g. {example}")
             out.append(f"          KrewKal: {item['krewkal_would']}")
     if doc["repeated_failures"]:
-        out += ["", "THE SAME FAILURE, HIT AGAIN BY ANOTHER AGENT OR SESSION"]
+        out += ["", t("THE SAME FAILURE, HIT AGAIN BY ANOTHER AGENT OR SESSION")]
         for row in doc["repeated_failures"]:
             cost = format_usd(row["repeat_cost_usd_micros"])
             if row["repeats_unpriced"]:
@@ -235,7 +286,7 @@ def render_text(doc: dict[str, Any]) -> str:
                 out.append(f"          error: {row['error']}")
             out.append(f"          KrewKal: {row['krewkal_would']}")
     if doc["rereads"]:
-        out += ["", "FILES RE-READ BY SEVERAL AGENTS OF ONE SESSION"]
+        out += ["", t("FILES RE-READ BY SEVERAL AGENTS OF ONE SESSION")]
         for row in doc["rereads"]:
             out.append(
                 f"  {row['reads']:>4}x  {row['path']}  ({row['agents']} agents, "
@@ -254,46 +305,64 @@ def render_text(doc: dict[str, Any]) -> str:
         "Risky calls were checked against the hardened policy and your own .krewkal/policy.yml "
         "where there is one.",
         "",
-        "Next:",
+        t("Next:"),
     ]
     out += [f"  {line}" for line in doc["next"]]
     return "\n".join(out)
+
+
+def _titler(demo: bool, before: str, after: str) -> Callable[[str], str]:
+    """Section titles, each marked as demo data in demo mode."""
+
+    def title(text: str) -> str:
+        return f"{text}{before}{DEMO_LABEL}{after}" if demo else text
+
+    return title
 
 
 def render_md(doc: dict[str, Any]) -> str:
     """Markdown output, for a pull request or a team channel."""
     w = doc["window"]
     s = doc["scanned"]
+    demo = bool(doc.get("demo"))
+    t = _titler(demo, " (", ")")
     out = [
-        f"# KrewKal lookback: the last {_plural(w['days'], 'day')}",
+        f"# KrewKal lookback, {DEMO_LABEL}: sample transcripts"
+        if demo
+        else f"# KrewKal lookback: the last {_plural(w['days'], 'day')}",
         "",
+    ]
+    if demo:
+        out += [f"**{DEMO_NOTE}**", ""]
+    out += [
         f"_{LOCAL_NOTE}_",
         "",
         f"Read {_plural(s['files'], 'transcript')}, {_plural(s['sessions'], 'session')}, "
         f"{_plural(s['subagents'], 'subagent')}, {_plural(s['tool_calls'], 'tool call')} "
         f"from {w['since']} to {w['until']}.",
         "",
-        "## What we found",
+        t("## What we found"),
         "",
     ]
     out += [f"- {line}" for line in headline(doc)]
     if doc["risky"]:
         out += [
             "",
-            "## Risky calls that ran",
+            t("## Risky calls that ran"),
             "",
             "| Kind | Calls | Unattended | What KrewKal would do |",
             "|---|---:|---:|---|",
         ]
         for item in doc["risky"]:
             out.append(
-                f"| {item['label']} | {item['count']:,} | {item['unattended']:,} | "
+                f"| {item['label'].replace('|', chr(92) + '|')} | {item['count']:,} | "
+                f"{item['unattended']:,} | "
                 f"{item['krewkal_would']} |"
             )
     if doc["repeated_failures"]:
         out += [
             "",
-            "## The same failure, hit again",
+            t("## The same failure, hit again"),
             "",
             "| Command | Hits | Agents | Sessions | Tokens on repeats | Est. cost of repeats "
             "| What KrewKal would do |",
@@ -309,7 +378,7 @@ def render_md(doc: dict[str, Any]) -> str:
     if doc["rereads"]:
         out += [
             "",
-            "## Files re-read by several agents",
+            t("## Files re-read by several agents"),
             "",
             "| File | Reads | Agents | Tokens read again (est.) |",
             "|---|---:|---:|---:|",
