@@ -120,6 +120,7 @@ def read(path: Path) -> Any:
 
 def test_shim_command_runs_the_shim_and_fails_closed_without_a_daemon(env: Env) -> None:
     # A governed workspace (ADR 0031a): outside one, a missing daemon does not block.
+    assert env.workspace is not None
     governed.write_marker(str(env.kk_home), root_sha256(os.path.realpath(env.workspace)))
     command = shim_command(env, "kiro_crew", "PreToolUse", "policy")
     assert is_ours(command)
