@@ -84,6 +84,8 @@ jobs:
       # the presence-release work is on main, build the helper here (a macOS job that this
       # one needs), pin its SHA-256 into the package before `uv build`, and copy the binary
       # into release-assets/ so SHA256SUMS, the SBOM and the attestation cover it.
+      # Until then a tagged (non-dev) build refuses the locally compiled, ad-hoc signed
+      # helper because RELEASE_TEAM_ID is unset: macOS presence is unavailable on a release.
       # tests/release/test_release_files.py checks that this marker stays until then.
       - name: "Presence helper: hook point (nothing prebuilt yet)"
         run: echo "No prebuilt presence helper in this release; it is compiled at install time on macOS."

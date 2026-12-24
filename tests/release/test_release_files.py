@@ -195,3 +195,12 @@ def test_release_scripts_are_ascii() -> None:
     for path in (ROOT / "release").rglob("*"):
         if path.is_file():
             assert path.read_bytes().isascii(), path
+
+
+def test_release_doc_says_a_tagged_build_refuses_an_unsigned_helper() -> None:
+    from krewkal.core.presence import macos_auth
+
+    if macos_auth.RELEASE_TEAM_ID is None:
+        doc = (ROOT / "docs" / "release.md").read_text()
+        assert "RELEASE_TEAM_ID" in doc
+        assert "every helper is" in doc
