@@ -38,7 +38,7 @@ from krewkal.connectors.shim import render, transcript
 from krewkal.connectors.shim.killfiles import kill_reason
 from krewkal.connectors.shim.normalize import PATHS, TOOLS, NormalizeError, normalize
 from krewkal.core import rpc
-from krewkal.core.paths import DECISION_SOCKET_NAME
+from krewkal.core.paths import DECISION_SOCKET_NAME, socket_dir_for
 
 MAX_STDIN = 1 << 20
 CONNECT_TIMEOUT_S = 0.1
@@ -134,8 +134,11 @@ def valid_decision(value: Any) -> bool:
 
 
 def socket_path(home: str) -> str:
-    """The decision socket (threat model X5): hooks never use the admin socket."""
-    return os.path.join(home, "run", DECISION_SOCKET_NAME)
+    """The decision socket (threat model X5): hooks never use the admin socket.
+
+    Under ``home/run`` unless that path is too long for ``AF_UNIX`` (ADR 0006 amendment).
+    """
+    return os.path.join(socket_dir_for(home), DECISION_SOCKET_NAME)
 
 
 def run_policy(args: dict[str, str], home: str, raw: bytes | None) -> render.Answer:

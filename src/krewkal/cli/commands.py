@@ -1,7 +1,8 @@
 """The ``krewkal`` subcommands built so far (docs/contracts/cli.md section 2).
 
 Exit codes (section 1): 0 success, 1 failed, 2 usage, 3 daemon not reachable, 4 presence
-check failed or unavailable, 5 refused by policy or run state, 6 verify passed with gaps.
+check failed or unavailable, 5 refused by policy or run state, 6 verify passed with gaps,
+7 not initialised (``krewkal init`` has not been run for this home).
 """
 
 from __future__ import annotations
@@ -23,7 +24,7 @@ from krewkal.cli.integrations import add_parsers as add_integration_parsers
 from krewkal.cli.integrations import cmd_box, cmd_judge
 from krewkal.connectors.shim.killfiles import WORKSPACE_FILE
 from krewkal.core import rpc
-from krewkal.core.errors import UnsafeHomeError
+from krewkal.core.errors import KrewkalError, UnsafeHomeError
 from krewkal.core.paths import KrewkalHome, atomic_write, check_private
 from krewkal.core.presence.macos_auth import is_dev_build
 from krewkal.core.presence.service import MemorySink, PresenceService, platform_provider
@@ -43,6 +44,9 @@ EPILOG = (
 )
 
 EXIT_OK, EXIT_FAILED, EXIT_USAGE, EXIT_UNREACHABLE, EXIT_PRESENCE, EXIT_REFUSED = 0, 1, 2, 3, 4, 5
+EXIT_NOT_INITIALISED = 7
+NOT_INITIALISED = "not initialised: run 'krewkal init'"
+DEBUG_HINT = "run with --debug for details"
 PRESENCE_ERRORS = frozenset({"presence_required", "presence_failed"})
 REFUSED_ERRORS = frozenset(
     {
@@ -105,6 +109,12 @@ def _common() -> argparse.ArgumentParser:
     )
     common.add_argument(
         "--quiet", action="store_true", default=argparse.SUPPRESS, help="less output"
+    )
+    common.add_argument(
+        "--debug",
+        action="store_true",
+        default=argparse.SUPPRESS,
+        help="show the Python traceback when a command fails unexpectedly",
     )
     return common
 
@@ -665,8 +675,17 @@ def cmd_policy(args: argparse.Namespace, home: KrewkalHome, out: Out) -> int:  #
         path = Path(args.file) if args.file else workspace / POLICY_REL_PATH
         try:
             loaded = parse_policy(path.read_bytes())
+        except FileNotFoundError:
+            hint = (
+                "pass the file to check"
+                if args.file
+                else "run 'krewkal init' to write the starter policy, or pass a file to check"
+            )
+            out.error("invalid_params", f"No policy file at {path}; {hint}.")
+            return EXIT_FAILED
         except OSError as exc:
-            out.error("invalid_params", f"cannot read {path}: {type(exc).__name__}")
+            reason = exc.strerror or type(exc).__name__
+            out.error("invalid_params", f"Cannot read the policy file {path}: {reason}.")
             return EXIT_FAILED
         except PolicyError as exc:
             out.error("invalid_params", "policy is not valid: " + "; ".join(exc.problems))
@@ -884,17 +903,31 @@ def _shim_sha256() -> str:
 
 
 def doctor_checks(home: KrewkalHome) -> list[dict[str, str]]:
-    """The first doctor slice. Works with the daemon down."""
+    """The first doctor slice. Works with the daemon down.
+
+    Before ``krewkal init`` there is nothing to check yet: one ``info`` line says so and
+    the rest is skipped, so a fresh install never shows a ``fail`` line.
+    """
     checks: list[dict[str, str]] = []
 
     def add(name: str, status: str, detail: str) -> None:
         checks.append({"check": name, "status": status, "detail": detail})
 
+    if not home.initialised:
+        add("init", "info", NOT_INITIALISED)
+        return checks
     try:
         check_private(home.root)
         add("home", "ok", f"{home.root} is private to this user")
     except UnsafeHomeError as exc:
         add("home", "fail", str(exc))
+    if home.short_sockets:
+        try:
+            if os.path.lexists(home.socket_dir):  # the daemon removes it when it stops
+                check_private(home.socket_dir)
+            add("sockets", "ok", f"home path too long for AF_UNIX; sockets in {home.socket_dir}")
+        except UnsafeHomeError as exc:
+            add("sockets", "fail", str(exc))
     for label, path, kind in (
         ("decision socket", home.decision_socket, "shim"),
         ("admin socket", home.admin_socket, "cli"),
@@ -939,6 +972,9 @@ def cmd_doctor(args: argparse.Namespace, home: KrewkalHome, out: Out) -> int:
         out.result(result, text)
         return EXIT_FAILED if result.get("errors") else EXIT_OK
     checks = doctor_checks(home)
+    if not home.initialised:
+        out.result({"initialised": False, "checks": checks, "tools": []}, NOT_INITIALISED)
+        return EXIT_NOT_INITIALISED
     tools = connect_cmds.doctor_tools(home, workspace)
     text = "\n".join(f"{c['status']:<5} {c['check']}: {c['detail']}" for c in checks)
     text += "\n" + connect_cmds.describe_doctor_tools(tools)
@@ -949,7 +985,9 @@ def cmd_doctor(args: argparse.Namespace, home: KrewkalHome, out: Out) -> int:
     return EXIT_FAILED if failed else EXIT_OK
 
 
-def run_cli(argv: Sequence[str], stdout: TextIO | None = None, stderr: TextIO | None = None) -> int:
+def run_cli(  # noqa: PLR0911 - one return per documented exit code
+    argv: Sequence[str], stdout: TextIO | None = None, stderr: TextIO | None = None
+) -> int:
     """Parse and run one command."""
     stdout = stdout or sys.stdout
     stderr = stderr or sys.stderr
@@ -987,11 +1025,32 @@ def run_cli(argv: Sequence[str], stdout: TextIO | None = None, stderr: TextIO | 
         "statusline": surfaces_cli.cmd_statusline,
         "notify": surfaces_cli.cmd_notify,
     }
+    handler = handlers.get(args.command)
+    if handler is None:  # mcp and hook are run by agent tools through krewkal.cli.main
+        out.error("invalid_params", f"'krewkal {args.command}' is started by agent tools")
+        return EXIT_USAGE
+    debug = bool(getattr(args, "debug", False))
     try:
-        return handlers[args.command](args, home, out)
+        return handler(args, home, out)
     except rpc.DaemonUnreachableError as exc:
+        if not home.initialised:
+            out.error("not_initialised", f"KrewKal is {NOT_INITIALISED}.")
+            return EXIT_NOT_INITIALISED
         out.error("daemon_unreachable", f"The KrewKal daemon is not reachable ({exc}).")
         return EXIT_UNREACHABLE
     except rpc.RpcError as exc:
         out.error(exc.name, exc.message)
         return exit_for(exc.name)
+    except KrewkalError as exc:
+        if debug:
+            raise
+        out.error("failed", str(exc))
+        return EXIT_FAILED
+    except KeyboardInterrupt:
+        out.error("interrupted", "interrupted")
+        return 130
+    except Exception as exc:  # one line instead of a traceback
+        if debug:
+            raise
+        out.error("internal", f"unexpected error: {type(exc).__name__}: {exc}; {DEBUG_HINT}")
+        return EXIT_FAILED

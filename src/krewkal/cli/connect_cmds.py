@@ -150,14 +150,22 @@ def connect_tools(  # noqa: PLR0913 - keyword-only options
     dry_run: bool,
     workspace: Path | None,
 ) -> tuple[int, dict[str, Any]]:
-    """Ask the daemon to connect ``tools``. Returns the exit code and the result."""
+    """Ask the daemon to connect ``tools``. Returns the exit code and the result.
+
+    A dry run is planned here, from the same connector code the daemon runs, so it works
+    before ``init`` and with the daemon down. It writes nothing and needs no presence.
+    """
     from krewkal.cli.commands import EXIT_FAILED, EXIT_OK, call  # noqa: PLC0415
+    from krewkal.connectors.handlers import plan_connect  # noqa: PLC0415
 
     env = local_env(home, workspace)
-    params = {**request_params(env), "tools": tools, "scope": scope, "dry_run": dry_run}
-    if not dry_run and not (out.as_json or out.quiet):
-        out.stderr.write("Waiting for your approval in the system prompt...\n")
-    result = call(home, "connector.connect", params, presence=not dry_run)
+    if dry_run:
+        result = plan_connect(env, tools, scope)
+    else:
+        params = {**request_params(env), "tools": tools, "scope": scope, "dry_run": False}
+        if not (out.as_json or out.quiet):
+            out.stderr.write("Waiting for your approval in the system prompt...\n")
+        result = call(home, "connector.connect", params, presence=True)
     failed = any(not r.get("ok") for r in result.get("results", []))
     return (EXIT_FAILED if failed else EXIT_OK), result
 
@@ -176,7 +184,13 @@ def cmd_connect(args: argparse.Namespace, home: KrewkalHome, out: Out) -> int:
     code, result = connect_tools(
         home, out, tools, scope=args.scope, dry_run=args.dry_run, workspace=workspace
     )
-    out.result(result, describe_results(result, verb="connected"))
+    text = describe_results(result, verb="connected")
+    if args.dry_run and any(r.get("ok") for r in result.get("results", [])):
+        text += (
+            f"\nconnect also records each tool in {state.state_path(home.root)} and keeps a "
+            f"copy of every file it changes under {home.root / 'connectors' / 'backups'}."
+        )
+    out.result(result, text)
     return code
 
 

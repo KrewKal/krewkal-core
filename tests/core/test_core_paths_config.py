@@ -4,17 +4,23 @@ the task-file loader."""
 from __future__ import annotations
 
 import os
+import shutil
 import stat
+import tempfile
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 
+from krewkal.core import paths
 from krewkal.core.config import load_config, parse_config, write_config
 from krewkal.core.errors import ApiError, ConfigError, UnsafeHomeError
 from krewkal.core.paths import (
+    MAX_SOCKET_PATH,
     KrewkalHome,
     check_private,
     kill_file_present,
+    socket_dir_for,
     workspace_kill_file,
 )
 from krewkal.core.schemas import contracts_dir
@@ -65,10 +71,118 @@ def test_symlinked_dir_is_refused(home: KrewkalHome, tmp_path: Path) -> None:
         check_private(link)
 
 
-def test_long_socket_path_is_refused(tmp_path: Path) -> None:
-    deep = KrewkalHome.resolve(tmp_path / ("x" * 90))
+@pytest.fixture
+def short_root(monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
+    """A private stand-in for ``/tmp`` as the parent of short socket directories."""
+    root = Path(tempfile.mkdtemp(prefix="kks", dir="/tmp"))
+    monkeypatch.setattr(paths, "SHORT_TMP_ROOT", str(root))
+    monkeypatch.delenv("XDG_RUNTIME_DIR", raising=False)
+    yield root
+    shutil.rmtree(root, ignore_errors=True)
+
+
+def _long_home(short_root: Path, length: int = 120) -> KrewkalHome:
+    """A home whose own path is ``length`` characters, like a deep container HOME."""
+    prefix = str(short_root / "u") + "/"
+    return KrewkalHome(Path(prefix + "h" * (length - len(prefix))))
+
+
+def test_short_home_keeps_sockets_in_run(home: KrewkalHome) -> None:
+    assert not home.short_sockets
+    assert home.socket_dir == home.run_dir
+    assert socket_dir_for(str(home.root)) == str(home.run_dir)
+
+
+def test_long_home_moves_sockets_to_a_short_private_dir(short_root: Path) -> None:
+    deep = _long_home(short_root)
+    assert len(str(deep.root)) == 120
+    deep.ensure()
+    assert deep.short_sockets
+    assert deep.socket_dir.parent == short_root / f"krewkal-{os.getuid()}"
+    for sock in (deep.decision_socket, deep.admin_socket):
+        assert len(os.fsencode(sock)) <= MAX_SOCKET_PATH
+    for path in (deep.socket_dir.parent, deep.socket_dir):
+        info = path.lstat()
+        assert stat.S_ISDIR(info.st_mode)
+        assert stat.S_IMODE(info.st_mode) == 0o700
+        assert info.st_uid == os.getuid()
+    # The pid file stays in the home; only the sockets move.
+    assert deep.pid_file.parent == deep.root / "run"
+    # Two homes never share a socket directory.
+    other = KrewkalHome(Path(str(deep.root) + "x"))
+    assert other.socket_dir != deep.socket_dir
+    assert other.socket_dir.parent == deep.socket_dir.parent
+
+
+def test_short_socket_dir_owned_by_someone_else_is_refused(
+    short_root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    deep = _long_home(short_root)
+    base = deep.socket_dir.parent
+    # A link planted where the shared parent goes is refused, not followed.
+    elsewhere = short_root / "elsewhere"
+    elsewhere.mkdir(mode=0o700)
+    base.symlink_to(elsewhere)
+    with pytest.raises(UnsafeHomeError, match="symbolic link"):
+        deep.ensure()
+    base.unlink()
+    # A parent that another user made first is refused. Without root the test cannot
+    # chown, so the ownership check for the short directories runs as uid + 1.
+    real_check = paths.check_private
+    short = (str(base), str(deep.socket_dir))
+
+    def as_other_user(path: Path, uid: int | None = None) -> None:
+        other = os.getuid() + 1 if str(path) in short else uid
+        real_check(path, other)
+
+    monkeypatch.setattr(paths, "check_private", as_other_user)
+    with pytest.raises(UnsafeHomeError, match="owned by uid"):
+        deep.ensure()
+
+
+def test_loose_short_socket_dir_is_refused(short_root: Path) -> None:
+    deep = _long_home(short_root)
+    base = deep.socket_dir.parent
+    loose = 0o750  # group can read and enter: still refused
+    base.mkdir(mode=loose)
+    os.chmod(base, loose)
+    with pytest.raises(UnsafeHomeError, match=r"must be mode 0700"):
+        deep.ensure()
+
+
+def test_xdg_runtime_dir_is_preferred_when_private(
+    short_root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    runtime = short_root / "rt"
+    runtime.mkdir(mode=0o700)
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(runtime))
+    deep = _long_home(short_root)
+    assert deep.socket_dir.parent == runtime / "krewkal"
+    deep.ensure()
+    assert stat.S_IMODE((runtime / "krewkal").stat().st_mode) == 0o700
+    # A runtime dir that others can read is not trusted: fall back to the /tmp form.
+    loose = 0o750
+    os.chmod(runtime, loose)
+    assert deep.socket_dir.parent == short_root / f"krewkal-{os.getuid()}"
+    monkeypatch.setenv("XDG_RUNTIME_DIR", "relative/dir")
+    assert deep.socket_dir.parent == short_root / f"krewkal-{os.getuid()}"
+
+
+def test_shim_uses_the_same_socket_path(short_root: Path) -> None:
+    from krewkal.connectors.shim.main import socket_path
+
+    deep = _long_home(short_root)
+    assert socket_path(str(deep.root)) == str(deep.decision_socket)
+
+
+def test_too_long_even_when_short_is_refused(
+    short_root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(paths, "SHORT_TMP_ROOT", str(short_root / ("y" * 90)))
+    deep = _long_home(short_root)
     with pytest.raises(UnsafeHomeError, match="too long"):
         deep.ensure()
+    assert not deep.socket_dir.parent.exists()  # refused before anything is created
 
 
 def test_kill_file_any_type_counts(tmp_path: Path) -> None:

@@ -42,3 +42,17 @@ Phase 1 builds `src/krewkal/core` and the run object. Several decisions were ope
 - A stolen store file without the keychain item reveals ids, hashes, states and timestamps, not content. A file-fallback install protects nothing against same-user processes, and says so.
 - Per-request time limits in local-api.md section 2 are enforced by clients; the daemon enforces an idle limit per connection.
 - `runs/<run_id>/workspace` records the workspace root so the hook shim can match a workspace kill file without the daemon.
+
+## Amendment: short socket directory (2026-12-24)
+
+**Context.** A long `HOME` (containers, CI runners, nested test homes) made `$KREWKAL_HOME/run/krewkald-admin.sock` longer than the `AF_UNIX` path limit (104 bytes on macOS, 108 on Linux). `init` then could not start the daemon, and every client failed with `AF_UNIX path too long`.
+
+**Decision.** When the admin socket path under the home would exceed 103 bytes, only the two sockets move to a short per-home directory: `$XDG_RUNTIME_DIR/krewkal/<tag>/` when `XDG_RUNTIME_DIR` is an absolute 0700 directory owned by this user, otherwise `/tmp/krewkal-<uid>/<tag>/`, where `<tag>` is 12 hex characters of the SHA-256 of the home path. A home whose path fits keeps `run/` exactly as before.
+
+- Both levels are created 0700 one at a time (never with `parents=True` modes) and checked with the same rule as `run/`: a symbolic link, another owner, or any group or other permission bit is refused and the daemon does not start. A directory someone else made first under `/tmp` is therefore refused, not used.
+- The sockets keep their names, the 0600 umask at bind time, the peer-uid check and the split of client kinds. Nothing else moves: the pid file stays in `run/`, which is still checked.
+- The hook shim, the CLI, the MCP server and the Box profile all compute the path with the same standard-library function (`socket_dir_for`), so the shim's fast path gains no imports beyond `hashlib`, and only for long homes.
+- The generated Box profile denies the short directory to the agent, as it denies `$KREWKAL_HOME`, and grants the hook tool the decision socket's directory with the admin socket denied by path.
+- The daemon removes the short directory when it stops; `doctor` shows its path and checks its ownership.
+
+**Consequences.** On a long home, the daemon and its clients must see the same `XDG_RUNTIME_DIR` (set or unset). Linux user services and login sessions both get it from systemd; macOS and most containers have none, so both sides use `/tmp`. Another local user can create `/tmp/krewkal-<uid>` first and so stop KrewKal from starting for that home (denial of service, refused with a clear error), but cannot get a socket of theirs used. Threat model X5 notes this.

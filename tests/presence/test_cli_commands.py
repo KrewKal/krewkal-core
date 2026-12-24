@@ -6,6 +6,7 @@ import json
 
 import pytest
 
+from tests.core.core_helpers import MemorySecrets
 from tests.presence.presence_helpers import Env, make_daemon, run_cli, serving, write_task
 
 COMMANDS_WITH_HELP = [
@@ -35,7 +36,23 @@ def test_usage_error_exit_two(env: Env) -> None:
     assert run_cli(env, ["bogus"]).returncode == 2
 
 
+def initialise(env: Env) -> MemorySecrets:
+    """Start and stop the daemon once, as ``init`` would, so the home has its store.
+
+    Returns the secrets, so a later daemon on the same home can open that store.
+    """
+    secrets = MemorySecrets()
+    with serving(make_daemon(env, secrets=secrets)):
+        pass
+    return secrets
+
+
 def test_daemon_down_exit_three_and_json_error(env: Env) -> None:
+    # Before the first daemon start the home is not initialised: exit 7 and the hint.
+    fresh = run_cli(env, ["--json", "run", "status"])
+    assert fresh.returncode == 7
+    assert json.loads(fresh.stdout)["error"]["code"] == "not_initialised"
+    initialise(env)
     proc = run_cli(env, ["run", "status"])
     assert proc.returncode == 3
     assert "not reachable" in proc.stderr
@@ -114,19 +131,24 @@ def test_approve_unknown_and_verify_without_chain(env: Env) -> None:
 
 
 def test_doctor(env: Env) -> None:
+    fresh = run_cli(env, ["doctor"], KREWKAL_TEST_PRESENCE="ok")
+    assert fresh.returncode == 7
+    assert fresh.stdout == "not initialised: run 'krewkal init'\n"
+    secrets = initialise(env)
     down = run_cli(env, ["--json", "doctor"], KREWKAL_TEST_PRESENCE="ok")
     assert down.returncode == 1
     checks = {c["check"]: c for c in json.loads(down.stdout)["checks"]}
     assert checks["home"]["status"] == "ok"
     assert checks["admin socket"]["status"] == "fail"
     assert checks["presence"]["status"] == "warn"
-    with serving(make_daemon(env), env.workspace):
+    with serving(make_daemon(env, secrets=secrets), env.workspace):
         up = run_cli(env, ["doctor"], KREWKAL_TEST_PRESENCE="ok")
         assert up.returncode == 0, up.stdout
         assert "test mode" in up.stdout
 
 
 def test_doctor_reports_missing_mechanism(env: Env) -> None:
+    initialise(env)
     proc = run_cli(env, ["--json", "doctor"], KREWKAL_TEST_PRESENCE="")
     checks = {c["check"]: c for c in json.loads(proc.stdout)["checks"]}
     assert checks["presence"]["status"] in ("ok", "fail")
@@ -158,7 +180,7 @@ def test_in_process_commands(env: Env, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(env.workspace)
     task = write_task(env)
     out, err = io.StringIO(), io.StringIO()
-    assert cli(["run", "status"], out, err) == 3
+    assert cli(["run", "status"], out, err) == 7  # not initialised yet
     with serving(make_daemon(env), env.workspace):
         assert cli(["--quiet", "run", "start", task], out, err) == 0
         assert cli(["run", "status"], out, err) == 0

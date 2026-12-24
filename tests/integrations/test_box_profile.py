@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 
+from krewkal.core.paths import SHORT_TMP_ROOT, socket_dir_for
 from krewkal.integrations.box.profile import (
     LAUNCHER,
     POLICY_FILE,
@@ -125,6 +126,36 @@ def test_shim_tool_reaches_the_decision_socket_only() -> None:
     assert hook["command"][2].startswith("/home/dev/.krewkal/box/profiles/kk-claude-")
     assert hook["filesystem"]["write"] == ["/home/dev/.krewkal/run"]
     assert hook["filesystem"]["deny"] == ["/home/dev/.krewkal/run/krewkald-admin.sock"]
+
+
+def test_long_home_short_socket_dir_is_granted_to_the_hook_and_denied_to_the_agent(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("XDG_RUNTIME_DIR", raising=False)
+    deep = "/home/dev/" + "h" * 110
+    kh = deep + "/.krewkal"
+    short = socket_dir_for(kh)
+    assert short.startswith(f"{SHORT_TMP_ROOT}/krewkal-{os.getuid()}/")
+    profile = _toml(
+        dict(
+            generate_profile(
+                inputs(
+                    user_home=deep,
+                    krewkal_home=kh,
+                    workspace_root=deep + "/proj",
+                    box_home=deep + "/.krewkal-box",
+                )
+            ).files
+        )
+    )
+    tool = profile["tool"]
+    agent = profile["agent"]
+    assert isinstance(tool, dict)
+    assert isinstance(agent, dict)
+    hook = tool["krewkal-hook"]
+    assert hook["filesystem"]["write"] == [short]
+    assert hook["filesystem"]["deny"] == [short + "/krewkald-admin.sock"]
+    assert short in agent["filesystem"]["deny"]
 
 
 def test_claude_hooks_pass_the_payload_by_argv_through_the_box_shell() -> None:

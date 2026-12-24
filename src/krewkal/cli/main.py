@@ -26,6 +26,12 @@ STATUSLINE_PARSED = frozenset({"install", "remove", "show", "-h", "--help", "--p
 def main(argv: Sequence[str] | None = None) -> int:
     """Parse arguments and run. Returns a process exit code."""
     args = list(sys.argv[1:] if argv is None else argv)
+    if args[:1] == [HOOK_COMMAND] and args[1:] in (["-h"], ["--help"]):
+        # A person asking for help; the shim itself treats any unknown option as an error.
+        from krewkal.connectors.shim.main import USAGE  # noqa: PLC0415
+
+        sys.stdout.write(USAGE.rstrip("\n") + "\n")
+        return 0
     if args[:1] == [HOOK_COMMAND]:
         # Fast path: the shim imports only the standard library and its own modules.
         from krewkal.connectors.shim.main import main as shim_main  # noqa: PLC0415

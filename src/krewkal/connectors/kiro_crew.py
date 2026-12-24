@@ -76,7 +76,7 @@ def connect(env: Env, *, scope: str, dry_run: bool) -> tuple[list[Change], dict[
     if scope != "user":
         raise ConnectorError("Kiro Crew is connected per KIROCREW_HOME only (user scope)")
     home = crew_home(env)
-    if not dry_run and not home.is_dir():
+    if not home.is_dir():  # a dry run reports the same refusal connect would
         raise ConnectorError(
             f"{home} does not exist; run kirocrew setup first or set KIROCREW_HOME"
         )

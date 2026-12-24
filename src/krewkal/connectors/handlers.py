@@ -173,22 +173,48 @@ def _keep_restore_facts(before: dict[str, Any] | None, extra: dict[str, Any]) ->
         extra.setdefault("previous_default_agent", before["previous_default_agent"])
 
 
+def plan_connect(env: Env, tools: list[str], scope: str) -> dict[str, Any]:
+    """What ``connector.connect`` would change, without changing anything.
+
+    The daemon answers a ``dry_run`` request with this, and ``krewkal connect --dry-run``
+    calls it in the CLI process, so a dry run needs no daemon and lists the same edits.
+    """
+    results = []
+    known = state.load(env.kk_home)
+    workspace = str(env.workspace) if scope == "project" and env.workspace else None
+    for tool in tools:
+        connector = registry.CONNECTORS[tool]
+        item: dict[str, Any] = {"tool": tool, "live_tested": connector.live_tested}
+        try:
+            _same_place(tool, known.get(tool), scope, workspace)
+            changes, _extra = connector.connect(env, scope=scope, dry_run=True)
+        except ConnectorError as exc:
+            item.update(ok=False, error=str(exc), files_changed=[], level="not connected")
+            results.append(item)
+            continue
+        files = [c.path for c in changes if c.action != "run"]
+        item.update(ok=True, changes=[c.to_json() for c in changes], files_changed=files)
+        results.append(item)
+    return {"dry_run": True, "scope": scope, "mcp": env.mcp, "results": results}
+
+
 def connector_connect(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
     """``connector.connect``: write every listed tool's hooks after one presence check."""
     tools = _tools(params)
     scope = _scope(params)
     dry_run = params.get("dry_run") is True
     env = build_env(daemon, params)
-    if not dry_run:
-        names = ", ".join(LABELS[t] for t in tools)
-        _presence(
-            daemon,
-            ctx,
-            "connect",
-            tools,
-            env,
-            f"Let KrewKal add its hooks to the settings of: {names} ({scope} scope)",
-        )
+    if dry_run:
+        return plan_connect(env, tools, scope)
+    names = ", ".join(LABELS[t] for t in tools)
+    _presence(
+        daemon,
+        ctx,
+        "connect",
+        tools,
+        env,
+        f"Let KrewKal add its hooks to the settings of: {names} ({scope} scope)",
+    )
     results = []
     known = state.load(env.kk_home)
     workspace = str(env.workspace) if scope == "project" and env.workspace else None
@@ -198,29 +224,28 @@ def connector_connect(daemon: Daemon, params: dict[str, Any], ctx: Context) -> A
         before = known.get(tool)
         try:
             _same_place(tool, before, scope, workspace)
-            changes, extra = connector.connect(env, scope=scope, dry_run=dry_run)
+            changes, extra = connector.connect(env, scope=scope, dry_run=False)
         except ConnectorError as exc:
             item.update(ok=False, error=str(exc), files_changed=[], level="not connected")
             results.append(item)
             continue
         files = [c.path for c in changes if c.action != "run"]
         item.update(ok=True, changes=[c.to_json() for c in changes], files_changed=files)
-        if not dry_run:
-            _keep_restore_facts(before, extra)
-            entry = {
-                "scope": scope,
-                "workspace": workspace,
-                "connected_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-                "live_tested": connector.live_tested,
-                "files": files,
-                **extra,
-            }
-            state.put(env.kk_home, tool, entry)
-            _record(daemon, ctx, tool, "connect", files)
-            level, checks = connector.doctor(env, entry)
-            item.update(level=level, checks=[c.to_json() for c in checks])
+        _keep_restore_facts(before, extra)
+        entry = {
+            "scope": scope,
+            "workspace": workspace,
+            "connected_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            "live_tested": connector.live_tested,
+            "files": files,
+            **extra,
+        }
+        state.put(env.kk_home, tool, entry)
+        _record(daemon, ctx, tool, "connect", files)
+        level, checks = connector.doctor(env, entry)
+        item.update(level=level, checks=[c.to_json() for c in checks])
         results.append(item)
-    return {"dry_run": dry_run, "scope": scope, "mcp": env.mcp, "results": results}
+    return {"dry_run": False, "scope": scope, "mcp": env.mcp, "results": results}
 
 
 def connector_disconnect(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:

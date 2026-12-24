@@ -4,6 +4,14 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## Unreleased
 
+### Changed: first-run experience
+
+- `krewkal doctor` before `krewkal init` prints one line, `not initialised: run 'krewkal init'`, checks nothing else, prints no `fail` line and exits with the new stable code 7. Other commands that need the daemon exit 7 with the same hint before `init` (3 after it when the daemon is down). The exit codes are documented in `docs/contracts/cli.md` section 1.
+- When the home path is too long for a Unix socket (a long `HOME`, for example in a container), the two daemon sockets move to a short per-home directory under `$XDG_RUNTIME_DIR/krewkal/` or `/tmp/krewkal-<uid>/`, 0700 and owner-checked (ADR 0006 amendment). `init` no longer fails with `AF_UNIX path too long`.
+- `krewkal connect --dry-run` is planned in the CLI from the same connector code, so it works before `init` and with the daemon down, and lists the files `connect` writes with the SHA-256 of each new file. A Kiro Crew dry run now reports a missing Kiro Crew home, as `connect` does.
+- `krewkal policy check` with no policy file prints one sentence naming the path and `krewkal init`.
+- No command prints a Python traceback for an unexpected error: one line, then `run with --debug for details`. Every command accepts `--debug`. `krewkal hook --help` prints the shim usage.
+
 ### Changed (founder-approved, ADR 0030): automatic runs
 
 - After `krewkal init`, agents no longer need `krewkal run start`. The first agent session in a workspace whose policy has `auto_run` on opens a run itself, with no presence prompt (SessionStart, a prompt, or the first tool call for tools without a session hook). It gets exactly the policy defaults (a default task with no front matter, `.krewkal/tasks/auto-<hash>.code-task.md`), and never replaces a run that is paused, killed or expired. Later sessions and subagents join it. Records: `run.started` with actor `daemon`, `krewkal.presence.method: none`, `krewkal.run.auto: true`; run objects carry `started_by.via: auto`.
