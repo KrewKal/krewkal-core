@@ -39,7 +39,7 @@ Two options were put to the founder (P0 build queue, Q9):
    - The status line shows `auto run expired: no run . krewkal run start` instead of `STOPPED: deadline` (state file field `auto_fallback: true`).
    - A session that starts in the workspace gets one context line: the automatic run reached its deadline, the `no_run` setting that applies, that enforced rules still block, and `krewkal run start`.
 
-5. **Failure keeps the old behaviour.** If the fallback mark cannot be saved, the expired run keeps the workspace blocked, as before this ADR. Failing never loosens anything.
+5. **Failure keeps the old behaviour.** The fallback loosens the workspace, so its `run.expired_auto_fallback` record is required and is written before the mark. If the record or the mark cannot be saved, the expired run keeps the workspace blocked, as before this ADR. Failing never loosens anything.
 
 ## Why not renewal
 

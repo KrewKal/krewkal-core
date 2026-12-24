@@ -13,7 +13,7 @@ from krewkal.board.run import RunState, StateReason
 from krewkal.board.run_limits import resolve_limits
 from krewkal.core import auto_run
 from krewkal.core.paths import workspace_kill_file
-from krewkal.core.runs import META_LAST_HEARTBEAT, RunManager
+from krewkal.core.runs import META_AUTO_FALLBACK_PREFIX, META_LAST_HEARTBEAT, RunManager
 from krewkal.core.seams import MemoryRecordSink
 from krewkal.core.store import Store
 from krewkal.core.task_loader import DefaultTaskLoader
@@ -182,6 +182,48 @@ def test_expired_automatic_run_falls_back_to_no_run(
     assert event["run_id"] == run.run_id
     assert event["actor"] == {"kind": "daemon"}
     assert event["attrs"]["krewkal.run.no_run"] == "guide"
+
+
+def test_expired_automatic_run_stays_blocked_when_its_record_fails(
+    manager: RunManager, workspace: Path, clock: StepClock, records: MemoryRecordSink
+) -> None:
+    # ADR 0031b: the fallback loosens the workspace, so without its record it does not
+    # happen; the expired run keeps the workspace blocked, as before.
+    run = manager.auto_start(str(workspace))
+    assert run is not None
+    records.fail = True
+    clock.advance(hours=3)
+    expired = manager.get(run.run_id)
+    assert expired.state is RunState.EXPIRED
+    assert not manager.auto_fallback(expired)
+    assert manager.run_at(str(workspace)) == expired
+    assert manager.fallback_at(str(workspace)) is None
+    records.fail = False
+    assert _records(records, "run.expired_auto_fallback") == []
+
+
+def test_expired_automatic_run_stays_blocked_when_its_mark_fails(
+    manager: RunManager,
+    workspace: Path,
+    clock: StepClock,
+    store: Store,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    run = manager.auto_start(str(workspace))
+    assert run is not None
+    real_set = store.meta_set
+
+    def failing_set(key: str, value: str) -> None:
+        if key.startswith(META_AUTO_FALLBACK_PREFIX):
+            raise OSError("disk full")
+        real_set(key, value)
+
+    monkeypatch.setattr(store, "meta_set", failing_set)
+    clock.advance(hours=3)
+    expired = manager.get(run.run_id)
+    assert expired.state is RunState.EXPIRED
+    assert not manager.auto_fallback(expired)
+    assert manager.run_at(str(workspace)) == expired
 
 
 def test_session_bound_to_an_expired_automatic_run_is_released(

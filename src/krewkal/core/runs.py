@@ -317,23 +317,30 @@ class RunManager:
     def _mark_auto_fallback(self, run: Run) -> None:
         """Mark an automatic run that expired while active (ADR 0031b) and record it.
 
-        If the mark cannot be saved the workspace stays blocked, as before this change:
-        failing here never loosens anything.
+        The fallback loosens the workspace, so its record is required and is written
+        first: if the record or the mark cannot be saved the workspace stays blocked, as
+        before this change. Failing here never loosens anything.
         """
+        policy = self.store.approved_policy(run.workspace_root_sha256)
+        value = policy.doc.get("no_run") if policy is not None else None
+        no_run = value if value in ("proceed", "guide", "deny") else "guide"
+        try:
+            self._record(
+                AUTO_FALLBACK_RECORD,
+                run_id=run.run_id,
+                attrs={"krewkal.run.no_run": no_run, "krewkal.run.state_reason": "deadline"},
+                required=True,
+            )
+        except ApiError as exc:
+            log.warning("the expired automatic run record failed; the workspace stays blocked")
+            if self._on_record_error is not None:
+                cause = exc.__cause__ if isinstance(exc.__cause__, Exception) else exc
+                self._on_record_error(AUTO_FALLBACK_RECORD, cause)
+            return
         try:
             self.store.meta_set(META_AUTO_FALLBACK_PREFIX + run.run_id, iso_ms(self.clock.now()))
         except Exception:
             log.exception("saving the expired automatic run mark failed")
-            return
-        policy = self.store.approved_policy(run.workspace_root_sha256)
-        value = policy.doc.get("no_run") if policy is not None else None
-        no_run = value if value in ("proceed", "guide", "deny") else "guide"
-        self._record(
-            AUTO_FALLBACK_RECORD,
-            run_id=run.run_id,
-            attrs={"krewkal.run.no_run": no_run, "krewkal.run.state_reason": "deadline"},
-            required=False,
-        )
 
     def auto_fallback(self, run: Run) -> bool:
         """True for an automatic run that expired while active (ADR 0031b): its workspace
