@@ -63,9 +63,24 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
+compile() { # compile ARCH [extra swiftc flags...]
+  arch="$1"; shift
+  xcrun swiftc "$@" -O -swift-version 5 -target "${arch}-apple-macos${MIN_MACOS}" \
+    -framework LocalAuthentication -o "$WORK/helper-$arch" "$SRC" 2> "$WORK/swiftc.err"
+}
 for arch in arm64 x86_64; do
-  xcrun swiftc -O -swift-version 5 -target "${arch}-apple-macos${MIN_MACOS}" \
-    -framework LocalAuthentication -o "$WORK/helper-$arch" "$SRC"
+  compile "$arch" && continue
+  # Some Command Line Tools updates leave a stale module.modulemap next to
+  # bridging.modulemap and every import fails; hide it with a VFS overlay, as
+  # build_helper in macos_auth.py does.
+  STALE="$(sed -n 's|^\(/[^ ]*/usr/include/swift/module\.modulemap\):[0-9]*:[0-9]*: error: redefinition of module.*|\1|p' \
+    "$WORK/swiftc.err" | head -n 1)"
+  [ -n "$STALE" ] || { cat "$WORK/swiftc.err" >&2; fail "swiftc failed for $arch"; }
+  : > "$WORK/empty.modulemap"
+  printf '{"version": 0, "roots": [{"name": "%s", "type": "file", "external-contents": "%s"}]}\n' \
+    "$STALE" "$WORK/empty.modulemap" > "$WORK/overlay.json"
+  compile "$arch" -vfsoverlay "$WORK/overlay.json" -Xcc -ivfsoverlay -Xcc "$WORK/overlay.json" \
+    || { cat "$WORK/swiftc.err" >&2; fail "swiftc failed for $arch"; }
 done
 lipo -create -output "$WORK/krewkal-presence" "$WORK/helper-arm64" "$WORK/helper-x86_64"
 chmod 0700 "$WORK/krewkal-presence"
