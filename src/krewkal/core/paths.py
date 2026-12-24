@@ -94,6 +94,15 @@ def socket_dir_for(root: str) -> str:
     return os.path.join(short_socket_base(), tag)
 
 
+def short_socket_parent(root: str) -> str | None:
+    """The parent of the short socket directory for ``root``, or ``None`` when the sockets
+    stay in ``root/run``. Self-protection guards this directory like the home."""
+    sockets = socket_dir_for(root)
+    if sockets == os.path.join(root, "run"):
+        return None
+    return os.path.dirname(sockets)
+
+
 def default_home() -> Path:
     """``$KREWKAL_HOME`` if set, otherwise ``~/.krewkal``."""
     env = os.environ.get(HOME_ENV)
@@ -224,9 +233,14 @@ class KrewkalHome:
         if self.short_sockets:
             # Two levels, each created 0700 and owner-checked: the shared parent under
             # /tmp could be made by someone else first, and that must be refused.
+            # os.mkdir never follows a link, and only a directory made here is chmodded,
+            # so a link planted under /tmp is refused by check_private, never chmodded.
             for path in (self.socket_dir.parent, self.socket_dir):
                 try:
-                    ensure_private_dir(path, parents=False)
+                    os.mkdir(path, 0o700)
+                    os.chmod(path, 0o700)
+                except FileExistsError:
+                    pass
                 except OSError as exc:
                     message = f"cannot create the socket directory {path}: {exc}"
                     raise UnsafeHomeError(message) from exc
@@ -253,10 +267,10 @@ def kill_file_present(path: Path) -> bool:
     return True
 
 
-def ensure_private_dir(path: Path, *, parents: bool = True) -> None:
+def ensure_private_dir(path: Path) -> None:
     """Create ``path`` with mode 0700 if missing. Never loosens an existing directory."""
     if not path.exists():
-        path.mkdir(mode=0o700, parents=parents, exist_ok=True)
+        path.mkdir(mode=0o700, parents=True, exist_ok=True)
         os.chmod(path, 0o700)
 
 

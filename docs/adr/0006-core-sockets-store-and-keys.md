@@ -53,6 +53,7 @@ Phase 1 builds `src/krewkal/core` and the run object. Several decisions were ope
 - The sockets keep their names, the 0600 umask at bind time, the peer-uid check and the split of client kinds. Nothing else moves: the pid file stays in `run/`, which is still checked.
 - The hook shim, the CLI, the MCP server and the Box profile all compute the path with the same standard-library function (`socket_dir_for`), so the shim's fast path gains no imports beyond `hashlib`, and only for long homes.
 - The generated Box profile denies the short directory to the agent, as it denies `$KREWKAL_HOME`, and grants the hook tool the decision socket's directory with the admin socket denied by path.
+- Self-protection guards the short directory's parent exactly as it guards `$KREWKAL_HOME` (writes, reads and shell commands that name it are blocked), so an agent cannot remove the decision socket and bind its own in its place. This keeps the protection the sockets had under `run/`; it adds no new rule.
 - The daemon removes the short directory when it stops; `doctor` shows its path and checks its ownership.
 
 **Consequences.** On a long home, the daemon and its clients must see the same `XDG_RUNTIME_DIR` (set or unset). Linux user services and login sessions both get it from systemd; macOS and most containers have none, so both sides use `/tmp`. Another local user can create `/tmp/krewkal-<uid>` first and so stop KrewKal from starting for that home (denial of service, refused with a clear error), but cannot get a socket of theirs used. Threat model X5 notes this.

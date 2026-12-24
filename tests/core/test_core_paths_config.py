@@ -140,6 +140,25 @@ def test_short_socket_dir_owned_by_someone_else_is_refused(
         deep.ensure()
 
 
+def test_planted_link_is_refused_and_its_target_left_alone(short_root: Path) -> None:
+    deep = _long_home(short_root)
+    base = deep.socket_dir.parent
+    # A dangling link: creating the directory must not follow it.
+    base.symlink_to(short_root / "missing")
+    with pytest.raises(UnsafeHomeError):
+        deep.ensure()
+    assert not (short_root / "missing").exists()
+    base.unlink()
+    # A link to a loose directory: refused, and the target's mode is not changed.
+    target = short_root / "target"
+    target.mkdir()
+    os.chmod(target, 0o755)  # noqa: S103 - the loose target the link points at
+    base.symlink_to(target)
+    with pytest.raises(UnsafeHomeError, match="symbolic link"):
+        deep.ensure()
+    assert stat.S_IMODE(target.stat().st_mode) == 0o755
+
+
 def test_loose_short_socket_dir_is_refused(short_root: Path) -> None:
     deep = _long_home(short_root)
     base = deep.socket_dir.parent
