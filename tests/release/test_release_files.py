@@ -113,6 +113,10 @@ def test_wheel_build_waits_for_the_checked_helper() -> None:
     )
     assert build[download]["with"]["path"] == "src/krewkal/core/presence/macos/release"
     assert names.index("Test") < download < names.index("Build wheel and sdist")
+    # The wheel must be built from the checkout, not from the sdist (which has no helper).
+    build_run = build[names.index("Build wheel and sdist")]["run"]
+    assert "uv build --wheel" in build_run
+    assert "uv build --out-dir" not in build_run
     meta = tomllib.loads((ROOT / "pyproject.toml").read_text())
     wheel = meta["tool"]["hatch"]["build"]["targets"]["wheel"]
     assert wheel["artifacts"] == ["src/krewkal/core/presence/macos/release/*"]

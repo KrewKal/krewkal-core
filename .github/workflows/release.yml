@@ -106,7 +106,11 @@ jobs:
           name: presence-helper
           path: src/krewkal/core/presence/macos/release
       - name: Build wheel and sdist
-        run: uv build --out-dir dist
+        # Two builds from the checkout: plain `uv build` makes the wheel from the sdist,
+        # which leaves out the git-ignored helper folder (ADR 0032).
+        run: |
+          uv build --sdist --out-dir dist
+          uv build --wheel --out-dir dist
       - name: Check the wheel carries the presence helper and its pin
         env:
           VERSION: ${{ steps.version.outputs.version }}
