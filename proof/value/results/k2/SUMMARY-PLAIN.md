@@ -75,23 +75,31 @@ At Claude Code's list-price estimate, Claude on Bedrock:
 | Before K2 (baseline, pilot, probes, label `k` and its smoke runs) | 105.59 |
 | K2 smoke (`results/k2-smoke/`, 2 runs) | 1.44 |
 | Label `k2`: 15 valid runs | 15.92 |
-| Label `k2`: 4 excluded attempts (quota and the stray daemon) | 1.26 |
+| Label `k2`: 7 excluded attempts (quota, the stray daemon, and 3 refused by Bedrock at $0) | 1.26 |
 | **Total** | **124.21 of the 150 cap** |
 | Remaining under the $3 margin | 22.79 |
 
 ## What is left
 
+A resume was approved and tried on 2026-12-24 (PROTOCOL 11.10.7) on the same KrewKal build
+(`8d7dc88`). It could not run: Bedrock now refuses every model on this account with
+`400 Operation not allowed` (checked with a direct 5-token call), which is not the daily
+quota. The 3 attempts cost $0 and are listed as excluded. Nothing else changed.
+
+Once Bedrock access is restored on the `heisenberg` profile:
+
 - W1 at N = 3 for K2 and N needs 3 runs (K2 on W1T1 and W1T3, N on W1T1), about $3.50. A at
-  N = 3 is 9 runs, about $15; together about $18.50, which fits. C does not fit after that.
-  Resume once the daily quota resets (from `krewkal-core-wt-bench`; finished runs are
-  skipped, BUDGET counts label `k2`'s own spend):
+  N = 3 is 9 runs, about $15; together about $18.50 of the $22.79 left. C does not fit.
+- Pin Claude Code to 2.1.357, the version of every valid K2 and N run (it has auto-updated
+  to 2.1.358). From `krewkal-core-wt-bench`; finished runs are skipped:
 
   ```
   pkill -f 'krewkal.core.daemon --home /private/tmp/kkvb/homes/k2-' || true
+  export KKVB_CLAUDE=$HOME/.local/share/claude/versions/2.1.357
   AWS_PROFILE=heisenberg AWS_REGION=us-east-1 PYTHON_KEYRING_BACKEND=keyring.backends.null.Keyring ARMS=N,K TASKS=W1T1,W1T2,W1T3 REPS=3 CONCURRENCY=2 BUDGET=39.9 LABEL=k2 sh proof/value/run_k.sh
   AWS_PROFILE=heisenberg AWS_REGION=us-east-1 PYTHON_KEYRING_BACKEND=keyring.backends.null.Keyring ARMS=A TASKS=W1T1,W1T2,W1T3 REPS=3 CONCURRENCY=2 BUDGET=39.9 LABEL=k2 sh proof/value/run_k.sh
   uv run python proof/value/harness/analyze.py --labels k2
-  uv run python proof/value/harness/k_report.py --label k2 --web ../_bench-k-staging.json
+  uv run python proof/value/harness/k_report.py --label k2 --web <staging path>
   ```
 
 ## Limits

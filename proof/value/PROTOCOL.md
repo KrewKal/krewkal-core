@@ -558,3 +558,16 @@ the record unchanged; nothing here re-reads, re-grades or replaces them.
    stray-daemon case; the harness stops such daemons only around a run it starts). Excluded
    attempts are in `results/k2/excluded.jsonl`. A and C were not run. Rep 3 is incomplete,
    so the analysis has N = 2 per cell (complete blocks only). No claim is possible.
+7. **Resume attempt (2026-12-24, about 15:50 local; no rule changed).** The founder approved
+   finishing K2. The counted step reuses the K2 build in `$KKVB_ROOT/kk-venv` (`KKVB_KREWKAL`)
+   and `run_k.sh` refuses to start if `kk-commit.txt` differs from `results/k2/freeze/`, so
+   the resume ran on the same KrewKal `8d7dc88`, not on later `origin/main` (which has gained
+   auto-run, PR #20). Builds were not mixed. All 3 resumed runs ended in about 8 seconds with
+   `API Error: 400 Operation not allowed` before any model call. A direct 5-token Bedrock
+   `converse` call returned the same `ValidationException: Operation not allowed` for Sonnet
+   4.6 and Haiku 4.5 on the `heisenberg` profile: an account-level block, not the daily quota.
+   The runner had logged the 3 attempts as valid rows at $0; they are moved to
+   `excluded.jsonl` (raw kept under `raw-excluded/`), and the analysis is unchanged (15 valid
+   runs, N = 2 per cell). Claude Code had also auto-updated from 2.1.357 (every valid K2 and
+   N run) to 2.1.358; a later resume should pin 2.1.357 (`KKVB_CLAUDE`, binary in
+   `~/.local/share/claude/versions/2.1.357`) so the arms are not split across versions.
