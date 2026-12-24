@@ -41,7 +41,7 @@ from typing import IO, Any
 from krewkal.connectors.shim import render, transcript
 from krewkal.connectors.shim.killfiles import kill_reason
 from krewkal.connectors.shim.normalize import PATHS, TOOLS, NormalizeError, normalize
-from krewkal.core import governed, rpc
+from krewkal.core import rpc
 from krewkal.core.paths import DECISION_SOCKET_NAME
 
 MAX_STDIN = 1 << 20
@@ -192,6 +192,8 @@ def policy_fallback(
     closed. Elsewhere the built-in self-protection rules run here, and anything they do
     not deny is allowed. Every outcome is logged with its reason so it can be counted.
     """
+    from krewkal.core import governed  # noqa: PLC0415 - fallback path only (start-up time)
+
     tool, raw_event = args["tool"], args["raw_event"]
     cwd = str(event["cwd"])
     state, root = governed.lookup(home, cwd)

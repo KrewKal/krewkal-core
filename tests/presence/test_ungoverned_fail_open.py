@@ -530,6 +530,17 @@ def test_fallback_path_latency(env: Env) -> None:
     assert p95 < shim.POLICY_TIMEOUT_S * 1000
 
 
+def test_usual_path_imports_no_fallback_modules() -> None:
+    """The fallback modules load only when the daemon gave no answer (ADR 0031a, cost)."""
+    code = (
+        "import sys, krewkal.connectors.shim.main; "
+        "print(sorted(m for m in ('krewkal.core.governed', 'krewkal.policy.self_protection') "
+        "if m in sys.modules))"
+    )
+    proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
+    assert proc.stdout.strip() == "[]"
+
+
 # -- (b) load: >=2x cores busy, 10 concurrent clients, ungoverned: 0 blocks ---------------
 
 
