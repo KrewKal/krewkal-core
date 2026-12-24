@@ -16,7 +16,9 @@ import pytest
 from krewkal.connectors.shim import main as shim
 from krewkal.connectors.shim import render
 from krewkal.connectors.shim.normalize import raw_events
+from krewkal.core import governed
 from krewkal.core.paths import KrewkalHome
+from krewkal.core.runs import root_sha256
 from krewkal.core.seams import MemoryRecordSink
 from tests.presence.presence_helpers import (
     FIXTURES,
@@ -330,8 +332,14 @@ def _in_process(
     return code, out.getvalue(), err.getvalue()
 
 
+def govern_everything(env: Env) -> None:
+    """Mark ``/`` as a governed workspace, so every fixture ``cwd`` is governed (ADR 0031a)."""
+    governed.write_marker(str(env.kk_home.root), root_sha256("/"))
+
+
 @pytest.mark.parametrize(("tool", "raw", "path"), _fixtures(), ids=FIXTURE_IDS)
-def test_daemon_down(env: Env, tool: str, raw: str, path: Path) -> None:
+def test_daemon_down_in_a_governed_workspace(env: Env, tool: str, raw: str, path: Path) -> None:
+    govern_everything(env)
     hook_path = POLICY_TABLE[tool][raw]
     code, out, err = _in_process(env, tool, raw, hook_path, path.read_bytes())
     if hook_path == "policy":
@@ -342,6 +350,22 @@ def test_daemon_down(env: Env, tool: str, raw: str, path: Path) -> None:
             assert render.FAIL_CLOSED_REASON in err
     else:
         assert (code, out, err) == (0, "", "")
+
+
+@pytest.mark.parametrize(("tool", "raw", "path"), _fixtures(), ids=FIXTURE_IDS)
+def test_daemon_down_outside_a_governed_workspace(
+    env: Env, tool: str, raw: str, path: Path
+) -> None:
+    hook_path = POLICY_TABLE[tool][raw]
+    code, out, err = _in_process(env, tool, raw, hook_path, path.read_bytes())
+    assert code == 0
+    assert render.FAIL_CLOSED_REASON not in out + err
+    if hook_path != "policy":
+        assert (out, err) == ("", "")
+    elif tool == "cursor":
+        assert json.loads(out)["permission"] == "allow"
+    else:
+        assert (out, err) == ("", "")
 
 
 def test_policy_and_context_are_separate_paths_on_bad_input(env: Env) -> None:
@@ -417,17 +441,18 @@ def fake_daemon(path: Path, answer: bytes) -> Iterator[None]:
         path.unlink()
 
 
-@pytest.mark.parametrize(
-    "answer",
-    [
-        b"garbage\n",
-        b'{"jsonrpc":"2.0","id":1,"result":{"outcome":"allow"}}\n',
-        b'{"jsonrpc":"2.0","id":1,"result":{"schema":"krewkal.decision/1","outcome":"yes"}}\n',
-        b'{"jsonrpc":"2.0","id":1,"error":{"code":-32603,"message":"x","data":{"code":"internal"}}}\n',
-        b"",
-    ],
-)
+INVALID_ANSWERS = [
+    b"garbage\n",
+    b'{"jsonrpc":"2.0","id":1,"result":{"outcome":"allow"}}\n',
+    b'{"jsonrpc":"2.0","id":1,"result":{"schema":"krewkal.decision/1","outcome":"yes"}}\n',
+    b'{"jsonrpc":"2.0","id":1,"error":{"code":-32603,"message":"x","data":{"code":"internal"}}}\n',
+    b"",
+]
+
+
+@pytest.mark.parametrize("answer", INVALID_ANSWERS)
 def test_invalid_daemon_answers_fail_closed(env: Env, answer: bytes) -> None:
+    govern_everything(env)
     payload = (FIXTURES / "claude_code/PreToolUse.json").read_bytes()
     with fake_daemon(env.kk_home.decision_socket, answer):
         code, _, err = _in_process(env, "claude_code", "PreToolUse", "policy", payload)
@@ -437,6 +462,19 @@ def test_invalid_daemon_answers_fail_closed(env: Env, answer: bytes) -> None:
         assert ctx == (0, "", "")
     log = (env.kk_home.logs_dir / "shim.log").read_text()
     assert "policy claude_code PreToolUse" in log
+    assert "fail-closed (governed workspace /)" in log
+
+
+@pytest.mark.parametrize("answer", INVALID_ANSWERS)
+def test_invalid_daemon_answers_do_not_block_outside_a_governed_workspace(
+    env: Env, answer: bytes
+) -> None:
+    payload = (FIXTURES / "claude_code/PreToolUse.json").read_bytes()
+    with fake_daemon(env.kk_home.decision_socket, answer):
+        assert _in_process(env, "claude_code", "PreToolUse", "policy", payload) == (0, "", "")
+    log = (env.kk_home.logs_dir / "shim.log").read_text()
+    assert "policy claude_code PreToolUse" in log
+    assert "ungoverned, allowed" in log
 
 
 # -- kill files work without the daemon --------------------------------------------------
@@ -475,10 +513,11 @@ def test_per_run_kill_file_for_another_workspace_does_not_apply(env: Env) -> Non
     run_dir.mkdir(parents=True)
     (run_dir / "workspace").write_text("/somewhere/else\n")
     (run_dir / "KILL").write_text("")
+    governed.write_marker(str(env.kk_home.root), root_sha256(str(env.workspace)))
     code, _, err = _in_process(
         env, "claude_code", "PreToolUse", "policy", json.dumps(_payload(env)).encode()
     )
-    assert code == 2  # daemon down, not killed
+    assert code == 2  # daemon down in a governed workspace, not killed
     assert render.FAIL_CLOSED_REASON in err
 
 
@@ -575,7 +614,14 @@ def test_emit_writes_stdout_once_in_full() -> None:
 
 
 def test_every_claude_answer_on_exit_0_is_a_json_object(env: Env) -> None:
-    """End to end through the real shim process: daemon down, every Claude Code fixture."""
+    """End to end through the real shim process: daemon down, every Claude Code fixture,
+    in a governed workspace (fail-closed) and outside one (no objection)."""
+    for raw, path in POLICY_TABLE["claude_code"].items():
+        proc = run_shim(
+            env, "claude_code", raw, path, (FIXTURES / f"claude_code/{raw}.json").read_bytes()
+        )
+        assert (proc.returncode, proc.stdout, proc.stderr) == (0, "", "")
+    govern_everything(env)
     for raw, path in POLICY_TABLE["claude_code"].items():
         proc = run_shim(
             env, "claude_code", raw, path, (FIXTURES / f"claude_code/{raw}.json").read_bytes()

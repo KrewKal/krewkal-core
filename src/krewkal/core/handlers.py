@@ -30,7 +30,7 @@ from typing import TYPE_CHECKING, Any
 
 from krewkal.board.run import Run, RunState, StateReason
 from krewkal.connectors.shim.killfiles import kill_reason
-from krewkal.core import auto_run
+from krewkal.core import auto_run, governed
 from krewkal.core.errors import ApiError
 from krewkal.core.ids import iso_ms
 from krewkal.core.runs import root_sha256
@@ -1002,6 +1002,12 @@ def policy_apply(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
         again = daemon.store.approved_policy(root_hash)
         if (again.sha256 if again else None) != (current.sha256 if current else None):
             raise ApiError("invalid_params", "the approved policy changed during the prompt")
+        # The marker goes first (ADR 0031a): if it cannot be written, nothing is applied,
+        # so the hook shim never takes a governed workspace for an ungoverned one.
+        try:
+            governed.write_marker(str(daemon.home.root), root_hash)
+        except (OSError, ValueError) as exc:
+            raise ApiError("internal", f"cannot mark the workspace as governed: {exc}") from exc
         _record(
             daemon,
             "policy.applied",

@@ -52,6 +52,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
+from krewkal.core import governed
 from krewkal.core.clock import Clock, SystemClock
 from krewkal.core.config import LoadedConfig, load_config
 from krewkal.core.errors import ApiError, ConfigError, KrewkalError
@@ -543,6 +544,9 @@ class Daemon:
                 service=self._keychain_service or DEFAULT_SERVICE,
             )
             self.store = open_store(self.home.store_db, keychain)
+            # Governed-workspace markers for the hook shim (ADR 0031a): one per applied
+            # policy, so the shim can tell governed folders apart while the daemon is down.
+            governed.sync(str(self.home.root), self.store.approved_roots())
             if self._use_recorder:
                 self._recorder = RecorderSink(open_recorder(self.home, keychain, pid=os.getpid()))
                 self.records = self._recorder

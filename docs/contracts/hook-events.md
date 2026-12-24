@@ -67,7 +67,7 @@ String values in `tool_input` longer than 8 KiB are cut to 8 KiB and `truncated`
 
 ## 3. Event mapping per tool
 
-Paths: **context** hooks fail open; **policy** hooks fail closed where the tool supports it; **observe** hooks never block. Context and policy are separate code paths in the shim and the daemon. The context path is today's fail-open memory hook behaviour and stays fail-open; nobody "fixes" it into fail-closed (spec section 3.3).
+Paths: **context** hooks fail open; **policy** hooks fail closed where the tool supports it, in a governed workspace (outside one, see section 4); **observe** hooks never block. Context and policy are separate code paths in the shim and the daemon. The context path is today's fail-open memory hook behaviour and stays fail-open; nobody "fixes" it into fail-closed (spec section 3.3).
 
 ### 3.1 Claude Code
 
@@ -186,8 +186,11 @@ Kiro Crew 0.13.1 has one blocking hook (observed on the gateway path, `kirocrew 
 | Path | Daemon unreachable, timeout, error, or invalid answer | Shim output |
 |---|---|---|
 | context | proceed | nothing on stdout, exit 0 |
-| policy | deny | the fail-closed error in section 5: reason "KrewKal could not check this call, so it is blocked. Run `krewkal doctor`." on stderr and exit 2 (Cursor also gets the deny JSON on stdout) |
+| policy, governed workspace | deny | the fail-closed error in section 5: reason "KrewKal could not check this call, so it is blocked. Run `krewkal doctor`." on stderr and exit 2 (Cursor also gets the deny JSON on stdout) |
+| policy, outside a governed workspace | self-protection, then proceed | the shim runs the built-in self-protection rules in its own process: a match is section 5's deny row with the daemon's reason text; anything else is the proceed row |
 | observe | ignore | nothing, exit 0 |
+
+A folder is governed when it or a parent has an applied policy. The shim reads this without the daemon from `$KREWKAL_HOME/governed/<hex SHA-256 of the workspace root path>`, which the daemon writes before it stores an applied policy and, on every start, for every policy already applied. A home with a store but no `governed/` folder yet counts as governed. A payload over 1 MiB, an empty payload, or one that cannot be normalized gets the fail-closed error in every folder, since self-protection cannot be checked without it. Every fallback writes one line to `shim.log` with its reason ([ADR 0031a](../adr/0031a-never-fail-closed-outside-a-governed-workspace.md)).
 
 A kill file found by the shim denies every policy event and returns no context on context events, without asking the daemon.
 

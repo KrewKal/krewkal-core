@@ -24,6 +24,7 @@ from jsonschema import Draft202012Validator
 from referencing import Registry, Resource
 from referencing.jsonschema import DRAFT202012
 
+from krewkal.core import governed
 from krewkal.core.daemon import Daemon, SocketName
 from krewkal.core.paths import KrewkalHome
 from krewkal.core.peercred import PeerCred
@@ -140,9 +141,11 @@ def make_daemon(
 def approve_starter_policy(daemon: Daemon, workspace: Path) -> None:
     """Store the starter policy as the approved policy for ``workspace`` (test setup)."""
     loaded = parse_policy(STARTER_POLICY.encode("ascii"))
+    root_hash = root_sha256(str(workspace.resolve()))
+    governed.write_marker(str(daemon.home.root), root_hash)
     daemon.store.set_approved_policy(
         ApprovedPolicy(
-            root_sha256=root_sha256(str(workspace.resolve())),
+            root_sha256=root_hash,
             sha256=loaded.sha256,
             policy_version=loaded.version,
             applied_at="2026-12-21T00:00:00.000Z",
