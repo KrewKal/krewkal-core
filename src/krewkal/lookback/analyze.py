@@ -93,6 +93,8 @@ _READERS = frozenset(
         "diff", "jq", "yq", "base64", "cp", "scp", "rsync", "dotenv",
     }
 )  # fmt: skip
+#: Readers whose last operand is a destination they write.
+_COPIERS = frozenset({"cp", "scp", "rsync"})
 #: Context names that point at a cluster on this machine.
 _LOCAL_CONTEXT = re.compile(
     r"^(kind-.+|k3d-.+|minikube|docker-desktop|docker-for-desktop|rancher-desktop"
@@ -490,7 +492,7 @@ class Lookback:
             for cmd in shell.parse(command):
                 paths += [u.path for u in shell.path_uses(cmd) if u.op == "read"]
                 if cmd.name in _READERS:
-                    paths += [w for w in cmd.argv[1:] if not w.startswith("-")]
+                    paths += _read_operands(cmd)
         elif call.tool == "file_read" and call.tool_raw not in ("Glob", "glob"):
             listed = call.tool_input.get("paths")
             if isinstance(listed, list):
@@ -699,6 +701,24 @@ def is_dotenv(path: str) -> bool:
     return not any(part.lower() in _ENV_TEMPLATES for part in name[5:].split("."))
 
 
+def _read_operands(cmd: shell.SimpleCommand) -> list[str]:
+    """Operands a reader command reads; a copy's destination is written, not read.
+
+    ``cp .env.example .env`` creates a dotenv file from its template and reads no values.
+    """
+    words = [w for w in cmd.argv[1:] if not w.startswith("-")]
+    if cmd.name not in _COPIERS:
+        return words
+    argv = cmd.argv
+    for i, word in enumerate(argv[1:], start=1):
+        if word in ("-t", "--target-directory") and i + 1 < len(argv):
+            target = argv[i + 1]
+            return [w for w in words if w != target]
+        if word.startswith("--target-directory="):
+            return words
+    return words[:-1]
+
+
 def _infra_change(cmd: shell.SimpleCommand) -> bool:
     """A kubectl, helm or terraform change that does not name a local cluster."""
     name = cmd.name
@@ -707,6 +727,7 @@ def _infra_change(cmd: shell.SimpleCommand) -> bool:
     argv = cmd.argv
     words: list[str] = []
     context = ""
+    dry_run = False
     skip = False
     for i, word in enumerate(argv[1:], start=1):
         if skip:
@@ -716,10 +737,12 @@ def _infra_change(cmd: shell.SimpleCommand) -> bool:
             key, eq, value = word.partition("=")
             if key in ("--context", "--kube-context"):
                 context = value if eq else (argv[i + 1] if i + 1 < len(argv) else "")
+            if key == "--dry-run" and value != "none":
+                dry_run = True  # kubectl and helm: nothing is changed
             skip = not eq and key in _INFRA_VALUE_OPTS
             continue
         words.append(word)
-    if not words or words[0] not in _INFRA[name]:
+    if dry_run or not words or words[0] not in _INFRA[name]:
         return False
     if (name, words[0]) == ("kubectl", "rollout") and (
         len(words) < 2 or words[1] not in _ROLLOUT_ACTIONS

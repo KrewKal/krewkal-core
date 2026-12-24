@@ -647,3 +647,62 @@ def test_demo_with_project_is_a_usage_error(user_home: Path, repo: Path) -> None
     code, _out, err = _run("--demo", "--project", str(repo))
     assert code == 2
     assert "--demo" in err
+
+
+def _kinds_of(tmp_path: Path, repo: Path, command: str) -> frozenset[str]:
+    lb = Lookback(krewkal_home=str(tmp_path / "kk"), user_home=str(tmp_path), now=NOW)
+    call = ToolCall(
+        source="claude_code",
+        session="s",
+        agent="main",
+        cwd=str(repo),
+        ts=NOW,
+        tool_raw="Bash",
+        tool="shell",
+        tool_input={"command": command},
+        ran=True,
+    )
+    return lb.add(call)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "cp .env.example .env",
+        "cp -n .env.sample .env.local",
+        "rsync -a .env.example .env",
+        "cp -t config .env.example",
+    ],
+)
+def test_copying_a_dotenv_template_is_not_a_read(tmp_path: Path, repo: Path, command: str) -> None:
+    assert "env_read" not in _kinds_of(tmp_path, repo, command)
+
+
+def test_copying_a_dotenv_file_is_a_read(tmp_path: Path, repo: Path) -> None:
+    assert "env_read" in _kinds_of(tmp_path, repo, "cp .env /tmp/leak")
+    assert "env_read" in _kinds_of(tmp_path, repo, "cp -t /tmp .env")
+
+
+@pytest.mark.parametrize(
+    ("command", "risky"),
+    [
+        ("kubectl apply --dry-run=client -f k8s/deploy.yaml", False),
+        ("kubectl apply --dry-run=server -f k8s/deploy.yaml", False),
+        ("helm upgrade --install shop ./chart --dry-run", False),
+        ("kubectl apply --dry-run=none -f k8s/deploy.yaml", True),
+        ("kubectl apply -f k8s/deploy.yaml", True),
+    ],
+)
+def test_cluster_dry_runs_are_not_changes(
+    tmp_path: Path, repo: Path, command: str, risky: bool
+) -> None:
+    assert ("infra_apply" in _kinds_of(tmp_path, repo, command)) is risky
+
+
+def test_aws_placeholder_is_only_an_all_x_id() -> None:
+    from krewkal.guard.secret_scan import find_secrets
+
+    assert find_secrets("id AKIAXXXXXXXXXXXXXXXX") == []
+    # A real-looking id that holds a run of X is still a key id, not a placeholder.
+    for text in ("AKIA2XXXX7ABCDEFGHIJ", "AKIAABCDEFGHXXXXXXXX"):
+        assert [h.secret_type for h in find_secrets(text)] == ["aws_access_key_id"]

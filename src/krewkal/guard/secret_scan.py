@@ -88,11 +88,14 @@ _PLACEHOLDER = re.compile(
 )
 
 
+#: ``AKIAXXXXXXXXXXXXXXXX``: a documentation placeholder, not a key id. Only an id whose
+#: whole body is ``X`` is skipped, so a real id that happens to hold a run of ``X`` is
+#: still redacted.
+_AWS_PLACEHOLDER = re.compile(r"X{16}")
+_AWS_KEY_ID = "aws_access_key_id"
+
 # Detectors anchored on a keyword rather than a vendor prefix. Their value must
 # not look like a placeholder and must have some entropy.
-#: ``AKIAXXXXXXXXXXXXXXXX`` and similar: documentation placeholders, not key ids.
-_AWS_PLACEHOLDER = re.compile(r"X{4,}")
-_AWS_KEY_ID = "aws_access_key_id"
 _KEYWORD_ANCHORED = frozenset({"generic_secret", "aws_secret_access_key", "url_credentials"})
 
 
@@ -122,7 +125,7 @@ def _find_in_view(view: TextView) -> list[SecretHit]:
                 continue
             if det.secret_type in _KEYWORD_ANCHORED and not _generic_ok(m.group(det.group)):
                 continue
-            if det.secret_type == _AWS_KEY_ID and _AWS_PLACEHOLDER.search(m.group()):
+            if det.secret_type == _AWS_KEY_ID and _AWS_PLACEHOLDER.fullmatch(m.group()[4:]):
                 continue
             found.append((start, end, prio, det.secret_type))
     found.sort(key=lambda t: (t[0], t[2], -(t[1] - t[0])))
