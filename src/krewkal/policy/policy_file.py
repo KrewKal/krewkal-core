@@ -50,9 +50,10 @@ no_run: guide
 auto_run: true
 auto_run_idle: 30m
 
-# A run cannot be extended: when it reaches its deadline the workspace stays blocked
-# until a person runs 'krewkal run start'. The deadline is 8h, the most 'limits' allows,
-# so a working day is not cut short. Lower it here if you want shorter runs.
+# A run cannot be extended. When an automatic run reaches its deadline, no new one
+# opens: the workspace follows no_run above (rules you enforce still block) until a
+# person runs 'krewkal run start'. The deadline is 8h, the most 'limits' allows, so a
+# working day is not cut short. Lower it here if you want shorter runs.
 defaults:
   scope:
     write: ["**"]

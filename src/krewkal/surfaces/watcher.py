@@ -24,7 +24,7 @@ from collections.abc import Callable
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
-from krewkal.board.run import LIVE, Run
+from krewkal.board.run import LIVE, Run, RunState
 from krewkal.core.paths import atomic_write, ensure_private_dir
 from krewkal.core.seams import DAEMON
 from krewkal.policy.approvals import APPROVAL_TTL
@@ -236,7 +236,7 @@ class SurfaceWatcher:
 
     # -- status line state -------------------------------------------------------------
 
-    def _entry(self, run: Run, now: datetime) -> dict[str, Any]:
+    def _entry(self, run: Run, now: datetime, fallback: bool = False) -> dict[str, Any]:
         tally = self.tallies.get(run.run_id)
         entry: dict[str, Any] = {
             "run_id": run.run_id,
@@ -249,6 +249,9 @@ class SurfaceWatcher:
             "approvals_waiting": 0,
             "blocked": 0,
         }
+        if fallback:
+            # An automatic run that expired into the no_run fallback (ADR 0031b).
+            entry["auto_fallback"] = True
         if tally is not None:
             entry["posts"] = tally.posts()
             entry["lessons_waiting"] = len(tally.lessons_waiting(self.resolved))
@@ -276,6 +279,11 @@ class SurfaceWatcher:
                     found = store.get_run(run_id)
                     if found is not None:
                         runs[run_id] = found
+            fallback = {
+                run_id
+                for run_id, run in runs.items()
+                if run.state is RunState.EXPIRED and self.daemon.runs.auto_fallback(run)
+            }
         with self._lock:
             best: dict[str, Run] = {}
             for run in runs.values():
@@ -284,7 +292,7 @@ class SurfaceWatcher:
                     rank = (not run.terminal, run.state_changed_at)
                     if old is None or rank > (not old.terminal, old.state_changed_at):
                         best[run.workspace_root_sha256] = run
-            entries = [self._entry(r, now) for r in best.values()]
+            entries = [self._entry(r, now, r.run_id in fallback) for r in best.values()]
         return {
             "schema": STATE_SCHEMA,
             "updated_at": format_ts(now),

@@ -90,6 +90,7 @@ Checked against the Claude Code status line and plugin reference documentation o
 | active, nothing yet | `krewkal  run active . nothing to report` |
 | paused | `krewkal  PAUSED: drift . krewkal run resume` (`krewkal run end` for a cap) |
 | killed or expired | `krewkal  STOPPED: deadline . krewkal run status` |
+| automatic run expired while active; the workspace now follows `no_run` ([ADR 0031b](../adr/0031b-expired-automatic-runs.md)) | `krewkal  auto run expired: no run . krewkal run start` |
 | ended (kept for 12 hours) | `krewkal  run ended . 9 shared . 1 lesson waiting` |
 | no run for this directory | `krewkal  no run here` |
 | state file missing, daemon stopped, or its pid gone | `krewkal  daemon not running . krewkal doctor` |
@@ -108,7 +109,7 @@ Checked against the Claude Code status line and plugin reference documentation o
            "approvals_waiting": 0, "blocked": 2}]}
 ```
 
-One entry per workspace: its live run, else its latest run that ended in the last 12 hours. It holds no path.
+One entry per workspace: its live run, else its latest run that ended in the last 12 hours. It holds no path. The entry for an automatic run that expired into the `no_run` fallback also has `"auto_fallback": true` (ADR 0031b).
 
 ### 3.4 `krewkal statusline install | remove [--print]`
 

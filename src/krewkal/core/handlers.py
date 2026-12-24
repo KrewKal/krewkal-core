@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from krewkal.board.run import Run, RunState, StateReason
+from krewkal.board.run_limits import LimitsError, resolve_limits
 from krewkal.connectors.shim.killfiles import kill_reason
 from krewkal.core import auto_run, governed
 from krewkal.core.errors import ApiError
@@ -629,6 +630,10 @@ def _rule_matches(
 
     A trial (krewkal.roi.trial) turns every policy rule to shadow and also covers calls
     made outside a run in its workspace (policy rules only: built-ins need a run).
+
+    Outside a run and a trial, the workspace's approved policy still applies (ADR 0031b):
+    rules and built-ins the person enforced block calls there too, so a workspace whose
+    automatic run expired (or whose run ended) is never silently unprotected.
     """
     doc, trial_id = trial_policy(daemon, run, cwd, pinned_policy_doc(daemon, run) if run else None)
     if run is not None:
@@ -637,7 +642,69 @@ def _rule_matches(
         return matches, trial_id
     if trial_id is not None:
         return tuple(evaluate_rules(doc, event)), trial_id
-    return (), None
+    return _no_run_matches(daemon, cwd, event), None
+
+
+def _no_run_matches(daemon: Daemon, cwd: str, event: dict[str, Any]) -> tuple[Any, ...]:
+    """Rule matches for a call outside any run, from the approved policy of the workspace
+    that holds ``cwd`` (ADR 0031b); none when no policy applies there.
+
+    Built-ins use the limits an automatic run would get there (the policy defaults with no
+    task front matter), so a built-in the person set to enforce blocks the same writes and
+    hosts outside a run as inside one. Shadow rules and built-ins only add shadow matches.
+    """
+    found = daemon.runs.policy_workspace(cwd)
+    if found is None:
+        return ()
+    root, approved = found
+    user_home = os.path.normpath(_state(daemon).user_home)
+    try:
+        limits = resolve_limits(approved.doc, None)
+    except LimitsError:
+        rule_ctx = RuleContext(workspace=root, user_home=user_home)
+    else:
+        rule_ctx = RuleContext(
+            workspace=root,
+            user_home=user_home,
+            scope_write=limits.scope_write,
+            egress=limits.egress,
+            freeze=limits.freeze,
+            scope_scratch=limits.scope_scratch,
+        )
+    return tuple(evaluate_rules(approved.doc, event, rule_ctx))
+
+
+NO_RUN_CONFIRM_REASON = (
+    "This call needs a person's approval, and approvals belong to a run. No KrewKal run "
+    "is active here; ask the person to start one with 'krewkal run start'."
+)
+
+
+def _outside_run(
+    daemon: Daemon, run: Run | None, decision: dict[str, Any], evaluation: engine.Evaluation
+) -> None:
+    """Finish a decision made outside any run (ADR 0031b); nothing when ``run`` is set.
+
+    A ``confirm`` becomes a deny, because an approval is tied to a run; a pause or kill
+    effect has no run to act on, so the call is only blocked. Enforced ``alert`` rules
+    still write their alert record, with no run id.
+    """
+    if run is not None:
+        return
+    if decision["outcome"] == "confirm":
+        decision.update(outcome="deny", reason=NO_RUN_CONFIRM_REASON)
+        decision.pop("confirm", None)
+    if decision.get("run_effect") != "none":
+        decision["run_effect"] = "none"
+    alerts = alert_rule_ids(list(evaluation.matches))
+    if alerts:
+        _record(
+            daemon,
+            "alert",
+            run_id=None,
+            attrs={"krewkal.rule.ids": alerts[:32], "error.type": "policy_alert"},
+            required=False,
+        )
 
 
 def _no_run_setting(daemon: Daemon, cwd: str) -> engine.NoRun:
@@ -733,6 +800,7 @@ def hook_decide(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
                 attrs={"krewkal.rule.ids": shadows[:32], "error.type": "shadow_alert"},
                 required=False,
             )
+    _outside_run(daemon, run, decision, evaluation)
     if evaluation.run_transition != "none" and run is not None:
         daemon.runs.get(run.run_id)  # latches the kill file or the deadline
     _record(
@@ -800,10 +868,24 @@ def auto_run_line(daemon: Daemon, run: Run) -> str:
     return text
 
 
-def _run_lines(daemon: Daemon, run: Run | None) -> list[str]:
+def auto_fallback_line(daemon: Daemon, run: Run) -> str:
+    """The context line for a workspace whose automatic run expired (ADR 0031b)."""
+    policy = daemon.store.approved_policy(run.workspace_root_sha256)
+    value = policy.doc.get("no_run") if policy is not None else None
+    no_run = value if value in ("proceed", "guide", "deny") else _state(daemon).no_run
+    return (
+        f"KrewKal's automatic run {run.run_id} reached its deadline, so no run is active "
+        f"here and the workspace policy's no_run setting ({no_run}) applies. Rules the "
+        "person enforced still block calls. The person can start a new run with "
+        "'krewkal run start'."
+    )
+
+
+def _run_lines(daemon: Daemon, run: Run | None, cwd: str | None = None) -> list[str]:
     """The session-start lines about the run that governs the workspace, if any."""
     if run is None:
-        return []
+        fallback = daemon.runs.fallback_at(cwd) if cwd is not None else None
+        return [auto_fallback_line(daemon, fallback)] if fallback is not None else []
     if run.state is not RunState.ACTIVE:
         return [f"KrewKal run {run.run_id} is {run.state.value}. Tool calls are blocked."]
     if run.started_by.auto:
@@ -828,7 +910,7 @@ def hook_context(daemon: Daemon, params: dict[str, Any], ctx: Context) -> Any:
     if run is None:
         run = _auto_run(daemon, event, cwd)
     _note_activity(daemon, run)
-    lines += _run_lines(daemon, run)
+    lines += _run_lines(daemon, run, cwd)
     if event.get("tool") == "claude_code":
         sources = _disable_all_hooks_sources(cwd, _state(daemon).user_home)
         if sources:

@@ -4,6 +4,11 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## Unreleased
 
+### Changed (approved by the founder, ADR 0031b): an expired automatic run no longer freezes the workspace
+
+- When an automatic run reaches its deadline while active, the workspace behaves as if no run exists and follows the policy's `no_run` setting (starter policy: `guide`, so work goes on). No new automatic run opens in its place; a person's `krewkal run start` starts a new run. New record `run.expired_auto_fallback`; the status line says `auto run expired: no run . krewkal run start`; a session that starts there gets one context line. Killed and paused runs, and a person's expired run, still keep the workspace blocked.
+- Rules and built-ins the person enforced now apply to calls outside a run in a governed workspace, not only inside runs. A `confirm` rule blocks outside a run (approvals need a run); `pause` and `kill` rules block with no run effect; enforced `alert` rules write their alert with no run id.
+
 ### Changed (ADR 0031a, needs founder sign-off): no fail-closed blocks outside a governed workspace
 
 - When the daemon is down, slow or gives an invalid answer, a policy hook call from a folder with no applied policy at or above it is no longer blocked. The shim runs the built-in self-protection rules itself (KrewKal's files, `.krewkal/` folders, tool hook settings, admin commands, team inboxes) and blocks what they match; anything else goes ahead, with a line in `shim.log`. Governed workspaces keep fail-closed, and kill files still block everywhere. A payload that is too large, empty or cannot be read is still blocked in every folder.
