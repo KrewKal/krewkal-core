@@ -308,6 +308,21 @@ def test_kiro_doctor_warns_when_default_agent_changed(env: Env) -> None:
     assert kiro_cli.doctor(env, {"scope": "user", **extra})[0] == "advisory"
 
 
+@pytest.mark.parametrize("scope", ["user", "project"])
+def test_kiro_doctor_states_that_kiro_cli_fails_open(env: Env, scope: str) -> None:
+    _, extra = kiro_cli.connect(env, scope=scope, dry_run=False)
+    entry: dict[str, Any] = {"scope": scope, **extra}
+    if scope == "project":
+        entry["workspace"] = str(env.workspace)
+    _, checks = kiro_cli.doctor(env, entry)
+    fail_open = [c for c in checks if c.name == "fail-open"]
+    assert len(fail_open) == 1
+    assert fail_open[0].status == "warn"
+    assert fail_open[0].detail.startswith("Kiro CLI fails open:")
+    assert "times out" in fail_open[0].detail
+    assert "crashes" in fail_open[0].detail
+
+
 def test_kiro_project_scope_writes_workspace_hooks_only(env: Env) -> None:
     changes, _ = kiro_cli.connect(env, scope="project", dry_run=False)
     assert env.workspace is not None

@@ -130,6 +130,7 @@ if [ -n "$BIN" ] && [ -x "$BIN/krewkal" ]; then
 fi
 say ""
 say "Next steps:"
+say "  krewkal lookback  read-only: what your agents did in the last 14 days"
 say "  krewkal init      connects the agent tools it finds, after one approval"
 say "  krewkal doctor    shows what is guarded, advisory or not connected"
 say "  krewkal --help    lists every command"

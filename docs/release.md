@@ -1,6 +1,6 @@
 # Releasing KrewKal
 
-The exact steps to publish a KrewKal release. Only the founder runs the steps marked **founder**: making the repository public, approving the PyPI upload and publishing the GitHub release. Nothing in CI publishes on its own. Design: [ADR 0026](adr/0026-release-pipeline.md).
+The exact steps to publish a KrewKal release. Only the founder runs the steps marked **founder**: approving the PyPI upload and publishing the GitHub release. Nothing in CI publishes on its own. Design: [ADR 0026](adr/0026-release-pipeline.md).
 
 What a release produces, from `.github/workflows/release.yml` on a `v*` tag:
 
@@ -14,9 +14,9 @@ What a release produces, from `.github/workflows/release.yml` on a `v*` tag:
 
 ## One-time setup (founder)
 
-Do these once, before the first tag. None of them is done yet.
+Do these once, before the first tag. Only step 1 is done.
 
-1. **Make the repository public** when ready: GitHub, `KrewKal/krewkal-core`, Settings, General, Danger Zone, Change visibility. Build provenance attestations need a public repository on the current plan; on a private repository the `attest` job fails and no draft release is made.
+1. **Make the repository public** (done): `KrewKal/krewkal-core` is public. Build provenance attestations need a public repository on the current plan; without one the `attest` job fails and no draft release is made.
 2. **Create the `pypi` environment**: Settings, Environments, New environment, name `pypi`.
    - Required reviewers: add yourself. Leave "Prevent self-review" unticked: you push the tag and approve it.
    - Deployment branches and tags: "Selected branches and tags", add the tag rule `v*`.

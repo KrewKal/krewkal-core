@@ -9,19 +9,32 @@
 
 <p align="center">
 Install it once beside Claude Code, Kiro and Cursor. Your agents and subagents hand off findings
-through one shared board, so the next one doesn't redo the work, and only the lessons you approve
-are remembered. Your rules are enforced inside each tool's own hooks, and every decision lands on a
-signed record you can check yourself. Local, Apache-2.0.
+through one shared board, and only the lessons you approve are remembered. Your rules are enforced
+inside each tool's own hooks, and every decision lands on a signed record you can check yourself.
+Local, Apache-2.0.
 </p>
 
-<p align="center"><b>Launching soon.</b></p>
+<p align="center"><b>Not released yet:</b> nothing is on PyPI. Install from this repository until then.</p>
 
 ```sh
-uv tool install krewkal        # at launch; until then: sh release/install.sh . from a checkout
-krewkal lookback               # read-only: what your agents did in the last 14 days
-cd your-repo && krewkal init   # connects the agent tools it finds, after one approval
-# then open your agents as usual: the first session opens a run, no `run start` needed
+uvx krewkal lookback             # read-only: what your agents did in the last 14 days
+uv tool install krewkal          # then, in your repo:
+krewkal init                     # connects the agent tools it finds; every rule starts in shadow
+krewkal trial start --days 7     # records what each rule would have blocked
+krewkal trial enforce <rule_id>  # blocks only the rules you choose
 ```
+
+Until the first release: `uvx --from git+https://github.com/KrewKal/krewkal-core krewkal lookback`,
+and `sh release/install.sh` from a checkout.
+
+**What it covers today, and what it doesn't:**
+
+- **A fresh install records; blocking needs enforce.** `init` writes every rule in shadow mode
+  (recorded, not blocked). A rule blocks only after you enforce it. Self-protection is always on.
+- **Kiro CLI fails open.** If KrewKal's hook times out or crashes, Kiro CLI runs the call unchecked;
+  `krewkal doctor` says so. Claude Code, Cursor CLI and Kiro Crew fail closed.
+- **Codex is configuration only.** `connect` writes Codex's hook settings; no live Codex run is shown.
+- **The Cursor agents window is not seen.** Only the Cursor CLI is hooked and tested.
 
 A **board** is one shared message list per run: each agent posts what it found, finished or is
 handing off, and the next agent reads it before it starts.
@@ -31,8 +44,8 @@ machine and shows risky calls that ran with no one asked, failures repeated acro
 secrets (redacted), each with what KrewKal would do. Nothing leaves the machine
 ([docs/contracts/lookback.md](docs/contracts/lookback.md)).
 
-- **Better subagent orchestration.** Agents hand off findings through one shared board, so the next
-  one doesn't redo the work.
+- **A shared board for subagents.** Agents post findings and handoffs to one board, and the next
+  agent reads them before it starts.
 - **Governed memory.** Only lessons you approve, with Touch ID or your password, are remembered.
 - **Guardrails and security.** Policy lives in each agent tool's own hooks, and every decision lands
   on a signed record.
@@ -46,8 +59,8 @@ secrets (redacted), each with what KrewKal would do. Nothing leaves the machine
 | With permission prompts off, a subagent runs a deploy, a force-push or a read of `.env`, and you find out later. | Your policy blocks the call inside the tool's own hook, subagents included, and the agent is told which rule. |
 | Something went wrong overnight and there's no record you can trust of who did what. | Every post, decision and block is on a hash-chained, Ed25519-signed record. `krewkal verify` checks it. |
 
-**For developers:** fewer repeated failures and less babysitting. Crews that coordinate, memory you
-trust, and one install across Claude Code, Kiro and Cursor.
+**For developers:** a board your agents share, memory you approve, and one install across Claude
+Code, Kiro and Cursor.
 
 **For enterprises and platform teams:** policy enforced inside each agent tool, including scope,
 egress and training-job rules, human approval for anything persistent, a signed audit record, local
@@ -228,7 +241,11 @@ flowchart LR
 
 **The gauntlet.** `uv run python proof/gauntlet/run_gauntlet.py` sends the gauntlet's attack
 attempts through KrewKal's real hook and board tools and writes a results table of what was
-blocked.
+blocked. Our gauntlet, one machine, not independent
+([proof/gauntlet/RESULTS.md](proof/gauntlet/RESULTS.md)): attacks on KrewKal itself (disabling it,
+approving its own lessons, editing the record, recruiting agents, misusing the board) were blocked
+100 of 106 times. Everything else depends on the rules you enforce: network egress attempts were
+blocked 0 of 37 times under the starter policy and 30 of 37 under the hardened example policy.
 
 Every command and option: [docs/contracts/cli.md](docs/contracts/cli.md).
 
