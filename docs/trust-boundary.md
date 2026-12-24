@@ -38,7 +38,7 @@ What an agent with shell access can do:
 What KrewKal does:
 
 - PreToolUse and equivalent rules deny writes to known KrewKal and tool-settings paths and deny KrewKal admin commands. These are pattern rules and can be evaded.
-- Policy hooks fail closed where the tool supports it, so killing the daemon blocks the agent's next tool call on those tools.
+- Policy hooks fail closed where the tool supports it, in a governed workspace, so killing the daemon blocks the agent's next tool call there on those tools. Outside a governed workspace the shim checks self-protection itself and lets other calls through (ADR 0031a).
 - Loosening actions (approve, resume, policy change, uninstall, key rotation) need a human-presence check through OS authentication: macOS LocalAuthentication, Linux polkit without credential caching. A y/n on stdin is never accepted. The optional Linux `sudo` fallback is off by default, clears cached credentials first, and refuses when `sudo` needs no password ([human-presence.md](contracts/human-presence.md) section 3.2).
 - Heartbeat gaps and chain gaps are recorded. The remote anchor shows truncation of anything anchored before it.
 - `doctor` reports what it finds: hooks missing, `disableAllHooks` set, Codex hooks awaiting trust, mods that can override hook blocks, shim hash mismatch.

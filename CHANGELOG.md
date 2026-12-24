@@ -4,6 +4,11 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## Unreleased
 
+### Changed (ADR 0031a, needs founder sign-off): no fail-closed blocks outside a governed workspace
+
+- When the daemon is down, slow or gives an invalid answer, a policy hook call from a folder with no applied policy at or above it is no longer blocked. The shim runs the built-in self-protection rules itself (KrewKal's files, `.krewkal/` folders, tool hook settings, admin commands, team inboxes) and blocks what they match; anything else goes ahead, with a line in `shim.log`. Governed workspaces keep fail-closed, and kill files still block everywhere. A payload that is too large, empty or cannot be read is still blocked in every folder.
+- The daemon keeps one marker per workspace with an applied policy under `$KREWKAL_HOME/governed/`, written before `policy apply` stores the policy and on every daemon start. A home with a store but no markers yet counts as governed until the daemon starts.
+
 ### Changed (founder-approved, ADR 0030): automatic runs
 
 - After `krewkal init`, agents no longer need `krewkal run start`. The first agent session in a workspace whose policy has `auto_run` on opens a run itself, with no presence prompt (SessionStart, a prompt, or the first tool call for tools without a session hook). It gets exactly the policy defaults (a default task with no front matter, `.krewkal/tasks/auto-<hash>.code-task.md`), and never replaces a run that is paused, killed or expired. Later sessions and subagents join it. Records: `run.started` with actor `daemon`, `krewkal.presence.method: none`, `krewkal.run.auto: true`; run objects carry `started_by.via: auto`.

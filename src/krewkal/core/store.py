@@ -433,6 +433,12 @@ class Store:
         return doc
 
     @_locked
+    def approved_roots(self) -> list[str]:
+        """The ``root_sha256`` of every workspace with an approved policy."""
+        rows = self._db.execute("SELECT root_sha256 FROM approved_policies").fetchall()
+        return [str(row["root_sha256"]) for row in rows]
+
+    @_locked
     def approved_policy(self, root_sha256: str) -> ApprovedPolicy | None:
         """The approved policy for a workspace, or None."""
         row = self._db.execute(

@@ -52,7 +52,8 @@ No input can lower an outcome. Text in the prompt, the tool input, a post, a les
 
 | Path | `on_error` | Effect |
 |---|---|---|
-| Policy hook (pre-tool and equivalents) | `deny` | the shim denies if the daemon is unreachable, times out, or returns an error or an invalid decision |
+| Policy hook (pre-tool and equivalents), governed workspace | `deny` | the shim denies if the daemon is unreachable, times out, or returns an error or an invalid decision. A folder is governed when it or a parent has an applied policy, or when the home cannot say yet ([ADR 0031a](../adr/0031a-never-fail-closed-outside-a-governed-workspace.md)) |
+| Policy hook, outside a governed workspace | `proceed` after self-protection | on the same failures the shim runs the built-in self-protection rules itself and denies what they match; anything else proceeds, with a line in `shim.log` (ADR 0031a). A payload that is too large, empty or cannot be normalized is denied in every folder |
 | MCP and SDK board calls (post, keep, promote) | `deny` | the call fails with `internal` |
 | SDK `InterventionHandler` (P1, `krewkal-strands`) | `deny` | as Strands `on_error="deny"`; also on `token_revoked` after a kill |
 | Context hook (session start, subagent start) | `proceed` | no output; the agent starts without the memory block ([hook-events.md](hook-events.md) section 4) |

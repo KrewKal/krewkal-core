@@ -13,6 +13,8 @@ from pathlib import Path
 
 import pytest
 
+from krewkal.core import governed
+from krewkal.core.runs import root_sha256
 from krewkal.integrations.box.profile import (
     LAUNCHER,
     POLICY_FILE,
@@ -312,6 +314,7 @@ def test_launcher_runs_the_shim_with_an_argv_payload(tmp_path: Path) -> None:
     payload = json.dumps(
         {"session_id": "s", "cwd": str(tmp_path), "tool_name": "Bash", "tool_input": {}}
     )
+    governed.write_marker(str(tmp_path / "kh"), root_sha256(os.path.realpath(tmp_path)))
     done = _launch(
         launcher,
         "claude_code",
@@ -323,5 +326,5 @@ def test_launcher_runs_the_shim_with_an_argv_payload(tmp_path: Path) -> None:
         "--payload",
         payload,
     )
-    assert done.returncode == 2  # no daemon: the policy path fails closed
+    assert done.returncode == 2  # no daemon, governed workspace: the policy path fails closed
     assert "KrewKal could not check this call" in done.stderr

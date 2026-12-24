@@ -146,6 +146,9 @@ ignore_missing_imports = true
 testpaths = ["tests"]
 pythonpath = ["."]
 addopts = "-q --strict-markers --cov=krewkal --cov-report=term-missing"
+markers = [
+    "load: long load test for the trial host; runs only with KREWKAL_LOAD_TEST=1",
+]
 
 [tool.coverage.run]
 branch = true

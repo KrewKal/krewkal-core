@@ -28,6 +28,8 @@ from krewkal.connectors.common import (
     is_ours,
     shim_command,
 )
+from krewkal.core import governed
+from krewkal.core.runs import root_sha256
 
 GIT = "/usr/bin/git"
 
@@ -117,6 +119,8 @@ def read(path: Path) -> Any:
 
 
 def test_shim_command_runs_the_shim_and_fails_closed_without_a_daemon(env: Env) -> None:
+    # A governed workspace (ADR 0031a): outside one, a missing daemon does not block.
+    governed.write_marker(str(env.kk_home), root_sha256(os.path.realpath(env.workspace)))
     command = shim_command(env, "kiro_crew", "PreToolUse", "policy")
     assert is_ours(command)
     assert " -I -m krewkal hook kiro_crew PreToolUse " in command

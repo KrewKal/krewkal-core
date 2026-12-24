@@ -6,8 +6,12 @@ Contract: docs/contracts/hook-events.md. Stdlib only, so it starts fast; run it 
 Three separate code paths, chosen by ``--path`` (written by ``krewkal connect``, never
 guessed here):
 
-- **policy** fails closed: a missing daemon, a timeout, an error or an invalid answer is
-  a deny in the tool's format.
+- **policy** fails closed in a governed workspace: a missing daemon, a timeout, an error
+  or an invalid answer is a deny in the tool's format. Outside a governed workspace (no
+  applied policy at or above ``cwd``) the same failures do not block: the shim runs the
+  always-on self-protection check itself and allows anything it does not deny, with a
+  line in ``shim.log`` (ADR 0031a). A payload that is too large or cannot be normalized
+  is always denied, because self-protection cannot be checked without it.
 - **context** fails open: on any problem it prints nothing and exits 0. This is the
   memory hook behaviour and stays fail-open on purpose.
 - **observe** never blocks. A Claude Code ``PostToolUse`` may also carry new board posts
@@ -37,7 +41,7 @@ from typing import IO, Any
 from krewkal.connectors.shim import render, transcript
 from krewkal.connectors.shim.killfiles import kill_reason
 from krewkal.connectors.shim.normalize import PATHS, TOOLS, NormalizeError, normalize
-from krewkal.core import rpc
+from krewkal.core import governed, rpc
 from krewkal.core.paths import DECISION_SOCKET_NAME
 
 MAX_STDIN = 1 << 20
@@ -47,6 +51,8 @@ CONTEXT_TIMEOUT_S = 2.0
 OBSERVE_TIMEOUT_S = 0.5
 BUDGET_MS = 50.0
 OUTCOMES = frozenset({"proceed", "deny", "guide", "confirm", "transform"})
+#: Normalized events the built-in self-protection rules read (as in the decision engine).
+TOOL_EVENTS = frozenset({"pre_tool", "permission_request"})
 USAGE = (
     "usage: krewkal hook <tool> <raw-event> --home <abs path> --path context|policy|observe "
     "[--payload <json> | --payload-env <NAME>]"
@@ -138,16 +144,22 @@ def socket_path(home: str) -> str:
     return os.path.join(home, "run", DECISION_SOCKET_NAME)
 
 
-def run_policy(args: dict[str, str], home: str, raw: bytes | None) -> render.Answer:
-    """Policy path: fail closed on every error."""
+def run_policy(  # noqa: PLR0911 - one return per failure rule
+    args: dict[str, str], home: str, raw: bytes | None, user_home: str | None = None
+) -> render.Answer:
+    """Policy path: fail closed on every error in a governed workspace (ADR 0031a)."""
     tool, raw_event = args["tool"], args["raw_event"]
     if raw is None:
-        log(home, f"policy {tool} {raw_event}: stdin over 1 MiB")
+        log(home, f"policy {tool} {raw_event}: stdin over 1 MiB; fail-closed")
+        return render.fail_closed(tool)
+    if not raw.strip():
+        # Nothing to check self-protection against, so never allowed (ADR 0031a).
+        log(home, f"policy {tool} {raw_event}: empty payload; fail-closed")
         return render.fail_closed(tool)
     try:
         event = normalize(tool, raw_event, "policy", raw, tool_version=args.get("tool_version"))
     except NormalizeError as exc:
-        log(home, f"policy {tool} {raw_event}: {exc}")
+        log(home, f"policy {tool} {raw_event}: {exc}; fail-closed")
         return render.fail_closed(tool)
     if kill_reason(home, event["cwd"]) is not None:
         return render.deny_answer(tool, raw_event, render.KILL_REASON)
@@ -160,12 +172,73 @@ def run_policy(args: dict[str, str], home: str, raw: bytes | None) -> render.Ans
             total_timeout=POLICY_TIMEOUT_S,
         )
     except (rpc.DaemonUnreachableError, rpc.RpcError) as exc:
-        log(home, f"policy {tool} {raw_event}: {type(exc).__name__}: {exc}")
-        return render.fail_closed(tool)
+        why = f"{type(exc).__name__}: {exc}"
+        return policy_fallback(args, home, event, why, user_home)
     if not valid_decision(decision):
-        log(home, f"policy {tool} {raw_event}: invalid decision")
-        return render.fail_closed(tool)
+        return policy_fallback(args, home, event, "invalid decision", user_home)
     return render.policy_answer(tool, raw_event, decision)
+
+
+def policy_fallback(
+    args: Mapping[str, str],
+    home: str,
+    event: Mapping[str, Any],
+    why: str,
+    user_home: str | None,
+) -> render.Answer:
+    """The answer when the daemon gave none (ADR 0031a).
+
+    In a governed workspace, or when the home cannot say (``unknown``), the call fails
+    closed. Elsewhere the built-in self-protection rules run here, and anything they do
+    not deny is allowed. Every outcome is logged with its reason so it can be counted.
+    """
+    tool, raw_event = args["tool"], args["raw_event"]
+    cwd = str(event["cwd"])
+    state, root = governed.lookup(home, cwd)
+    if state != "ungoverned":
+        where = f"governed workspace {root}" if root else "governance unknown"
+        log(home, f"policy {tool} {raw_event}: {why}; fail-closed ({where})")
+        return render.fail_closed(tool)
+    reason = local_self_protection(home, event, user_home)
+    if reason is not None:
+        log(home, f"policy {tool} {raw_event}: {why}; ungoverned, self-protection deny")
+        return render.deny_answer(tool, raw_event, reason)
+    log(home, f"policy {tool} {raw_event}: {why}; ungoverned, allowed")
+    return render.policy_answer(tool, raw_event, {"outcome": "proceed"})
+
+
+def local_self_protection(home: str, event: Mapping[str, Any], user_home: str | None) -> str | None:
+    """The deny reason when the always-on self-protection rules match, else ``None``.
+
+    The same pure functions the daemon runs (policy/self_protection.py), with no
+    workspace, as the daemon uses for a call outside any run. Imported here, not at the
+    top, so the usual path (daemon answers) keeps its start-up time.
+    """
+    if event.get("event") not in TOOL_EVENTS:
+        return None
+    from krewkal.policy import self_protection  # noqa: PLC0415 - fallback path only
+
+    tool_input = event.get("tool_input")
+    places = self_protection.Places(
+        krewkal_home=os.path.normpath(home),
+        user_home=os.path.normpath(user_home or os.path.expanduser("~")),
+        workspace=None,
+    )
+    tool_name = str(event.get("tool_name", "other"))
+    hit = self_protection.check(
+        tool_name,
+        tool_input if isinstance(tool_input, Mapping) else {},
+        str(event.get("cwd", "/")),
+        places,
+    )
+    if hit is None:
+        return None
+    rule_id, _detail = hit
+    if rule_id != self_protection.SELF_PROTECTION:
+        return self_protection.INBOX_REASON
+    if tool_name == "shell":
+        return self_protection.SHELL_REASON
+    return self_protection.REASON
 
 
 def run_context(args: dict[str, str], home: str, raw: bytes | None) -> render.Answer:
@@ -307,15 +380,20 @@ def _answer(
     An uncaught exception would exit 1 with a traceback, which Claude Code and Codex
     treat as a non-blocking error: the tool call would go ahead. So nothing escapes here.
     """
+    source = os.environ if env is None else env
     try:
-        raw = read_payload(args, stdin, os.environ if env is None else env)
+        raw = read_payload(args, stdin, source)
         if path == "policy":
-            return run_policy(args, home, raw)
+            return run_policy(args, home, raw, source.get("HOME") or None)
         if path == "context":
             return run_context(args, home, raw)
         return run_observe(args, home, raw)
     except Exception as exc:  # every failure must map to the path's rule
-        log(home, f"{path} {args['tool']} {args['raw_event']}: unexpected {type(exc).__name__}")
+        closed = "; fail-closed" if path == "policy" else ""
+        log(
+            home,
+            f"{path} {args['tool']} {args['raw_event']}: unexpected {type(exc).__name__}{closed}",
+        )
         return render.fail_closed(args["tool"]) if path == "policy" else render.Answer()
 
 
