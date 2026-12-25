@@ -37,6 +37,7 @@ The board, approved lessons, the run's caps and the run-scoped rules apply only 
 - Self-protection, the presence actions list (human-presence.md section 1) and fail-closed behaviour. The policy path still denies when the daemon is down; the context path still fails open. If opening a run fails (the recorder cannot write `run.started`, the default task cannot be written), the call is treated as having no run, which is what it got before this ADR.
 - Presence for loosening and admin actions: resume, end, approvals, lesson promotion, policy apply, connect, and a person's `run start`.
 - The deadline still cannot be extended. An automatic run that reaches its deadline expires and keeps the workspace blocked until a person starts a new run.
+  - Changed, 2026-12-24, by [ADR 0031b](0031b-expired-automatic-runs.md): an automatic run that reaches its deadline while active now falls back to the policy's `no_run` setting (enforced rules still apply) instead of blocking the workspace; it is still never renewed. Paused and killed runs are unchanged.
 
 ## Consequences
 

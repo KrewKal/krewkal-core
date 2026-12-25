@@ -23,6 +23,13 @@ workspace policy and the run's caps, so it can only tighten what agents may do; 
 never replaces a paused, killed or expired run, which keep waiting for a person. The
 daemon ends an automatic run that no agent has called in to for the policy's
 ``auto_run_idle`` window (:meth:`RunManager.tick`).
+
+Expired automatic runs (ADR 0031b): an automatic run that reaches its deadline while
+active is marked as a fallback. Its workspace then behaves as if no run exists, so calls
+follow the policy's ``no_run`` setting (rules the person enforced still apply, see
+:mod:`krewkal.core.handlers`), and no new automatic run opens in its place until a person
+starts one. Killed runs, paused runs (including a paused automatic run that later passes
+its deadline) and a person's expired run keep the workspace blocked as before.
 """
 
 from __future__ import annotations
@@ -82,6 +89,11 @@ MAX_POLICY_DEPTH = 64
 HEARTBEAT_INTERVAL = timedelta(seconds=30)
 DEFAULT_MAX_GAP_S = 60
 META_LAST_HEARTBEAT = "last_heartbeat_at"
+#: Store key prefix that marks an automatic run which reached its deadline while active
+#: (ADR 0031b). Its workspace then behaves as if no run exists (the policy's ``no_run``).
+META_AUTO_FALLBACK_PREFIX = "run_auto_fallback:"
+#: The record written when an automatic run expires into the ``no_run`` fallback.
+AUTO_FALLBACK_RECORD = "run.expired_auto_fallback"
 
 TOOLS = frozenset(
     {"claude_code", "codex", "cursor", "kiro_cli", "kiro_crew", "strands", "sdk", "unknown"}
@@ -295,8 +307,47 @@ class RunManager:
         if self._kill_file_seen(run):
             return self._move(run, RunState.KILLED, StateReason.KILL_FILE, DAEMON)
         if run.deadline_passed(self.clock.now()):
-            return self._move(run, RunState.EXPIRED, StateReason.DEADLINE, DAEMON)
+            fallback = run.state is RunState.ACTIVE and run.started_by.auto
+            after = self._move(run, RunState.EXPIRED, StateReason.DEADLINE, DAEMON)
+            if fallback:
+                self._mark_auto_fallback(after)
+            return after
         return run
+
+    def _mark_auto_fallback(self, run: Run) -> None:
+        """Mark an automatic run that expired while active (ADR 0031b) and record it.
+
+        The fallback loosens the workspace, so its record is required and is written
+        first: if the record or the mark cannot be saved the workspace stays blocked, as
+        before this change. Failing here never loosens anything.
+        """
+        policy = self.store.approved_policy(run.workspace_root_sha256)
+        value = policy.doc.get("no_run") if policy is not None else None
+        no_run = value if value in ("proceed", "guide", "deny") else "guide"
+        try:
+            self._record(
+                AUTO_FALLBACK_RECORD,
+                run_id=run.run_id,
+                attrs={"krewkal.run.no_run": no_run, "krewkal.run.state_reason": "deadline"},
+                required=True,
+            )
+        except ApiError as exc:
+            log.warning("the expired automatic run record failed; the workspace stays blocked")
+            if self._on_record_error is not None:
+                cause = exc.__cause__ if isinstance(exc.__cause__, Exception) else exc
+                self._on_record_error(AUTO_FALLBACK_RECORD, cause)
+            return
+        try:
+            self.store.meta_set(META_AUTO_FALLBACK_PREFIX + run.run_id, iso_ms(self.clock.now()))
+        except Exception:
+            log.exception("saving the expired automatic run mark failed")
+
+    def auto_fallback(self, run: Run) -> bool:
+        """True for an automatic run that expired while active (ADR 0031b): its workspace
+        follows the policy's ``no_run`` setting instead of staying blocked."""
+        if run.state is not RunState.EXPIRED or not run.started_by.auto:
+            return False
+        return self.store.meta_get(META_AUTO_FALLBACK_PREFIX + run.run_id) is not None
 
     def get(self, run_id: str) -> Run:
         """The run, refreshed. Raises ``run_not_found``."""
@@ -590,7 +641,10 @@ class RunManager:
             return None
         with self._auto_lock:
             here = self.run_at(cwd)
-            if here is not None:
+            # After an automatic run expired here (ADR 0031b) no other one opens, so the
+            # deadline is not renewed: the workspace follows no_run until a person starts
+            # a run (``here`` is None then).
+            if here is not None or self.fallback_at(cwd) is not None:
                 return here
             try:
                 run = self._auto_create(root, policy.sha256, conf)
@@ -1000,8 +1054,26 @@ class RunManager:
         and passed deadlines, so it may have just become killed or expired. With no live
         run, the most recent run there is returned only if it was killed or expired, so
         that workspace stays blocked until a person starts a new run. After a run that
-        ended normally there is no run. With nested workspaces the innermost one wins.
+        ended normally there is no run, and likewise after an automatic run that expired
+        while active (ADR 0031b, :meth:`auto_fallback`). With nested workspaces the
+        innermost one wins.
         """
+        with self.store.lock:
+            latest = self._latest_at(cwd)
+            if latest is None or self.auto_fallback(latest):
+                return None
+            return latest
+
+    def fallback_at(self, cwd: str) -> Run | None:
+        """The expired automatic run whose ``no_run`` fallback applies in ``cwd``
+        (ADR 0031b), or None."""
+        with self.store.lock:
+            latest = self._latest_at(cwd)
+            return latest if latest is not None and self.auto_fallback(latest) else None
+
+    def _latest_at(self, cwd: str) -> Run | None:
+        """The live run covering ``cwd`` (refreshed), else the latest killed or expired
+        run there, else None."""
         real = os.path.realpath(cwd)
 
         def rank(run: Run) -> tuple[int, datetime]:
@@ -1043,7 +1115,7 @@ class RunManager:
             bound = self.store.get_run(bound_id) if bound_id else None
             if bound is not None:
                 bound = self.refresh(bound)
-                if bound.state is not RunState.ENDED:
+                if bound.state is not RunState.ENDED and not self.auto_fallback(bound):
                     return bound
             return here
 

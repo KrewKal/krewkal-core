@@ -67,6 +67,10 @@ def _alive(_pid: Any) -> bool:
             {"state": "expired", "reason": "deadline"},
             "krewkal  STOPPED: deadline . krewkal run status",
         ),
+        (
+            {"state": "expired", "reason": "deadline", "auto_fallback": True},
+            "krewkal  auto run expired: no run . krewkal run start",
+        ),
         ({"state": "ended", "reason": "person_end"}, "krewkal  run ended . nothing to report"),
         (
             {"state": "ended", "reason": "person_end", "posts": 9, "lessons_waiting": 1},

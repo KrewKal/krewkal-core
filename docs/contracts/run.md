@@ -25,7 +25,7 @@ A run is one bounded piece of multi-agent work on one task file in one workspace
 
 **A person's start needs a human-presence check** ([human-presence.md](human-presence.md)). Without it, an agent with shell access could start a fresh run with a fresh deadline after its run expired. `started_by.presence` is `os_auth` for every start by a person.
 
-**Automatic runs** ([ADR 0030](../adr/0030-automatic-runs.md)). In a workspace whose applied policy has `auto_run` on, the daemon opens a run itself, without presence, when an agent calls in (a session or subagent start, a prompt, or the first tool call for tools without a session hook) and no run governs the workspace. It records `started_by.presence: none` and `started_by.via: auto`. The run is bound to a default task with no front matter (`.krewkal/tasks/auto-<hash>.code-task.md`), so its limits are exactly the policy defaults: opening it only adds the policy's rules and caps to calls that would otherwise get `no_run`. It never replaces a run that is paused, killed or expired; those wait for a person as before. The first prompt of the run may give a one-line task, kept in the run's stored task text (section 9). The daemon ends an active automatic run that no agent has called in to for the policy's `auto_run_idle` window (default 30 minutes). A person's `run start` ends an active automatic run in the same workspace and starts the person's run, with one presence prompt that says so. The value `none` is otherwise reserved for the P1 headless CI mode.
+**Automatic runs** ([ADR 0030](../adr/0030-automatic-runs.md)). In a workspace whose applied policy has `auto_run` on, the daemon opens a run itself, without presence, when an agent calls in (a session or subagent start, a prompt, or the first tool call for tools without a session hook) and no run governs the workspace. It records `started_by.presence: none` and `started_by.via: auto`. The run is bound to a default task with no front matter (`.krewkal/tasks/auto-<hash>.code-task.md`), so its limits are exactly the policy defaults: opening it only adds the policy's rules and caps to calls that would otherwise get `no_run`. It never replaces a run that is paused, killed or expired. Paused and killed runs, and a person's expired run, wait for a person as before; an automatic run that reaches its deadline while active falls back to `no_run` instead (section 2.1). The first prompt of the run may give a one-line task, kept in the run's stored task text (section 9). The daemon ends an active automatic run that no agent has called in to for the policy's `auto_run_idle` window (default 30 minutes). A person's `run start` ends an active automatic run in the same workspace and starts the person's run, with one presence prompt that says so. The value `none` is otherwise reserved for the P1 headless CI mode.
 
 ## 2. States and transitions
 
@@ -58,6 +58,11 @@ Rules:
 - Expiry is checked lazily on every call and by a timer in the daemon at most 1 s after `deadline.at`. A call that arrives after the deadline is rejected even if the timer has not fired yet.
 - Every transition writes a `run.state_changed` record ([recorder.md](recorder.md)). Pause, kill and high-severity detections also write an automatic incident record and anchor the chain head.
 - A person-triggered pause or kill takes effect for the next call the daemon or shim sees. The target time from `krewkal run kill` to the first rejected call is under 1 s (target, unmeasured; measured in proof scenario runs).
+- An automatic run that expires while active does not keep its workspace blocked (section 2.1).
+
+### 2.1 Expired automatic runs
+
+[ADR 0031b](../adr/0031b-expired-automatic-runs.md). When the deadline passes an *active* automatic run (`started_by.via: auto`), the run moves to `expired` as usual and its workspace then behaves as if no run exists: policy hooks follow the policy's `no_run` setting, a session bound to the run is released, and no new automatic run opens there until a person starts a run (the deadline is not renewed). Rules and built-ins the person enforced still apply to calls outside a run ([policy.md](policy.md)); a `confirm` rule blocks instead, because approvals belong to a run. The daemon writes one `run.expired_auto_fallback` record ([recorder.md](recorder.md)), the status line says `auto run expired: no run`, and a session that starts there gets one context line saying so. A paused automatic run that passes its deadline, a killed automatic run and a person's expired run keep the workspace blocked as before.
 
 ## 3. Checks on every call
 
@@ -122,6 +127,7 @@ Codes map to local API error numbers in [local-api.md](local-api.md) section 5.
 - A call at `deadline.at + 1 ms` is rejected before the expiry timer fires.
 - `resume` after `cap_reached` returns `cap_exceeded`.
 - An automatic run's caps, deadline, scope and egress equal the policy defaults; no automatic run opens in place of a paused, killed or expired run; only an active automatic run is ended for idleness (`tests/core/test_auto_run.py`).
+- An automatic run past its deadline does not block its workspace: calls follow `no_run`, enforced rules still block, one `run.expired_auto_fallback` record is written; killed and paused automatic runs and a person's expired run stay blocked (`tests/core/test_auto_run.py`, `tests/presence/test_auto_run_hooks.py`, `tests/presence/test_no_run_setting.py`).
 
 ## 9. The task of an automatic run
 

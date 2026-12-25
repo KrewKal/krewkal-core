@@ -13,7 +13,7 @@ from krewkal.board.run import RunState, StateReason
 from krewkal.board.run_limits import resolve_limits
 from krewkal.core import auto_run
 from krewkal.core.paths import workspace_kill_file
-from krewkal.core.runs import META_LAST_HEARTBEAT, RunManager
+from krewkal.core.runs import META_AUTO_FALLBACK_PREFIX, META_LAST_HEARTBEAT, RunManager
 from krewkal.core.seams import MemoryRecordSink
 from krewkal.core.store import Store
 from krewkal.core.task_loader import DefaultTaskLoader
@@ -159,18 +159,139 @@ def test_paused_killed_and_expired_runs_are_never_replaced(
     assert (killed.run_id, killed.state) == (run.run_id, RunState.KILLED)
 
 
-def test_expired_automatic_run_keeps_the_workspace_blocked(
-    manager: RunManager, workspace: Path, clock: StepClock
+def test_expired_automatic_run_falls_back_to_no_run(
+    manager: RunManager, workspace: Path, clock: StepClock, records: MemoryRecordSink
 ) -> None:
+    # ADR 0031b: an automatic run that reaches its deadline while active leaves the
+    # workspace as if no run existed; no fresh automatic run opens in its place.
     run = manager.auto_start(str(workspace))
     assert run is not None
     for _ in range(9):  # keep it busy past the built-in 2 h deadline (no defaults.deadline)
         clock.advance(minutes=15)
         manager.note_activity(run.run_id)
         manager.tick()
-    expired = manager.auto_start(str(workspace))
-    assert expired is not None
-    assert (expired.run_id, expired.state) == (run.run_id, RunState.EXPIRED)
+    expired = manager.get(run.run_id)
+    assert (expired.state, expired.state_reason) == (RunState.EXPIRED, StateReason.DEADLINE)
+    assert manager.auto_fallback(expired)
+    assert manager.run_at(str(workspace)) is None
+    assert manager.run_for_hook(str(workspace), "claude_code", "s1") is None
+    assert manager.fallback_at(str(workspace)) == expired
+    assert manager.auto_start(str(workspace)) is None  # not renewed
+    assert manager.live_runs() == []
+    (event,) = _records(records, "run.expired_auto_fallback")
+    assert event["run_id"] == run.run_id
+    assert event["actor"] == {"kind": "daemon"}
+    assert event["attrs"]["krewkal.run.no_run"] == "guide"
+
+
+def test_expired_automatic_run_stays_blocked_when_its_record_fails(
+    manager: RunManager, workspace: Path, clock: StepClock, records: MemoryRecordSink
+) -> None:
+    # ADR 0031b: the fallback loosens the workspace, so without its record it does not
+    # happen; the expired run keeps the workspace blocked, as before.
+    run = manager.auto_start(str(workspace))
+    assert run is not None
+    records.fail = True
+    clock.advance(hours=3)
+    expired = manager.get(run.run_id)
+    assert expired.state is RunState.EXPIRED
+    assert not manager.auto_fallback(expired)
+    assert manager.run_at(str(workspace)) == expired
+    assert manager.fallback_at(str(workspace)) is None
+    records.fail = False
+    assert _records(records, "run.expired_auto_fallback") == []
+
+
+def test_expired_automatic_run_stays_blocked_when_its_mark_fails(
+    manager: RunManager,
+    workspace: Path,
+    clock: StepClock,
+    store: Store,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    run = manager.auto_start(str(workspace))
+    assert run is not None
+    real_set = store.meta_set
+
+    def failing_set(key: str, value: str) -> None:
+        if key.startswith(META_AUTO_FALLBACK_PREFIX):
+            raise OSError("disk full")
+        real_set(key, value)
+
+    monkeypatch.setattr(store, "meta_set", failing_set)
+    clock.advance(hours=3)
+    expired = manager.get(run.run_id)
+    assert expired.state is RunState.EXPIRED
+    assert not manager.auto_fallback(expired)
+    assert manager.run_at(str(workspace)) == expired
+
+
+def test_session_bound_to_an_expired_automatic_run_is_released(
+    manager: RunManager, workspace: Path, clock: StepClock, tmp_path: Path
+) -> None:
+    run = manager.auto_start(str(workspace))
+    assert run is not None
+    assert manager.run_for_hook(str(workspace), "claude_code", "s1") == run
+    clock.advance(hours=3)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    # The session moved away; the expired automatic run no longer holds it.
+    assert manager.run_for_hook(str(elsewhere), "claude_code", "s1") is None
+
+
+def test_paused_automatic_run_past_its_deadline_stays_blocked(
+    manager: RunManager, workspace: Path, clock: StepClock, records: MemoryRecordSink
+) -> None:
+    run = manager.auto_start(str(workspace))
+    assert run is not None
+    manager.system_pause(run.run_id, StateReason.CAP_REACHED)
+    clock.advance(hours=3)
+    held = manager.run_at(str(workspace))
+    assert held is not None
+    assert (held.run_id, held.state) == (run.run_id, RunState.EXPIRED)
+    assert not manager.auto_fallback(held)
+    assert manager.fallback_at(str(workspace)) is None
+    assert manager.auto_start(str(workspace)) == held
+    assert _records(records, "run.expired_auto_fallback") == []
+
+
+def test_killed_automatic_run_is_never_a_fallback(
+    manager: RunManager, workspace: Path, clock: StepClock
+) -> None:
+    run = manager.auto_start(str(workspace))
+    assert run is not None
+    manager.kill(run.run_id, manager_actor())
+    clock.advance(hours=3)
+    held = manager.auto_start(str(workspace))
+    assert held is not None
+    assert (held.run_id, held.state) == (run.run_id, RunState.KILLED)
+    assert manager.fallback_at(str(workspace)) is None
+
+
+def test_a_persons_expired_run_keeps_the_workspace_blocked(
+    manager: RunManager, workspace: Path, clock: StepClock, records: MemoryRecordSink
+) -> None:
+    run = manager.start(str(workspace), "task.md", via="cli", caller=CLI)
+    clock.advance(hours=3)
+    held = manager.run_at(str(workspace))
+    assert held is not None
+    assert (held.run_id, held.state) == (run.run_id, RunState.EXPIRED)
+    assert not manager.auto_fallback(held)
+    assert manager.auto_start(str(workspace)) == held
+    assert _records(records, "run.expired_auto_fallback") == []
+
+
+def test_a_person_can_start_a_run_after_the_fallback(
+    manager: RunManager, workspace: Path, clock: StepClock
+) -> None:
+    run = manager.auto_start(str(workspace))
+    assert run is not None
+    clock.advance(hours=3)
+    assert manager.auto_start(str(workspace)) is None
+    started = manager.start(str(workspace), "task.md", via="cli", caller=CLI)
+    assert started.state is RunState.ACTIVE
+    assert manager.run_at(str(workspace)) == started
+    assert manager.fallback_at(str(workspace)) is None
 
 
 def _starter_workspace(store: Store, tmp_path: Path) -> Path:
@@ -204,10 +325,12 @@ def test_starter_run_past_8h_expires_and_is_never_replaced(
         clock.advance(minutes=15)
         manager.note_activity(run.run_id)
         manager.tick()
-    expired = manager.auto_start(str(ws))
-    assert expired is not None
-    assert (expired.run_id, expired.state) == (run.run_id, RunState.EXPIRED)
+    assert manager.auto_start(str(ws)) is None  # no fresh run: the deadline is not renewed
+    expired = manager.get(run.run_id)
+    assert expired.state is RunState.EXPIRED
     assert expired.deadline_duration == "8h"  # not extended
+    assert manager.fallback_at(str(ws)) == expired
+    assert manager.live_runs() == []
 
 
 def manager_actor() -> Any:

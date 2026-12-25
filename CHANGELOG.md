@@ -4,6 +4,11 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## Unreleased
 
+### Changed (approved by the founder, ADR 0031b): an expired automatic run no longer freezes the workspace
+
+- When an automatic run reaches its deadline while active, the workspace behaves as if no run exists and follows the policy's `no_run` setting (starter policy: `guide`, so work goes on). No new automatic run opens in its place; a person's `krewkal run start` starts a new run. New record `run.expired_auto_fallback`; the status line says `auto run expired: no run . krewkal run start`; a session that starts there gets one context line. Killed and paused runs, and a person's expired run, still keep the workspace blocked.
+- Rules and built-ins the person enforced now apply to calls outside a run in a governed workspace, not only inside runs. A `confirm` rule blocks outside a run (approvals need a run); `pause` and `kill` rules block with no run effect; enforced `alert` rules write their alert with no run id.
+
 ### Changed (approved by the founder, ADR 0032): presence from a release build
 
 - A release no longer refuses every macOS presence helper. Until Apple signing is set up, a release is in pre-release mode: the release workflow builds the helper on macOS from the repository's Swift source, the wheel ships it with its SHA-256, the daemon installs that binary instead of compiling one, and only a helper with exactly that hash is accepted. Any other unsigned helper is refused. `krewkal doctor` warns and `krewkal init` prints "pre-release: unsigned helper, hash-pinned"; `init --json` adds `presence_helper`.

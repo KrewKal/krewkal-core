@@ -144,7 +144,7 @@ def _fit(parts: list[str]) -> str:
     return line[:MAX_LINE]
 
 
-def render(
+def render(  # noqa: PLR0911 - one return per run state
     state: dict[str, Any] | None,
     cwd: str,
     alive: Callable[[Any], bool] = pid_alive,
@@ -161,6 +161,9 @@ def render(
         word = PAUSE_WORDS.get(reason, reason or "paused")
         hint = "krewkal run end" if reason == "cap_reached" else "krewkal run resume"
         return _fit([f"PAUSED: {word}", hint, *_counts(entry)])
+    if run_state == "expired" and entry.get("auto_fallback") is True:
+        # ADR 0031b: the automatic run reached its deadline; no_run applies, not a block.
+        return _fit(["auto run expired: no run", "krewkal run start", *_counts(entry)])
     if run_state in ("killed", "expired"):
         word = STOP_WORDS.get(reason, reason or str(run_state))
         return _fit([f"STOPPED: {word}", "krewkal run status", *_counts(entry)])

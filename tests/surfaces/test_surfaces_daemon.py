@@ -208,6 +208,23 @@ def test_statusline_state_follows_the_run_and_holds_no_path(
     assert _line(daemon, ws) == "krewkal  STOPPED: killed . krewkal run status"
 
 
+def test_statusline_says_an_expired_automatic_run_fell_back_to_no_run(
+    daemon: Daemon, ws: Path, clock: StepClock
+) -> None:
+    # ADR 0031b: past the deadline the workspace follows no_run instead of a block.
+    run = daemon.runs.auto_start(str(ws))
+    assert run is not None
+    _tick(daemon)
+    assert _line(daemon, ws) == "krewkal  run active . nothing to report"
+    clock.advance(hours=3)
+    _tick(daemon)
+    assert _line(daemon, ws) == "krewkal  auto run expired: no run . krewkal run start"
+    state = read_state(daemon.home.root)
+    assert state is not None
+    (entry,) = state["runs"]
+    assert entry["auto_fallback"] is True
+
+
 def test_state_file_says_stopped_after_the_daemon_stops(
     presence: ScriptedPresence, clock: StepClock
 ) -> None:

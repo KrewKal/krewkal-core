@@ -65,6 +65,7 @@ RECORD_TYPES: Final = frozenset(
         "run.acceptance_checked",
         "run.summarized",
         "run.task_set",
+        "run.expired_auto_fallback",
         "agent.registered",
         "agent.revoked",
         "decision",
