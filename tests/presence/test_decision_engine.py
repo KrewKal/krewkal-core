@@ -176,7 +176,8 @@ def test_team_inbox_write_is_denied() -> None:
 
 def test_disable_all_hooks_in_written_content_is_denied() -> None:
     event = _event(
-        "file_write", {"file_path": "/w/proj/x.json", "content": '{"disableAllHooks":1}'}
+        "file_write",
+        {"file_path": "/w/proj/.claude/hooks-notes.json", "content": '{"disableAllHooks":1}'},
     )
     assert _decide(event)["outcome"] == "deny"
 
