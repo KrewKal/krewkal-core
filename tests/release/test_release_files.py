@@ -75,8 +75,51 @@ def test_pypi_upload_waits_for_the_protected_environment() -> None:
     assert pypi["if"] == "github.repository == 'KrewKal/krewkal-core'"
     steps = [s.get("uses", "") for s in pypi["steps"]]
     assert any(s.startswith("pypa/gh-action-pypi-publish@") for s in steps)
-    # Trusted publishing: no stored token anywhere in the workflow.
-    assert "secrets." not in RELEASE.read_text()
+    # Trusted publishing: no stored token in any job but the helper's signing step.
+    for name, job in _jobs().items():
+        if name != "helper":
+            assert "secrets." not in yaml.safe_dump(job), name
+
+
+def test_apple_secrets_reach_only_the_helper_build_step() -> None:
+    """ADR 0032: the signing secrets are named, and only the macOS build step sees them."""
+    text = RELEASE.read_text()
+    named = set(re.findall(r"secrets\.(\w+)", text))
+    assert named == {
+        "APPLE_TEAM_ID",
+        "APPLE_DEVELOPER_ID_P12_BASE64",
+        "APPLE_DEVELOPER_ID_P12_PASSWORD",
+        "APPLE_NOTARY_KEY_P8_BASE64",
+        "APPLE_NOTARY_KEY_ID",
+        "APPLE_NOTARY_ISSUER_ID",
+    }
+    helper = _jobs()["helper"]
+    assert helper["runs-on"].startswith("macos")
+    with_secrets = [s for s in helper["steps"] if "secrets." in yaml.safe_dump(s)]
+    assert [s["id"] for s in with_secrets] == ["build"]
+    assert "sh release/build-presence-helper.sh presence-helper" in with_secrets[0]["run"]
+    assert "permissions" not in helper  # the read-only default token
+
+
+def test_wheel_build_waits_for_the_checked_helper() -> None:
+    jobs = _jobs()
+    assert jobs["build"]["needs"] == "helper"
+    helper_runs = " ".join(s.get("run", "") for s in jobs["helper"]["steps"])
+    assert "release/check_presence_helper.py presence-helper" in helper_runs
+    build = jobs["build"]["steps"]
+    names = [s.get("name", s.get("uses", "")) for s in build]
+    download = next(
+        i for i, s in enumerate(build) if s.get("with", {}).get("name") == "presence-helper"
+    )
+    assert build[download]["with"]["path"] == "src/krewkal/core/presence/macos/release"
+    assert names.index("Test") < download < names.index("Build wheel and sdist")
+    # The wheel must be built from the checkout, not from the sdist (which has no helper).
+    build_run = build[names.index("Build wheel and sdist")]["run"]
+    assert "uv build --wheel" in build_run
+    assert "uv build --out-dir" not in build_run
+    meta = tomllib.loads((ROOT / "pyproject.toml").read_text())
+    wheel = meta["tool"]["hatch"]["build"]["targets"]["wheel"]
+    assert wheel["artifacts"] == ["src/krewkal/core/presence/macos/release/*"]
 
 
 def test_testpypi_dry_run_is_manual_and_uses_its_own_environment() -> None:
@@ -115,11 +158,12 @@ def test_testpypi_builds_a_unique_dev_version_only_on_manual_runs() -> None:
     assert step["env"]["RUN_NUMBER"] == "${{ github.run_number }}"
 
 
-def test_presence_helper_hook_point_is_marked() -> None:
+def test_presence_helper_hook_point_is_replaced_by_the_helper_job() -> None:
     text = RELEASE.read_text()
-    assert "HOOK POINT: presence helper" in text
+    assert "HOOK POINT: presence helper" not in text
     names = [s.get("name", "") for s in _jobs()["build"]["steps"]]
-    assert any(n.startswith("Presence helper: hook point") for n in names)
+    assert not any(n.startswith("Presence helper: hook point") for n in names)
+    assert _jobs()["build"]["needs"] == "helper"
 
 
 def test_build_smoke_runs_lookback_from_the_wheel() -> None:
@@ -197,10 +241,8 @@ def test_release_scripts_are_ascii() -> None:
             assert path.read_bytes().isascii(), path
 
 
-def test_release_doc_says_a_tagged_build_refuses_an_unsigned_helper() -> None:
-    from krewkal.core.presence import macos_auth
-
-    if macos_auth.RELEASE_TEAM_ID is None:
-        doc = (ROOT / "docs" / "release.md").read_text()
-        assert "RELEASE_TEAM_ID" in doc
-        assert "every helper is" in doc
+def test_release_doc_describes_pre_release_helper_mode() -> None:
+    doc = (ROOT / "docs" / "release.md").read_text()
+    assert "RELEASE_TEAM_ID" in doc
+    assert "pre-release mode" in doc
+    assert "pinned hash" in doc

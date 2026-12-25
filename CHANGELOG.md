@@ -4,11 +4,16 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## Unreleased
 
+### Changed (approved by the founder, ADR 0032): presence from a release build
+
+- A release no longer refuses every macOS presence helper. Until Apple signing is set up, a release is in pre-release mode: the release workflow builds the helper on macOS from the repository's Swift source, the wheel ships it with its SHA-256, the daemon installs that binary instead of compiling one, and only a helper with exactly that hash is accepted. Any other unsigned helper is refused. `krewkal doctor` warns and `krewkal init` prints "pre-release: unsigned helper, hash-pinned"; `init --json` adds `presence_helper`.
+- The signed path is ready to turn on: with the six `APPLE_*` repository secrets and `RELEASE_TEAM_ID` set, the release workflow signs the helper with a Developer ID Application certificate (hardened runtime, secure timestamp) and notarises it, and the release accepts only that team's Developer ID Application signature. The requirement now also names Apple's Developer ID certificate fields, so other signature types from the same team no longer pass. A set team closes pre-release mode. Steps: `docs/release.md`, "Signed presence helper".
+- Development builds are unchanged.
+
 ### Added (founder-approved, ADR 0026 note of 2026-12-24): TestPyPI dry run and release checks
 
 - A manual run of the release workflow with **testpypi** ticked uploads a unique `X.Y.Z.devN` build to TestPyPI with trusted publishing (new `testpypi` environment), downloads the wheel back, checks its SHA-256 against the build and runs `krewkal lookback --demo` from it. Tag runs and the PyPI upload are unchanged.
 - The release build also runs `krewkal lookback --demo` from the clean-installed wheel.
-- A marked hook point in the release `build` job for a prebuilt, hash-pinned macOS presence helper; none is built yet.
 - `docs/release.md` has the founder's TestPyPI setup (pending publisher, `testpypi` environment) and the post-publish checks.
 
 ### Changed (ADR 0031a, needs founder sign-off): no fail-closed blocks outside a governed workspace

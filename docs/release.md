@@ -12,6 +12,8 @@ What a release produces, from `.github/workflows/release.yml` on a `v*` tag:
 | `SHA256SUMS` | SHA-256 of every asset above |
 | `krewkal-X.Y.Z.sigstore.json` | Sigstore bundle of the build provenance for every file in `SHA256SUMS` |
 
+The wheel also carries the macOS presence helper (`krewkal-presence`), built by the workflow's `helper` job on macOS, and `helper.json` with its SHA-256 ([ADR 0032](adr/0032-presence-helper-in-release-builds.md)). Until the founder turns on signing (below), every release is in **pre-release mode**: the helper has only an ad-hoc signature, the release accepts that one helper by its pinned hash and refuses every other unsigned helper, and `krewkal doctor` and `krewkal init` say "pre-release: unsigned helper, hash-pinned". Nothing needs doing for this mode.
+
 ## One-time setup (founder)
 
 Do these once, before the first tag. Only step 1 is done. The trusted-publisher values are exact: PyPI matches them character for character against the token GitHub sends, and a typo shows up only as a failed upload.
@@ -37,6 +39,35 @@ Do these once, before the first tag. Only step 1 is done. The trusted-publisher 
    - Workflow name: `release.yml`
    - Environment name: `testpypi`
 6. **Protect tags** (recommended): Settings, Rules, Rulesets, New tag ruleset for `v*`: restrict creation and deletion to yourself, block force pushes.
+
+## Signed presence helper (founder, when ready)
+
+This turns on the signed path of ADR 0032: the helper is signed with a Developer ID Application certificate and notarised by Apple, and the release accepts only a helper signed by the KrewKal team. Until every step is done, releases stay in pre-release mode. Do the steps in order; the workflow refuses a half-done setup rather than shipping a wheel that refuses every helper.
+
+1. **Enrol in the Apple Developer Program** at developer.apple.com/programs, as an organisation (needs a D-U-N-S number for the company and its legal entity name; Apple's review can take days) or as an individual (the certificate then shows your personal name). There is an annual fee. Two-factor authentication on the Apple Account is required.
+2. **Note the Team ID**: developer.apple.com, Account, Membership details, "Team ID": ten upper-case letters and digits. It is not secret (it appears in every signature) but it is stored as a secret below so the workflow can tell whether signing is on.
+3. **Create the Developer ID Application certificate.** Only the Account Holder can. On your Mac:
+   - Keychain Access, Certificate Assistant, "Request a Certificate From a Certificate Authority": your email, "Saved to disk". This makes the private key in your login keychain.
+   - developer.apple.com, Certificates, IDs & Profiles, Certificates, "+", **Developer ID Application** (not "Apple Development", not "Mac App Distribution"), the G2 Sub-CA option, upload the request, download the `.cer` and double-click it.
+   - In Keychain Access, My Certificates, select "Developer ID Application: <name> (<Team ID>)" with its private key, Export, format `.p12`, with a long random password.
+   - Encode it: `base64 -i DeveloperID.p12 | pbcopy`. Keep the `.p12` and its password offline (a password manager) and delete other copies. Anyone with both can sign software as KrewKal. If it leaks, revoke the certificate on developer.apple.com at once.
+4. **Create the notary key**: appstoreconnect.apple.com, Users and Access, Integrations, App Store Connect API, Team Keys, "+", a name such as `krewkal-notary`, access **Developer**. Download the `.p8` (Apple lets you download it once) and note its **Key ID** and the **Issuer ID** shown above the list. Encode it: `base64 -i AuthKey_<KEYID>.p8 | pbcopy`.
+5. **Add six repository secrets** (Settings, Secrets and variables, Actions, "New repository secret", or `gh secret set NAME --repo KrewKal/krewkal-core` and paste):
+
+   | Secret | Value |
+   |---|---|
+   | `APPLE_TEAM_ID` | the Team ID from step 2 |
+   | `APPLE_DEVELOPER_ID_P12_BASE64` | the base64 of the `.p12` from step 3 |
+   | `APPLE_DEVELOPER_ID_P12_PASSWORD` | the `.p12` export password |
+   | `APPLE_NOTARY_KEY_P8_BASE64` | the base64 of the `.p8` from step 4 |
+   | `APPLE_NOTARY_KEY_ID` | the notary key's Key ID |
+   | `APPLE_NOTARY_ISSUER_ID` | the Issuer ID |
+
+   Only the `helper` job's build step reads them. Do not add them to the `pypi` environment.
+6. **Set `RELEASE_TEAM_ID`** in a pull request: in `src/krewkal/core/presence/macos_auth.py` change `RELEASE_TEAM_ID: str | None = None` to `RELEASE_TEAM_ID: str | None = "<Team ID>"`, on that one line and in exactly that form (the build script reads it). Wait for CI, merge.
+7. **Dry run**: Actions, Release, "Run workflow" on `main`. The `helper` job's notice must say `presence helper mode: signed`, and "Check it with the package's own rules" must pass. Download the `release-assets` artifact, install the wheel on a Mac, set KrewKal up, and check that `codesign -dv --verbose=4` on the installed helper (in the `bin` folder of the KrewKal home) shows `Authority=Developer ID Application`, your `TeamIdentifier` and `Runtime`, and that `krewkal doctor` shows no "presence helper" warning.
+
+From the next tag on, releases ship the signed, notarised helper, and pre-release mode is closed in them. To go back to pre-release mode, set `RELEASE_TEAM_ID` back to `None` and delete `APPLE_TEAM_ID`; the workflow fails if only one of the two is set. A Developer ID certificate lasts five years; renew it before it expires and replace the two `.p12` secrets.
 
 ## Each release
 
@@ -104,7 +135,7 @@ Do these once, before the first tag. Only step 1 is done. The trusted-publisher 
 
 ## Presence helper
 
-The macOS presence helper (Touch ID or password) is compiled with `swiftc` on the user's machine; no release ships a prebuilt helper yet. The release workflow has a marked hook point in the `build` job (`HOOK POINT: presence helper`) where a prebuilt helper is to be built, its SHA-256 pinned into the package and the binary added to the release assets, so `SHA256SUMS`, the SBOM and the attestation cover it. Until that lands, a Mac compiles the helper with the Xcode command line tools, and that locally built helper is only ad-hoc signed. Only a development build (a version containing `dev`, such as the TestPyPI dry-run build) accepts an ad-hoc helper. A tagged release build accepts only a helper signed by the KrewKal Developer ID team, and `RELEASE_TEAM_ID` in `src/krewkal/core/presence/macos_auth.py` is still unset, so on a tagged release every helper is refused: macOS presence approvals are unavailable and actions that need them stay blocked (`krewkal doctor` shows presence as failed). Decide before the first tag whether to ship like that or to wait for the presence-release work (Developer ID signing and a prebuilt, hash-pinned helper).
+The release workflow builds the macOS presence helper (Touch ID or password) on a macOS runner from the repository's Swift source, and the wheel ships it with its SHA-256 (ADR 0032). Until Apple signing is set up, a release is in pre-release mode: only a helper with exactly the pinned hash is accepted and `krewkal doctor` warns. The sdist does not carry the helper; on macOS an sdist install compiles one locally, which a tagged release refuses. To turn on Developer ID signing, follow "Signed presence helper" above.
 
 ## What is not covered
 

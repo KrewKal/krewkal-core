@@ -6,9 +6,16 @@ install time into ``$KREWKAL_HOME/bin/krewkal-presence``. The daemon:
 - builds the helper when it is missing or its source changed (``ensure_helper``);
 - pins the helper's SHA-256 when the daemon starts, and refuses a helper that changed
   afterwards;
-- checks the code signature with ``codesign``. A release build requires the KrewKal
-  Developer ID team; a development build also accepts an ad-hoc or unsigned helper,
-  which ``doctor`` reports;
+- checks the helper against the build's trust mode (ADR 0032):
+
+  - ``dev``: a development build also accepts an ad-hoc or unsigned helper, which
+    ``doctor`` reports;
+  - ``signed``: ``RELEASE_TEAM_ID`` is set, and the helper must carry a Developer ID
+    Application signature from that team;
+  - ``prerelease``: a release wheel built in CI ships the helper it built and pins its
+    SHA-256 (``macos/release/helper.json``); only a helper with exactly that hash is
+    accepted, and ``doctor`` and ``init`` say so;
+  - ``unconfigured``: a release with neither refuses every helper.
 - requires the daemon to run in the person's GUI login session (``launchctl
   managername`` is ``Aqua``). Over SSH with no GUI session the method is unavailable.
 """
@@ -32,9 +39,17 @@ from krewkal.core.presence.results import Result
 
 HELPER_NAME = "krewkal-presence"
 SOURCE_NAME = "krewkal_presence.swift"
-# The Apple Developer ID team that signs release helpers. Unset until release signing
-# is set up (phase 6); a release build with no team refuses every helper.
+# The Apple Developer ID team that signs release helpers (ADR 0032, docs/release.md).
+# Unset until the founder turns on release signing; a release build with no team uses
+# the hash-pinned pre-release helper if the wheel carries one, and refuses every helper
+# otherwise.
 RELEASE_TEAM_ID: str | None = None
+# Written by the release workflow next to the helper it built; absent in a checkout.
+RELEASE_DIR = "release"
+MANIFEST_NAME = "helper.json"
+PRERELEASE_LABEL = "pre-release: unsigned helper, hash-pinned"
+_TEAM_ID = re.compile(r"[A-Z0-9]{10}")
+_SHA256 = re.compile(r"[0-9a-f]{64}")
 _WORDS = {
     "ok": Result.OK,
     "cancelled": Result.CANCELLED,
@@ -57,6 +72,40 @@ def helper_source() -> bytes:
 def file_sha256(path: Path) -> str:
     """Hex SHA-256 of a file."""
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _release_file(name: str) -> Path | None:
+    path = resources.files("krewkal.core.presence") / "macos" / RELEASE_DIR / name
+    return Path(str(path)) if path.is_file() else None
+
+
+def bundled_helper() -> Path | None:
+    """The helper the release workflow built and put in the wheel, if there is one."""
+    return _release_file(HELPER_NAME)
+
+
+def prerelease_pin(manifest: Path | None = None) -> str | None:
+    """The pinned SHA-256 of the pre-release helper, or ``None``.
+
+    The pin counts only when the release workflow's manifest says ``prerelease``, the
+    hash is well formed, and the helper was built from the Swift source in this package.
+    """
+    path = manifest if manifest is not None else _release_file(MANIFEST_NAME)
+    if path is None:
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict) or data.get("mode") != "prerelease":
+        return None
+    sha = data.get("sha256")
+    source = data.get("source_sha256")
+    if not isinstance(sha, str) or not _SHA256.fullmatch(sha):
+        return None
+    if source != hashlib.sha256(helper_source()).hexdigest():
+        return None
+    return sha
 
 
 class BuildError(Exception):
@@ -137,8 +186,34 @@ def _write_overlay(tmp: Path, stale: str) -> Path:
     return overlay
 
 
-def ensure_helper(dest: Path) -> Path:
-    """Build the helper if it is missing or was built from different source."""
+def install_bundled_helper(bundled: Path, dest: Path) -> Path:
+    """Copy the wheel's helper to ``dest`` (mode 0700) unless it is already there."""
+    if dest.is_file() and file_sha256(dest) == file_sha256(bundled):
+        return dest
+    dest.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    fd, tmp = tempfile.mkstemp(prefix=".kk-presence-", dir=dest.parent)
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(bundled.read_bytes())
+        os.chmod(tmp, 0o700)
+        os.replace(tmp, dest)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+    return dest
+
+
+def ensure_helper(dest: Path, *, dev_build: bool | None = None) -> Path:
+    """Put the helper in place.
+
+    A release wheel that carries a helper built by the release workflow installs that
+    helper, so its hash matches the pin. Otherwise, as in every development build, the
+    helper is compiled when it is missing or was built from different source.
+    """
+    dev = is_dev_build() if dev_build is None else dev_build
+    bundled = bundled_helper()
+    if not dev and bundled is not None:
+        return install_bundled_helper(bundled, dest)
     marker = dest.with_name(dest.name + ".source-sha256")
     want = hashlib.sha256(helper_source()).hexdigest()
     have = marker.read_text(encoding="ascii").strip() if marker.is_file() else ""
@@ -171,9 +246,32 @@ class SignatureState:
     detail: str
 
 
-def signature_state(helper: Path) -> SignatureState:
-    """Check the helper's signature, and the release team requirement when one is set."""
-    codesign = shutil.which("codesign")
+def team_requirement(team_id: str) -> str:
+    """The code requirement for a Developer ID Application signature from ``team_id``.
+
+    It names Apple's Developer ID intermediate (``6.2.6``) and the Developer ID
+    Application leaf (``6.1.13``) as well as the team, so a Mac App Store, development
+    or ad-hoc signature from the same team does not pass.
+    """
+    if not _TEAM_ID.fullmatch(team_id):
+        raise ValueError(f"not an Apple team id: {team_id!r}")
+    return (
+        "=anchor apple generic"
+        " and certificate 1[field.1.2.840.113635.100.6.2.6] exists"
+        " and certificate leaf[field.1.2.840.113635.100.6.1.13] exists"
+        f' and certificate leaf[subject.OU] = "{team_id}"'
+    )
+
+
+def signature_state(
+    helper: Path, *, team_id: str | None = None, codesign: str | None = None
+) -> SignatureState:
+    """Check the helper's signature, and the release team requirement when one is set.
+
+    ``team_id`` defaults to ``RELEASE_TEAM_ID``.
+    """
+    team_id = RELEASE_TEAM_ID if team_id is None else team_id
+    codesign = codesign or shutil.which("codesign")
     if not codesign:
         return SignatureState(False, False, "codesign not found")
     proc = subprocess.run(  # noqa: S603  (fixed argument list)
@@ -185,11 +283,12 @@ def signature_state(helper: Path) -> SignatureState:
     )
     if proc.returncode != 0:
         return SignatureState(False, False, "unsigned or invalid signature")
-    if RELEASE_TEAM_ID is None:
+    if team_id is None:
         return SignatureState(True, False, "ad-hoc or unverified signer")
-    requirement = (
-        "=anchor apple generic and certificate leaf[subject.OU] = " + f'"{RELEASE_TEAM_ID}"'
-    )
+    try:
+        requirement = team_requirement(team_id)
+    except ValueError:
+        return SignatureState(True, False, "release team id is malformed")
     team = subprocess.run(  # noqa: S603  (fixed argument list)
         [codesign, "--verify", "--strict", "-R", requirement, str(helper)],
         capture_output=True,
@@ -210,11 +309,40 @@ class MacOSProvider:
     pinned_sha256: str | None = None
     dev_build: bool = field(default_factory=is_dev_build)
     require_gui: bool = True
+    team_id: str | None = field(default_factory=lambda: RELEASE_TEAM_ID)
+    prerelease_sha256: str | None = field(default_factory=prerelease_pin)
+    codesign: str | None = None
 
     @property
     def method(self) -> str:
         """Recorded method name."""
         return "macos_local_auth"
+
+    @property
+    def trust_mode(self) -> str:
+        """``dev``, ``signed``, ``prerelease`` or ``unconfigured`` (ADR 0032).
+
+        A set release team always wins over a pre-release pin, so turning on signing
+        cannot leave the unsigned path open.
+        """
+        if self.dev_build:
+            return "dev"
+        if self.team_id is not None:
+            return "signed"
+        if self.prerelease_sha256 is not None:
+            return "prerelease"
+        return "unconfigured"
+
+    def trust_note(self) -> str:
+        """One line for ``doctor`` and ``init`` saying which helpers this build accepts."""
+        mode = self.trust_mode
+        if mode == "dev":
+            return "development build: unsigned helper accepted"
+        if mode == "signed":
+            return f"release: helper must be signed with Developer ID team {self.team_id}"
+        if mode == "prerelease":
+            return f"{PRERELEASE_LABEL} (sha256 {str(self.prerelease_sha256)[:16]}...)"
+        return "release build with no signing team and no pinned helper: every helper refused"
 
     def pin(self) -> None:
         """Remember the helper's current hash; later changes make the method unavailable."""
@@ -227,9 +355,17 @@ class MacOSProvider:
             return "presence helper is not built"
         if self.pinned_sha256 is None or file_sha256(self.helper) != self.pinned_sha256:
             return "presence helper changed since the daemon started"
-        sig = signature_state(self.helper)
-        if not sig.team_signed and not self.dev_build:
-            return f"presence helper signature rejected: {sig.detail}"
+        mode = self.trust_mode
+        if mode == "prerelease":
+            if file_sha256(self.helper) != self.prerelease_sha256:
+                return (
+                    "presence helper refused: this pre-release build accepts only the "
+                    "hash-pinned helper it shipped with"
+                )
+        else:
+            sig = signature_state(self.helper, team_id=self.team_id, codesign=self.codesign)
+            if not sig.team_signed and mode != "dev":
+                return f"presence helper signature rejected: {sig.detail}"
         if self.require_gui and not gui_session():
             return "no GUI login session"
         return None

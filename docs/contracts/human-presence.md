@@ -47,7 +47,7 @@ An agent can make the daemon show a prompt (it can call the API). It cannot answ
 
 - Apple's LocalAuthentication framework, `LAContext.evaluatePolicy` with `LAPolicy.deviceOwnerAuthentication` (Touch ID, Apple Watch or the account password).
 - Called from a small helper `krewkal-presence` (Swift, signed and notarized in release builds) that the daemon launches in the person's GUI session and talks to over a pipe. The reason string shown by macOS is the prompt summary, cut to fit.
-- The daemon checks the helper's code signature before use. An unsigned helper is accepted only in a development build, which `doctor` reports.
+- The daemon checks the helper before use (ADR 0032). A development build accepts an unsigned helper, which `doctor` reports. A release with `RELEASE_TEAM_ID` set accepts only a helper signed with that team's Developer ID Application certificate. A release built before signing is set up (pre-release mode) ships the helper its release workflow built and accepts only that one, by the SHA-256 pinned in the package; `doctor` and `init` report "pre-release: unsigned helper, hash-pinned". A release with neither refuses every helper.
 - The daemon must run inside the person's GUI login session (a LaunchAgent). Over SSH with no GUI session, the method is `unavailable`.
 
 ### 3.2 Linux
