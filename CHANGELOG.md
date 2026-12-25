@@ -10,6 +10,12 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - The signed path is ready to turn on: with the six `APPLE_*` repository secrets and `RELEASE_TEAM_ID` set, the release workflow signs the helper with a Developer ID Application certificate (hardened runtime, secure timestamp) and notarises it, and the release accepts only that team's Developer ID Application signature. The requirement now also names Apple's Developer ID certificate fields, so other signature types from the same team no longer pass. A set team closes pre-release mode. Steps: `docs/release.md`, "Signed presence helper".
 - Development builds are unchanged.
 
+### Added (founder-approved, ADR 0026 note of 2026-12-24): TestPyPI dry run and release checks
+
+- A manual run of the release workflow with **testpypi** ticked uploads a unique `X.Y.Z.devN` build to TestPyPI with trusted publishing (new `testpypi` environment), downloads the wheel back, checks its SHA-256 against the build and runs `krewkal lookback --demo` from it. Tag runs and the PyPI upload are unchanged.
+- The release build also runs `krewkal lookback --demo` from the clean-installed wheel.
+- `docs/release.md` has the founder's TestPyPI setup (pending publisher, `testpypi` environment) and the post-publish checks.
+
 ### Changed (ADR 0031a, needs founder sign-off): no fail-closed blocks outside a governed workspace
 
 - When the daemon is down, slow or gives an invalid answer, a policy hook call from a folder with no applied policy at or above it is no longer blocked. The shim runs the built-in self-protection rules itself (KrewKal's files, `.krewkal/` folders, tool hook settings, admin commands, team inboxes) and blocks what they match; anything else goes ahead, with a line in `shim.log`. Governed workspaces keep fail-closed, and kill files still block everywhere. A payload that is too large, empty or cannot be read is still blocked in every folder.

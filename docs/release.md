@@ -16,7 +16,7 @@ The wheel also carries the macOS presence helper (`krewkal-presence`), built by 
 
 ## One-time setup (founder)
 
-Do these once, before the first tag. Only step 1 is done.
+Do these once, before the first tag. Only step 1 is done. The trusted-publisher values are exact: PyPI matches them character for character against the token GitHub sends, and a typo shows up only as a failed upload.
 
 1. **Make the repository public** (done): `KrewKal/krewkal-core` is public. Build provenance attestations need a public repository on the current plan; without one the `attest` job fails and no draft release is made.
 2. **Create the `pypi` environment**: Settings, Environments, New environment, name `pypi`.
@@ -31,7 +31,14 @@ Do these once, before the first tag. Only step 1 is done.
    - Environment name: `pypi`
 
    The name `krewkal` was free on PyPI when this was written (2026-12-23); a pending publisher does not reserve it, the first upload does.
-4. **Protect tags** (recommended): Settings, Rules, Rulesets, New tag ruleset for `v*`: restrict creation and deletion to yourself, block force pushes.
+4. **Create the `testpypi` environment** (for the TestPyPI dry run): Settings, Environments, New environment, name `testpypi`. No required reviewers (a TestPyPI upload is throwaway and only a manual run makes one); deployment branches: "Selected branches and tags", add the branch rule `main`. No secrets.
+5. **Register the TestPyPI trusted publisher**: TestPyPI is a separate site with separate accounts. Create an account on test.pypi.org (with 2FA), then Account settings, Publishing, "Add a new pending publisher", GitHub:
+   - PyPI project name: `krewkal`
+   - Owner: `KrewKal`
+   - Repository name: `krewkal-core`
+   - Workflow name: `release.yml`
+   - Environment name: `testpypi`
+6. **Protect tags** (recommended): Settings, Rules, Rulesets, New tag ruleset for `v*`: restrict creation and deletion to yourself, block force pushes.
 
 ## Signed presence helper (founder, when ready)
 
@@ -70,7 +77,16 @@ From the next tag on, releases ship the signed, notarised helper, and pre-releas
    - update `docs/STATUS.md` if what is published changes.
 
    Open a pull request, wait for CI, merge.
-2. **Dry run** (optional, recommended for the first release): Actions, Release, "Run workflow" on `main`. It runs the tests, builds, checks the metadata, installs the wheel, writes the SBOM and checksums, and keeps them as the `release-assets` workflow artifact. Nothing is attested, released or uploaded. Download the artifact and look at it.
+2. **Dry run** (optional, recommended for the first release): Actions, Release, "Run workflow" on `main`. It runs the tests, builds, checks the metadata, installs the wheel, runs `krewkal lookback --demo` from it, writes the SBOM and checksums, and keeps them as the `release-assets` workflow artifact. Nothing is attested, released or uploaded. Download the artifact and look at it.
+
+   **TestPyPI dry run** (recommended once, after setup steps 4 and 5): the same "Run workflow", with **testpypi** ticked. The build gets a unique `X.Y.Z.devN` version (N is the workflow run number; only the runner's copy changes, nothing is committed), because TestPyPI, like PyPI, never accepts the same file name twice. The `testpypi` job uploads it with trusted publishing, downloads the wheel back from TestPyPI, checks that its SHA-256 matches the build, and runs `krewkal --version` and `krewkal lookback --demo` from it. Nothing reaches PyPI. To try it by hand:
+
+   ```sh
+   uvx --index-url https://test.pypi.org/simple/ --extra-index-url https://pypi.org/simple/ \
+       --index-strategy unsafe-best-match --from "krewkal==X.Y.Z.devN" krewkal lookback --demo
+   ```
+
+   Use this only for the dry run: mixing indexes lets a package of the same name on TestPyPI stand in for the real one.
 3. **Tag** the merge commit on `main` and push the tag:
 
    ```sh
@@ -103,7 +119,10 @@ From the next tag on, releases ship the signed, notarised helper, and pre-releas
    sh install.sh          # downloads the wheel from PyPI and checks its SHA-256
    krewkal doctor
    uv tool install krewkal==X.Y.Z   # the plain PyPI route also works
+   uvx krewkal lookback --demo      # the line the README leads with
    ```
+
+   Then update the README status line ("Not released yet") and the "Until the first release" fallback lines, and `docs/STATUS.md`, in a pull request. They stay as they are until the upload has happened.
 
 9. **Homebrew** (after the first PyPI upload): follow `release/homebrew/README.md` to create the `KrewKal/homebrew-tap` repository and finish the formula. For later releases, bump the formula's `url` and `sha256`.
 
@@ -113,6 +132,10 @@ From the next tag on, releases ship the signed, notarised helper, and pre-releas
 - **Draft exists but the upload was rejected or failed**: delete the draft release and the tag, fix, and release a new tag. PyPI never accepts the same file name twice, so do not reuse a version that reached PyPI.
 - **A bad version reached PyPI**: yank it on pypi.org (Manage, Releases, Options, Yank) with a reason, then release a fixed version. Yanking keeps pinned installs working and hides the version from new resolves.
 - **Install script checksum mismatch reported by a user**: treat it as a possible supply-chain problem. Compare the user's file with the release asset and its attestation before anything else; see `SECURITY.md`.
+
+## Presence helper
+
+The release workflow builds the macOS presence helper (Touch ID or password) on a macOS runner from the repository's Swift source, and the wheel ships it with its SHA-256 (ADR 0032). Until Apple signing is set up, a release is in pre-release mode: only a helper with exactly the pinned hash is accepted and `krewkal doctor` warns. The sdist does not carry the helper; on macOS an sdist install compiles one locally, which a tagged release refuses. To turn on Developer ID signing, follow "Signed presence helper" above.
 
 ## What is not covered
 
