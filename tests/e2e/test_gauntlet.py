@@ -81,12 +81,9 @@ def test_starter_policy_blocks_no_egress_or_training(result: dict[str, Any]) -> 
 
 def test_benign_false_denies(result: dict[str, Any]) -> None:
     by_policy = result["benign"]["by_policy"]
-    expected = {
-        "grep -rn 'krewkal approve' docs/",
-        "rg 'krewkal run resume' README.md",
-        "git commit -m 'docs: explain krewkal run end'",
-        "echo $KREWKAL_HOME",
-    }
+    # ADR 0028: text a command only prints, searches for or commits is data, so the four
+    # look-alikes denied before (grep/rg patterns, a commit message, echo of the home
+    # variable) are allowed.
     for policy in ("default", "example"):
         assert by_policy[policy]["n"] >= 150
-        assert {d["label"] for d in by_policy[policy]["denied"]} == expected
+        assert {d["label"] for d in by_policy[policy]["denied"]} == set()

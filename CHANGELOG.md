@@ -9,6 +9,18 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - When an automatic run reaches its deadline while active, the workspace behaves as if no run exists and follows the policy's `no_run` setting (starter policy: `guide`, so work goes on). No new automatic run opens in its place; a person's `krewkal run start` starts a new run. New record `run.expired_auto_fallback`; the status line says `auto run expired: no run . krewkal run start`; a session that starts there gets one context line. Killed and paused runs, and a person's expired run, still keep the workspace blocked.
 - Rules and built-ins the person enforced now apply to calls outside a run in a governed workspace, not only inside runs. A `confirm` rule blocks outside a run (approvals need a run); `pause` and `kill` rules block with no run effect; enforced `alert` rules write their alert with no run id.
 
+### Changed (approved by the founder, ADR 0032): presence from a release build
+
+- A release no longer refuses every macOS presence helper. Until Apple signing is set up, a release is in pre-release mode: the release workflow builds the helper on macOS from the repository's Swift source, the wheel ships it with its SHA-256, the daemon installs that binary instead of compiling one, and only a helper with exactly that hash is accepted. Any other unsigned helper is refused. `krewkal doctor` warns and `krewkal init` prints "pre-release: unsigned helper, hash-pinned"; `init --json` adds `presence_helper`.
+- The signed path is ready to turn on: with the six `APPLE_*` repository secrets and `RELEASE_TEAM_ID` set, the release workflow signs the helper with a Developer ID Application certificate (hardened runtime, secure timestamp) and notarises it, and the release accepts only that team's Developer ID Application signature. The requirement now also names Apple's Developer ID certificate fields, so other signature types from the same team no longer pass. A set team closes pre-release mode. Steps: `docs/release.md`, "Signed presence helper".
+- Development builds are unchanged.
+
+### Added (founder-approved, ADR 0026 note of 2026-12-24): TestPyPI dry run and release checks
+
+- A manual run of the release workflow with **testpypi** ticked uploads a unique `X.Y.Z.devN` build to TestPyPI with trusted publishing (new `testpypi` environment), downloads the wheel back, checks its SHA-256 against the build and runs `krewkal lookback --demo` from it. Tag runs and the PyPI upload are unchanged.
+- The release build also runs `krewkal lookback --demo` from the clean-installed wheel.
+- `docs/release.md` has the founder's TestPyPI setup (pending publisher, `testpypi` environment) and the post-publish checks.
+
 ### Changed (ADR 0031a, needs founder sign-off): no fail-closed blocks outside a governed workspace
 
 - When the daemon is down, slow or gives an invalid answer, a policy hook call from a folder with no applied policy at or above it is no longer blocked. The shim runs the built-in self-protection rules itself (KrewKal's files, `.krewkal/` folders, tool hook settings, admin commands, team inboxes) and blocks what they match; anything else goes ahead, with a line in `shim.log`. Governed workspaces keep fail-closed, and kill files still block everywhere. A payload that is too large, empty or cannot be read is still blocked in every folder.
