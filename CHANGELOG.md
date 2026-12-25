@@ -4,6 +4,13 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ## Unreleased
 
+### Added (founder-approved, ADR 0026 note of 2026-12-24): TestPyPI dry run and release checks
+
+- A manual run of the release workflow with **testpypi** ticked uploads a unique `X.Y.Z.devN` build to TestPyPI with trusted publishing (new `testpypi` environment), downloads the wheel back, checks its SHA-256 against the build and runs `krewkal lookback --demo` from it. Tag runs and the PyPI upload are unchanged.
+- The release build also runs `krewkal lookback --demo` from the clean-installed wheel.
+- A marked hook point in the release `build` job for a prebuilt, hash-pinned macOS presence helper; none is built yet.
+- `docs/release.md` has the founder's TestPyPI setup (pending publisher, `testpypi` environment) and the post-publish checks.
+
 ### Changed (ADR 0031a, needs founder sign-off): no fail-closed blocks outside a governed workspace
 
 - When the daemon is down, slow or gives an invalid answer, a policy hook call from a folder with no applied policy at or above it is no longer blocked. The shim runs the built-in self-protection rules itself (KrewKal's files, `.krewkal/` folders, tool hook settings, admin commands, team inboxes) and blocks what they match; anything else goes ahead, with a line in `shim.log`. Governed workspaces keep fail-closed, and kill files still block everywhere. A payload that is too large, empty or cannot be read is still blocked in every folder.
